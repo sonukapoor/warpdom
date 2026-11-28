@@ -2187,9 +2187,15 @@ export function setupWindow(window, { url: initial = 'about:blank', fastFrames =
   ws.url = new URL(initial);
   ws.uaIndex = undefined; // the user agent sheet's index (ua-sheet.js)
   ws.uaSvgIndex = undefined; // jsdom 31's SVG one
-  // DOMException is the platform's (shared by all windows); its subclass too.
-  window.DOMException = DOMException;
-  window.QuotaExceededError = QuotaExceededError;
+  // DOMException is the platform's (shared by all windows); its subclass
+  // too. Not enumerable, as the other interface objects (black box, jsdom
+  // 20 to 31; #357).
+  Object.defineProperty(window, 'DOMException', { value: DOMException, writable: true, configurable: true });
+  Object.defineProperty(window, 'QuotaExceededError', {
+    value: QuotaExceededError,
+    writable: true,
+    configurable: true,
+  });
   startClock(ws);
   setupConsole(window);
   setupWebSocket(window);

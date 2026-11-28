@@ -1378,3 +1378,31 @@ test('window: a locked interface assigned before its first read is not made (#16
   assert.equal(w.MutationObserver, 1);
   assert.deepEqual(unmade(), ['function', 'function']);
 });
+
+// Which of the window's interface objects are enumerable (black box, jsdom
+// 20 to 31 with runScripts, cold and after a read): the XPath interfaces
+// are, DOMException and QuotaExceededError are not, as the other
+// interfaces (#357).
+for (const jsdom of [20, 26, 30, 31])
+  parity(
+    `window: enumerable interface objects (jsdom ${jsdom})`,
+    (w) => {
+      const names = ['XPathResult', 'XPathExpression', 'XPathEvaluator', 'DOMException', 'QuotaExceededError', 'Event'];
+      const enumerable = () => names.map((n) => Object.getOwnPropertyDescriptor(w, n)?.enumerable ?? 'none');
+      const cold = [
+        enumerable(),
+        Object.keys(w)
+          .filter((k) => names.includes(k))
+          .sort(),
+      ];
+      for (const n of names) void w[n];
+      return [
+        cold,
+        enumerable(),
+        Object.keys(w)
+          .filter((k) => names.includes(k))
+          .sort(),
+      ];
+    },
+    { jsdom },
+  );

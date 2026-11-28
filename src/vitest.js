@@ -99,6 +99,24 @@ const VITEST_GLOBAL_HOST_KEYS = [...VITEST_HOST_KEYS, ...VITEST_NODE_KEYS, ...VI
 // In the VM pools the timers are the window's (black box, jsdom 20 to 30
 // with Vitest 5: numeric ids, a string handler accepted), stopped at
 // teardown (#351).
+// Node's host globals that are enumerable on the global in Vitest's VM
+// pools with its jsdom environment (black box: Vitest 5, jsdom 30.1.3,
+// Node 22, vmThreads and vmForks; #357). The others it copies (URL,
+// Headers, AbortController, ...) are not.
+const VITEST_VM_ENUMERABLE = new Set([
+  'process',
+  'global',
+  'Buffer',
+  'setImmediate',
+  'clearImmediate',
+  'structuredClone',
+  'BroadcastChannel',
+  'MessageChannel',
+  'MessagePort',
+  'fetch',
+  'Request',
+  'Response',
+]);
 const VITEST_VM_HOST_KEYS = [...VITEST_HOST_KEYS.filter((key) => !HOST_TIMER_KEYS.includes(key)), ...VITEST_URL_KEYS];
 
 // Vitest's jsdom environment's URL (black box, Vitest 5, jsdom 20 to 30,
@@ -276,6 +294,8 @@ export function installWindow(global, window, { hostKeys = [], alwaysKeys = [], 
     }
     // Event handler attributes (onclick, ...) are read from the window: body
     // and frameset elements set the window's handlers too.
+    // Where the global is the window they are enumerable, as the window's
+    // (black box: jsdom 30.1.3, Vitest 5, VM pools; #357).
     if (value === undefined && key.startsWith('on') && !alwaysKeys.includes(key)) {
       Object.defineProperty(global, key, {
         get() {
@@ -284,6 +304,7 @@ export function installWindow(global, window, { hostKeys = [], alwaysKeys = [], 
         set(v) {
           window[key] = v;
         },
+        enumerable: unforgeable && descriptor !== undefined && descriptor.enumerable,
         configurable: true,
       });
       continue;
@@ -627,7 +648,18 @@ export default {
     for (const name of nodeHostGlobals()) {
       // Values, not descriptors: some are lazy getters bound to Node's global (crypto).
       if (!(name in sandbox))
-        Object.defineProperty(sandbox, name, { value: globalThis[name], writable: true, configurable: true });
+        Object.defineProperty(sandbox, name, {
+          value: globalThis[name],
+          writable: true,
+          enumerable: VITEST_VM_ENUMERABLE.has(name),
+          configurable: true,
+        });
+    }
+    // (and those the window's members do not replace keep their
+    // enumerability: Request, Response and fetch are the environment's)
+    for (const name of VITEST_VM_ENUMERABLE) {
+      const own = Object.getOwnPropertyDescriptor(sandbox, name);
+      if (own !== undefined && !own.enumerable) Object.defineProperty(sandbox, name, { ...own, enumerable: true });
     }
     vm.createContext(sandbox);
     const globalProxy = vm.runInContext('this', sandbox);

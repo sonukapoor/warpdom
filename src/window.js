@@ -166,6 +166,8 @@ const hidesState = (iface) =>
   (!iface.parent || iface.parent === 'EventTarget') && !STATE_ON_OBJECT.has(iface.name) && !iface.privateState;
 
 // Interfaces with the HTML element constructor: HTMLElement and its element interfaces.
+// The window's interface objects that are enumerable (jsdom 20 to 31).
+const ENUMERABLE_INTERFACES = new Set(['XPathResult', 'XPathExpression', 'XPathEvaluator']);
 const HTML_CONSTRUCTOR = new Set(['HTMLElement', ...HTML_ELEMENTS.map(([name]) => name)]);
 
 const TAG_INTERFACE = new Map();
@@ -344,8 +346,15 @@ export function createWindow(options = {}) {
   const lazyGetters = Object.create(null);
   // False when the constructor property was locked before its first read
   // (internal.js lockedRead).
+  // (the XPath interfaces are enumerable, the others not: black box, jsdom
+  // 20 to 31; #357)
   const defineInterface = (value, name) =>
-    Reflect.defineProperty(window, name, { value, writable: true, configurable: true });
+    Reflect.defineProperty(window, name, {
+      value,
+      writable: true,
+      enumerable: ENUMERABLE_INTERFACES.has(name),
+      configurable: true,
+    });
   // Whether a constructor property was locked so: until then, the getters
   // skip that lookup.
   let locked = false;
@@ -495,7 +504,7 @@ export function createWindow(options = {}) {
       if (this !== window) assignThrough(window, this, name, value, set, defineInterface, lock);
       else if (!defineInterface(value, name)) lockedWrite(window, name, value, set, lock);
     };
-    Object.defineProperty(window, name, { get, set, configurable: true });
+    Object.defineProperty(window, name, { get, set, enumerable: ENUMERABLE_INTERFACES.has(name), configurable: true });
     Object.defineProperty(protos, name, {
       get() {
         return materialize(name).prototype;

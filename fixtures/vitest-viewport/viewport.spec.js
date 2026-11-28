@@ -144,6 +144,18 @@ test('enumerable globals', () => {
   expect(windowKeys).toEqual(process.env.VIEWPORT_EXPECT === 'forks' ? [] : ['document', 'location', 'innerWidth', 'addEventListener', 'getComputedStyle']);
 });
 
+// Where the global is the window (VM pools): Node's host globals Vitest's
+// jsdom environment copies in are enumerable there (process, Buffer, fetch,
+// Request, ...), and so are the window's event handler attributes and the
+// XPath interfaces; URL, Headers, DOMException and the other interfaces are
+// not (black box: jsdom 30.1.3, Vitest 5, Node 22; #357).
+test.skipIf(process.env.VIEWPORT_EXPECT === 'forks')('enumerable host globals and window members', () => {
+  const keys = new Set(Object.keys(globalThis));
+  const host = ['process', 'global', 'Buffer', 'setImmediate', 'clearImmediate', 'structuredClone', 'BroadcastChannel', 'MessageChannel', 'MessagePort', 'fetch', 'Request', 'Response'];
+  expect([...host, 'onclick', 'onload', 'XPathResult', 'XPathEvaluator', 'XPathExpression'].filter((k) => !keys.has(k))).toEqual([]);
+  expect(['URL', 'Headers', 'DOMException', 'QuotaExceededError', 'Event', 'TextEncoder', 'Blob'].filter((k) => keys.has(k))).toEqual([]);
+});
+
 // Where the global is the window (VM pools): an inline handler's window
 // scope is the global as an object, so its properties and the named
 // objects come before the global let/const of classic scripts, the
