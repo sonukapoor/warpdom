@@ -9464,47 +9464,158 @@ Text node (it has state, but is no element); the receiver test reads
 each result's type, so a token list made for one no longer passes as a
 TypeError from serializing it.
 
-## 2026-11-27: Vitest: Request takes the window's Blob, File and FormData bodies (branch fix/350-request-bodies, #350)
+## 2026-11-27: jsdom 31, part G1b: @function rules (branch feat/269-jsdom31-function, #269)
 
-Reported by an outside user (#350): under warpdom's Vitest environment
-a window FormData or Blob given to Request (and to fetch through MSW,
-which builds a Request from fetch's arguments) was not one to Node's
-fetch: sent as text/plain "[object FormData]", or (jsdom 30 profiles,
-whose Blob has no stream()) a TypeError; jsdom 26 passed.
+CSS Mixins 1's @function, as jsdom 31 reads it (black box, 31.0.1), in
+the 31 profile only (rules31.js reads the prelude, cssom.js the block):
+- Prelude: a dashed name (any case, escapes read; -- too) with its (
+  right after it, parameters, then returns and a type, or nothing. A
+  parameter is a dashed name (not --), a type or nothing (*), then : and
+  a default or nothing; no name twice, no empty one. A type is one
+  syntax component bare (a data type in any case, written in lowercase,
+  or an identifier, a CSS-wide keyword too; bare * is none) or type()
+  of a syntax (type(*) is *). Written back: one component bare, more in
+  type(), * left out. A default is written as @property's initial-value
+  (comments dropped, 1E1 is 10, strings in double quotes); empty,
+  !important or a {} block is none, and with a type it must match it:
+  relative lengths match (1em, calc(1em + 1px)), var() does not
+  (property31.js matchesSyntax31).
+- Block (parse31.js parseBlockContents31): runs of declarations, custom
+  properties and result, each a CSSFunctionDeclarations (none for a run
+  with no valid one); dropped declarations, other rules and statements
+  do not end a run; @media, @supports and @container rules, their
+  blocks read the same way; other rules dropped. !important ones are
+  dropped. result takes any value, a {} block too, written as an
+  initial-value is; empty is result: ;.
+- CSSFunctionDescriptors: custom properties and result only (a surface
+  like CSSPositionTryDescriptors', css.js setFunctionDescriptorsMode);
+  its own @@iterator. CSSFunctionDeclarations: style, its cssText the
+  rule's. getParameters(): new objects each call.
+- insertRule() into the rule or a rule in its block: declarations (a
+  CSSFunctionDeclarations, invalid when none is valid), or @media,
+  @supports, @container; another rule is a HierarchyRequestError, more
+  than one an invalid rule unless the first is one of those.
+- The cascade reads none of it (custom functions are not evaluated, as
+  in jsdom 31). @function in @media, @supports, @layer and @container
+  rules is kept; type is 0.
+Not modeled: own property order (jsdom's prototypes list constructor
+first; warpdom's interfaces never did).
+Load (Node 22.17, medians against main 79101cf): bench:load cold
+34.7 -> 34.9 ms, first window 2.57 -> 2.56 ms (5 interleaved runs); a new
+window 0.2097 -> 0.2092 ms (7 interleaved processes, 2,000 windows each
+after warm-up; bench:load's next-window figure swung with machine load).
 
-Black box, Vitest 5 with its jsdom environment (jsdom 26 and 30, forks
-and vmThreads): the global Request is a subclass of Node's (length 0,
-an own @@hasInstance that takes Node's Requests, so a clone is one)
-whose constructor converts the window's Blob, File and FormData bodies
-to Node's: a Blob or File with its bytes and type; a FormData with its
-strings, and its Blob and File entries as Blobs (sent as filename
-"blob", the names lost). Response and fetch are Node's: a window Blob
-given to them directly fails there too (TypeError, or a FormData that
-never resolves).
+Review round 1 (#353, Copilot; reproduced on 31.0.1): result set with a
+; outside blocks (1;, 1; p {}) is none, as a custom property's value; a
+declaration at the end of a sheet keeps the value the parser closed
+(--x: [a is [a], not [a;]); a parameter default's relative lengths are
+resolved in dimension tokens only (type(item1em): item1em is kept); the
+prelude's commas and brackets in comments are not its own (--f(/* , */
+--a) has one parameter). Not changed: insertRule() of a style rule and
+declarations (`p {} --x: 1`) already throws a SyntaxError, as in jsdom.
 
-Decision: the same (vitestRequest, beside vitestURL, one per window and
-reset per file as URL is: installClasses); the "blob" filenames
-matched. Left as they are: Response and a direct fetch (as jsdom's), and
-the enumerability of the Node globals copied into the VM pools' context
-(jsdom's are enumerable, warpdom's not; Request among them: follow-up
-issue).
+Review round 2 (#353, Copilot; reproduced on 31.0.1): an unquoted url
+in the prelude is one token (`url(a[b.png)`, `url(a/*b.png)`,
+`url(a;v.png)` are defaults, `url(a/*x*/b)` kept as written); a default
+is a value (`url(a b)` drops the rule); `name` and `getParameters()` give
+names with their escapes read (`--f\:x` is `--f:x`), `cssText` writes
+them escaped.
 
-Review round 1 (#356, both bots): a function as the init is converted
-too, and when the body is converted the init is passed through a Proxy
-that gives the converted body and reads every other member from the
-init itself (its getters keep it as this: a method read from a WeakMap
-keyed by the init; inherited members kept). The body is read once by
-the wrapper (Node reads it first anyway); jsdom's environment reads it
-four or five times (black box), so getter counts are not matched. The
-multipart test ignores the CR LF that Node 22.22 and 24 add at the end.
-fetch() itself is left as jsdom's environment leaves it: MSW 3.0.3's
-setupServer receives the right multipart and Blob bodies from fetch()
-with the fix, as with jsdom (it builds a Request from fetch's arguments),
-and timed out on main.
-Review round 2 (#356, both bots): the proxy's target is an empty object
-and every read but body goes to the init: a frozen init's body (a
-non-writable, non-configurable property) cannot read as another value
-through a proxy of the init itself (a TypeError before).
+Review round 3 (#353, both bots; reproduced on 31.0.1, 2026-11-27): a
+quoted url with spaces after url( is quoted (url( "a)b") is a default;
+the quote is checked before the spaces are read); a ; in brackets in a
+default is part of it (f(1; 2), [1; 2]); the prelude and the block are
+read preprocessed (NUL is U+FFFD in names, result and defaults; a custom
+property's value keeps it as written, as in style rules; preprocessMap
+moved to internal.js for both). A hex escape in a name takes all its
+digits (up to six): the name pattern had many ways to read \61a, and
+a prelude of 20 such escapes with no ( took 36 s to reject; now linear
+(test: 40 escapes under 500 ms).
+Copilot's closer look on round 3: the duplicate-name check went through
+the parameters read so far (quadratic): 16,000 parameters took 383 ms
+(jsdom 31: 1,150 ms). The names are a set now: 12 ms, and 16,000
+defaults 363 -> 30 ms (median of 3, Node 22.23).
+Copilot's closer look on round 4: comments before the name were read
+by a lazy comment body that could also hold a `*/`, so a run of them had
+many readings and a prelude without a name backtracked exponentially
+(24 comments: 135 ms, 40: about a minute). The body is now one that
+cannot hold its end (linear: 5,000 comments in 1.5 ms, jsdom 31 1.1 ms;
+the same rules as jsdom 31 for runs of comments, `/***/` and `* /` inside).
+Copilot's closer look on 36b3fad (escaped at-keywords, escaped comment
+openers; reproduced on 31.0.1, 18 of 28 probes differed):
+- jsdom 31 reads an at-keyword's escapes, for every rule (`@\6d edia` is
+  `@media`, `@f\75nction` `@function`, `@prop\65rty` `@property`;
+  `@m\65dia` is no `@media`: `\65d` is one escape). warpdom read `[\w-]+`
+  only, so these were dropped (on main too, for the rules before G1b).
+  The 31 profile now reads the at-keyword with its escapes where records
+  are made (cssom.js `RAW_AT`, also for the newer rules' check); the older
+  profiles keep theirs (jsdom 30 drops them all).
+- A default's comments are dropped as an initial value's (`a/*b*/c` is
+  `ac`, `1/*b*/2` `12`), and an escape keeps a `/*` from opening one
+  (`\/* x */` is kept); the name and type are read with comments blanked
+  to their length, the default from the text as written. An @function's
+  result is read as written too (parse31.js: no property is named
+  result), so `result: a/*b*/c` is `ac`.
+- An unquoted url in an initial value, default or result has its escapes
+  read and is written again (`url(\61)` is `url(a)`, `url(\28)`
+  `url(\()`, `url(\9)` `url(\9 )`, `URL(` `url(`); @property's
+  initial-value had the same gap (on main too). The new regexes are
+  linear (50,000 escapes: 4 to 24 ms).
+Review round on b279580 (Copilot): a six-digit escape followed by
+another hex digit (`url(\000061bc.png)`, `@\00006dedia`) was refused by
+the escape pattern's lookahead, so the url was written empty; six digits
+are taken as they are now, the lookahead only for one to five (as
+rules31.js's `ESCAPE`).
+Review round on 24844e1 (both bots; reproduced on 31.0.1):
+- The CSS examples above are code spans (CodeRabbit: `*b*` read as
+  emphasis).
+- An at-rule's prelude is trimmed of CSS whitespace only in the 31
+  profile (cssTrim): U+00A0 is a token there, so
+  `@supports (color: red)  { }` and `@container` are dropped, as in
+  jsdom 31 (on main too). jsdom 31 also keeps a U+00A0 inside @media,
+  @layer and @import preludes' text: #358.
+- An escaped url name (`u\72l(`, `U\52L(`, `\75rl(`) is an unquoted url
+  in the @function prelude's scanner and in initial values (three name
+  characters read, so a long name is not read again at each u: 20,000
+  `u\72 ` in 9 ms, 6.5 s before). The sheet's splitter (shared by every
+  profile) still reads only `url(`, so such a rule is dropped: #358.
+- Copilot's closer look (large defaults): initialText31 read the last
+  character of the text it was building at each piece, which flattens
+  the string each time: quadratic (80,000 urls in a default: 2,090 ms,
+  jsdom 31 50 ms; on main too, for @property's initial-value). The last
+  character is kept apart now: 18 ms (320,000: 67 ms).
+Review round on d07514a (Copilot's closer look; reproduced on 31.0.1):
+- A default of comments only (`--a: /**/`) was taken as an empty one
+  since defaults are read as written (this branch's regression); jsdom
+  31 drops the rule, and so does warpdom again.
+- The 31 profile reads the at-keyword from the text as written, where a
+  comment ends it: `@med/**/ia` is no `@media` (dropped, as in jsdom 31;
+  warpdom read it after removing comments, on main too) and
+  `@media/**/print` is `@media print`. A comment between a media
+  prelude's parts is still nothing, not a space (`print/**/and` is
+  `printand`; on main too): #358.
+- Quadratic default parsing: not found. 14 shapes of prelude (many
+  parameters, long defaults with comments, urls, brackets, strings,
+  escapes, colons, long types) grow linearly from 10,000 to 40,000
+  (at most 37 ms); the quadratic one was initialText31's, fixed in
+  d07514a.
+
+Review round (#353, Copilot's summary on c8c0452: "insertRule accepts a
+qualified rule before a second declaration"). That is jsdom 31's
+behavior: an @function's insertRule reads its text as declarations
+first, so in `p {} --x: 1; --y: 2` the rule is junk up to the semicolon
+and `--y` goes in. The probe found a real gap next to it: an at-rule
+before the declarations (`@media print{} --x: 1`, `@layer a; --x: 1`) is
+dropped there and the declarations inserted, where warpdom threw. The
+declaration attempt now runs for text starting with `@` too, and takes
+the list when one item is a declaration; with none, the text is one
+rule as before. 0 of 40 probe shapes differ.
+
+Review round (#353, Copilot on 97edfb5): reading relative lengths as px
+for a typed default rebuilt the string once per length, so a
+`<length>+` default of 40,000 `1em` took 764 ms (10,000: 44 ms). The
+unchanged slices and `px` are now joined once: 24 ms at 10,000, 38 ms
+at 40,000. CodeRabbit: the round-2 CSS examples here are code spans.
 
 ## 2026-11-27: Vitest VM pools: the window's timers, a closed window at teardown (branch fix/351-vm-timers, #351)
 
@@ -9559,3 +9670,148 @@ TypeError ("Value is a BigInt which cannot be converted to a number."),
 open or closed window, as jsdom 30 does (black box); an object whose
 valueOf returns a BigInt is still converted, as in jsdom. Main already
 accepted a BigInt; not a regression of this branch.
+
+## 2026-11-27: jsdom 31, part G2: the descriptor interfaces (branch feat/269-jsdom31-descriptors, #269)
+
+jsdom 31's CSSFontFaceDescriptors, CSSMarginDescriptors and the rest of
+CSSPageDescriptors (black box, 31.0.1), in the 31 profile only
+(descriptors31.js; css.js setDescriptorsMode, a surface per kind as
+CSSPositionTryDescriptors has). With them the superset test's KNOWN list
+is empty: warpdom has all of jsdom 31's API.
+- @font-face's style is a CSSFontFaceDescriptors: CSS Fonts 4's
+  descriptors (@webref/css, now generated as DESCRIPTOR_SYNTAX with the
+  types they reach; Fonts 4's prose <font-src-list> as <font-src>#) and
+  font-stretch (as font-width). Each value by its descriptor's grammar
+  (css-values.js, '@font-face src' keys, jsdom 31's grammar only), in
+  canonical form (declared31.js). No !important, CSS-wide keyword, var()
+  or custom property. src: each source on its own, the ones that do not
+  parse dropped. A range of the same value twice is one (normal normal).
+  unicode-range: U+START-END in uppercase hex, a single code point
+  START-START, an end of 0 left out; the start at most 10FFFF, the end
+  never checked; written in decimal digits only on both sides (U+41-42),
+  the end is compared as a decimal number (jsdom 31 drops U+10-11).
+- @page's style (CSSPageDescriptors) is a style rule's declarations of
+  CSS Paged Media 3's page-context properties (Appendix A) and the @page
+  descriptors (size, marks, bleed, page-orientation, page-margin-safety,
+  by their grammars: size is not the width and height shorthand there).
+  A name is kept by the name as written: border-width is, border-style
+  and text-decoration-color are not, and only the shorthands the block
+  takes are written (border: 1px solid red; border-top-color: blue is
+  border-width, the four border-*-style longhands, border-color and
+  border-image's longhands). Custom properties, !important, CSS-wide
+  keywords and var() are kept. page-margin-safety takes auto too.
+- The margin boxes' style is a CSSMarginDescriptors: the page context's
+  properties, the margin contexts' (content, overflow, unicode-bidi,
+  vertical-align, z-index) and page-margin-safety.
+- jsdom 31 drops border-style in both lists, which the spec's table has
+  (black box): followed.
+- Older profiles keep their @font-face (CSSStyleProperties) and @page
+  (the margins, size, page-orientation, marks, bleed; PLAN.md's earlier
+  "@page rules are grouping rules" decision).
+Fixed for jsdom 31's properties too (the same rules): font-feature-
+settings' value 1 and on are left out and off is 0 ("liga" 1 is
+"liga"), a tag is four characters from U+20 to U+7E; an angle's bounds
+are in degrees (oblique 0.5turn is dropped, 100grad kept); src("a") is
+url("a"), src(a) invalid.
+Not modeled: size: calc(1px) in @page, whose cssText jsdom 31 cannot
+read (it throws a TypeError). Found, not changed (warpdom's jsdom 30
+profile, before this part): jsdom 30 keeps any oblique angle (91deg) and
+rejects src() where warpdom checks the bounds and keeps src(a).
+Load (Node 22.17, medians against G1b cf543ca): cold 35.0 -> 35.2 ms,
+first window 2.68 -> 2.47 ms (5 interleaved runs); a new window 0.2128
+-> 0.2144 ms (7 interleaved processes): within noise.
+
+Review round 1 (#354, CodeRabbit; reproduced on 31.0.1): an @ in a
+string or url in an @page block starts no rule (background-image:
+url(/img/@2x.png); size: a4 keeps both; the scanner predates this part);
+a descriptor's value is kept as it is (@font-face's font-size: 0 is no
+0px); only a var() reference is rejected ("var(--face)" and
+url("var(x).woff2") are kept). src drops each source with var(), a bad
+url or a closer of nothing (parse31.js badUrls: the declaration keeps
+them for descriptors31.js), and keeps the others (url(a b), url(c) is
+url("c")).
+
+Review round (#354, Copilot on 98c834c; reproduced on 31.0.1,
+2026-11-28): in an @page block `size` is a descriptor, so it is no
+shorthand of `width` and `height` there: `width: inherit; height:
+inherit; size: a4` keeps all three, where the serializer wrote `size:
+inherit`. And an `@` inside a value's brackets starts no margin rule:
+`--x: { @top-left { content: "x" } }` stays the custom property's value
+(atRuleStart counts `(`, `[` and `{`). Left for #358: jsdom 31 starts a
+margin rule only where an item starts; an `@` later in an item belongs
+to it (`junk @top-left {}` is a dropped qualified rule, `color: red
+@top-left {}` a dropped declaration). warpdom's older profiles have the
+same gap.
+
+## 2026-11-28: jsdom 31: NEWEST_MODELED_JSDOM is 31.0.1 (branch feat/269-jsdom31-newest, #269)
+
+With parts A to F3c merged (#348 and #349 on 2026-11-26) and the API
+parts G1 (#352), G1b (#353) and G2 (#354) after them, so jsdom 31's
+interfaces and members are all in the 31 profile (the 2026-11-27
+decision),
+NEWEST_MODELED_JSDOM moves from 30.1.3 to 31.0.1. The 31 profile was
+already chosen for an installed jsdom 31 (window-features.js, version
+>= 31); the constant decides the warning for a newer jsdom and the
+upstream watch, so jsdom 31.0.x no longer warns, 31.1 and 32 do. README,
+docs/stability.md and docs/jsdom-versions.md say 31.0.1; the last lists
+what is not yet modeled for 31.
+
+Not yet modeled (decided 2026-11-26, each its own PR later): relative
+colors (`rgb(from ...)`); math results clamped to the property's range;
+trig functions and `hypot()` simplified when declared (`sin(0)` is
+`calc(0)`, `hypot(3px, 4px)` is `calc(5px)`); `abs()` and `sign()` of a
+relative length kept as written (jsdom 31 keeps `abs(-1em)`, warpdom
+writes `calc(1em)`); math in a number property computed (`opacity:
+abs(-0.5)` is `0.5`). Measured on 31.0.1 on 2026-11-28 after
+CodeRabbit's #359 review (the F3c list had abs() the wrong way round). Not run for this change: the version corpus
+(dom-api-tracer, mode versions) on jsdom 31; the next corpus timing run
+covers it.
+
+## 2026-11-27: Vitest: Request takes the window's Blob, File and FormData bodies (branch fix/350-request-bodies, #350)
+
+Reported by an outside user (#350): under warpdom's Vitest environment
+a window FormData or Blob given to Request (and to fetch through MSW,
+which builds a Request from fetch's arguments) was not one to Node's
+fetch: sent as text/plain "[object FormData]", or (jsdom 30 profiles,
+whose Blob has no stream()) a TypeError; jsdom 26 passed.
+
+Black box, Vitest 5 with its jsdom environment (jsdom 26 and 30, forks
+and vmThreads): the global Request is a subclass of Node's (length 0,
+an own @@hasInstance that takes Node's Requests, so a clone is one)
+whose constructor converts the window's Blob, File and FormData bodies
+to Node's: a Blob or File with its bytes and type; a FormData with its
+strings, and its Blob and File entries as Blobs (sent as filename
+"blob", the names lost). Response and fetch are Node's: a window Blob
+given to them directly fails there too (TypeError, or a FormData that
+never resolves).
+
+Decision: the same (vitestRequest, beside vitestURL, one per window and
+reset per file as URL is: installClasses); the "blob" filenames
+matched. Left as they are: Response and a direct fetch (as jsdom's), and
+the enumerability of the Node globals copied into the VM pools' context
+(jsdom's are enumerable, warpdom's not; Request among them: follow-up
+issue).
+
+Review round 1 (#356, both bots): a function as the init is converted
+too, and when the body is converted the init is passed through a Proxy
+that gives the converted body and reads every other member from the
+init itself (its getters keep it as this: a method read from a WeakMap
+keyed by the init; inherited members kept). The body is read once by
+the wrapper (Node reads it first anyway); jsdom's environment reads it
+four or five times (black box), so getter counts are not matched. The
+multipart test ignores the CR LF that Node 22.22 and 24 add at the end.
+fetch() itself is left as jsdom's environment leaves it: MSW 3.0.3's
+setupServer receives the right multipart and Blob bodies from fetch()
+with the fix, as with jsdom (it builds a Request from fetch's arguments),
+and timed out on main.
+Review round 2 (#356, both bots): the proxy's target is an empty object
+and every read but body goes to the init: a frozen init's body (a
+non-writable, non-configurable property) cannot read as another value
+through a proxy of the init itself (a TypeError before).
+
+Decision (2026-11-28): the conversion stays in `Request`, as in Vitest's
+jsdom environment; a window `Blob` or `FormData` passed straight to an
+unmocked `fetch`, or to `Response`, is not converted (jsdom does not
+either), so warpdom gives the same results as jsdom there. Converting
+them too would make tests pass on warpdom that fail on jsdom; an opt-in
+later if someone needs it.

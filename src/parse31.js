@@ -21,6 +21,7 @@
 // parseDeclarationList31(text) returns [{ name, value, important, custom,
 // empty }] (name as read, not lowercased; value as text for the rules
 // after it).
+import { preprocessCss, preprocessMap } from './internal.js';
 
 // --- Tokens, in arrays reused from call to call (no object per token):
 // TYPE[k], START[k] and END[k] (the source span), CLOSED[k] (a string or
@@ -349,9 +350,15 @@ const meaningful = (k) => TYPE[k] !== WS && TYPE[k] !== COMMENT;
 // (@property's initial-value); another one with a {} block at its top
 // level is a rule.
 let keepRaw = false;
-export function parseDeclarationList31(text, atRules, anyValue) {
+// badUrls: a declaration name (lowercase) whose value keeps its bad urls
+// and closers of nothing, for its caller to drop each part with one
+// (@font-face's src: url(a b), url(c) is url("c"), so is url(a), ),
+// url(c); black box, 31.0.1).
+let badUrlsIn = null;
+export function parseDeclarationList31(text, atRules, anyValue, badUrls = null) {
   tokenize(text);
   keepRaw = atRules !== undefined;
+  badUrlsIn = badUrls;
   const out = [];
   let k = 0;
   while (k < count) {
@@ -381,6 +388,48 @@ export function parseDeclarationList31(text, atRules, anyValue) {
       if (decl !== null) out.push(decl);
     }
     // (an at-rule, or anything else up to the ;, is skipped)
+    k = end + 1;
+  }
+  return out;
+}
+
+// A block's contents (CSS Syntax 3), as jsdom 31 reads an @function's
+// (#269 part G1b): its declarations and at-rules with blocks in order,
+// each as { decl } (parseDeclarationList31's) and the declaration's text
+// up to its ;, or { rule: the at-rule's text }. Other rules and
+// statements are dropped. Custom properties and anyValue (a name in
+// lowercase) take {} blocks in their values.
+export function parseBlockContents31(written, anyValue) {
+  badUrlsIn = null;
+  // (read preprocessed, NUL as U+FFFD; each item's text as written, NUL
+  // kept in a custom property's value; #353 review)
+  const text = preprocessCss(written);
+  const map = text === written ? null : preprocessMap(written);
+  const raw = (from, to) => (map === null ? text.slice(from, to) : written.slice(map[from], map[to]));
+  tokenize(text);
+  keepRaw = false;
+  const out = [];
+  let k = 0;
+  while (k < count) {
+    const type = TYPE[k];
+    if (type === WS || type === COMMENT || type === SEMI) {
+      k++;
+      continue;
+    }
+    let end = -1;
+    if (type === IDENT) {
+      const name = decode(text, START[k], END[k]);
+      const blocks = name.startsWith('--') || name.toLowerCase() === anyValue;
+      end = blockDeclarationEnd(text, k, blocks ? name.toLowerCase() : undefined);
+    }
+    if (end === -1) {
+      end = atRuleEnd(text, k);
+      if (type === AT) out.push({ decl: null, rule: raw(START[k], end < count ? END[end] : text.length) });
+      k = end + 1;
+      continue;
+    }
+    const decl = declaration(text, k, end, end === count && depth > 0 ? closers() : '');
+    if (decl !== null) out.push({ decl, text: raw(START[k], end < count ? START[end] : text.length) });
     k = end + 1;
   }
   return out;
@@ -426,6 +475,7 @@ function atRule(text, k, end, atRules) {
   atRules.push({ name, empty, block: text.slice(END[open], end < count ? START[end] : text.length) });
 }
 
+const keepsBadUrls = (text, from) => badUrlsIn !== null && identIs(text, START[from], END[from], badUrlsIn);
 function declaration(text, from, to, closing) {
   let k = from + 1;
   while (k < to && !meaningful(k)) k++;
@@ -450,13 +500,16 @@ function declaration(text, from, to, closing) {
     while (last >= first && !meaningful(last)) last--;
   }
   // A bad string or url, a closer of nothing, or a ! outside blocks or
-  // right in a var()'s arguments makes it invalid.
+  // right in a var()'s arguments makes it invalid (badUrls' declaration
+  // keeps its bad urls and closers of nothing: its parts with one are
+  // dropped).
+  const lenient = keepsBadUrls(text, from);
   depth = 0;
   let plain = true;
   let withVar = false;
   for (k = first; k <= last; k++) {
     const type = TYPE[k];
-    if (type === BAD_STRING || type === BAD_URL) return null;
+    if (type === BAD_STRING || (type === BAD_URL && !lenient)) return null;
     if (type === COMMENT) plain = false;
     else if (type === DELIM) {
       if (text.charCodeAt(START[k]) === 33 && (depth === 0 || STACK[depth - 1] === VAR)) return null;
@@ -465,6 +518,7 @@ function declaration(text, from, to, closing) {
       if (code === VAR) withVar = true;
       open(code);
     } else if (type === CLOSE) {
+      if (depth === 0 && lenient) continue;
       const top = depth === 0 ? 0 : STACK[depth - 1];
       if ((top === VAR ? 41 : top) !== text.charCodeAt(START[k])) return null;
       depth--;
@@ -472,11 +526,14 @@ function declaration(text, from, to, closing) {
   }
   const name = decode(text, START[from], END[from]);
   const custom = name.startsWith('--');
+  // (an @function's result as written too: css.js writes it as an initial
+  // value, a/*b*/c is ac; no property has the name; #353 review)
+  const written = custom || withVar || (name.length === 6 && name.toLowerCase() === 'result');
   let value = '';
   if (last >= first) {
     // (a value with var() keeps its comments as written, as a custom
     // property's: var(--a /*b*/ c); #327 review)
-    if (custom || withVar || (plain && firstSlash(text, START[first], END[last]) === -1))
+    if (written || (plain && firstSlash(text, START[first], END[last]) === -1))
       value = text.slice(START[first], END[last]);
     else
       // (a comment between two components is a space, else nothing:
@@ -492,7 +549,7 @@ function declaration(text, from, to, closing) {
       }
     // (a string and the blocks left open, closed: only when the value
     // runs to the end; "a b is "a b")
-    if (to === count && !important) value = closedAtEnd(text, last, value, custom || withVar) + closing;
+    if (to === count && !important) value = closedAtEnd(text, last, value, written) + closing;
   }
   const empty = custom && value === '';
   let raw = null;
@@ -546,6 +603,7 @@ function tokenText(text, k) {
 // bad string or url, a closer of nothing, an !important at its end:
 // setProperty('color', 'red; color: blue')).
 export function parseValue31(text, custom = false) {
+  badUrlsIn = null;
   const source = `${custom ? '--x' : 'x'}:${text}`;
   tokenize(source);
   const end = untilSemicolon(source, 2);
