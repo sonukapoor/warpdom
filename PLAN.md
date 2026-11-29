@@ -10011,7 +10011,7 @@ older profiles are unchanged.
   exponentially (40 escapes: over 20 s before, under 2 ms now; 10,000:
   3 ms).
 
-### 2026-11-29: at-rule names in the jsdom 31 profile (#366, part 1)
+## 2026-11-29: at-rule names, jsdom 31 profile (branch fix/366-at-rule-names, part of #366)
 
 jsdom 31 reads at-rule names as identifiers or strings and writes them
 back as identifiers (black box, 31.0.1). The 31 profile now does the same
