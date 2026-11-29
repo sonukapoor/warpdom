@@ -759,10 +759,11 @@ const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\
 // (jsdom 31: an escaped ) or quote inside url() or a string does not end
 // it, #365. A url argument whose quote is group q: groups q and q + 1 are
 // the quote and string, q + 2 the unquoted text, which has no white
-// space.)
+// space except one that ends a hex escape: url(a\62 .css) is ab.css.)
 const ref = (q) => `\\${q}`;
 const string31 = (q) => String.raw`(["'])((?:\\[\s\S]|(?!${ref(q)})[^\\])*)${ref(q)}`;
-const urlArg31 = (q) => String.raw`url\([ \t\n\r\f]*(?:${string31(q)}|((?:\\[\s\S]|[^\\)"' \t\n\r\f])*))[ \t\n\r\f]*\)`;
+const urlArg31 = (q) =>
+  String.raw`url\([ \t\n\r\f]*(?:${string31(q)}|((?:${ESCAPE31}|[^\\)"' \t\n\r\f])*))[ \t\n\r\f]*\)`;
 // (groups: 1 to 3 the url, 4 and 5 a string, 6 the rest)
 const IMPORT31 = new RegExp(String.raw`^(?:${urlArg31(1)}|${string31(4)})[ \t\n\r\f]*([\s\S]*)$`);
 // (groups: 1 the prefix, 2 to 4 the url, 5 and 6 a string)
