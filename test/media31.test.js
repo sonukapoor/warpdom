@@ -760,3 +760,66 @@ test('jsdom 31: long runs of comments in a prelude are read in linear time (#363
     assert.ok(performance.now() - start < 1000);
   }
 });
+
+// U+00A0 in at-rule preludes (#358): jsdom 31 trims CSS whitespace only,
+// and a name may have any non-ASCII character, U+00A0 too (print  is
+// a media type, :first  no pseudo-page).
+const NBSP_PRELUDES = [
+  '@media print { p {} }',
+  '@media  print { p {} }',
+  '@media print,  screen { }',
+  '@media (color) { }',
+  '@media é { }',
+  '@layer x ;',
+  '@layer  x;',
+  '@layer x , y;',
+  '@import "x.css" ;',
+  '@import "x.css" print ;',
+  '@import "x.css" print;',
+  '@import url(x.css) ;',
+  '@import "x.css" layer(a );',
+  '@import "x.css" layer ;',
+  '@import "x.css" supports(display: block) ;',
+  '@page a { }',
+  '@page é { }',
+  '@page  a { }',
+  '@page :first { }',
+  '@page a , b { }',
+  '@counter-style é { }',
+  '@counter-style  c { }',
+  '@counter-style c { }',
+];
+parity(
+  'jsdom 31: U+00A0 and non-ASCII names in at-rule preludes',
+  (w) => {
+    const d = w.document;
+    const sheet = NBSP_PRELUDES.map((text) => {
+      d.head.innerHTML = `<style>${text}</style>`;
+      return [
+        text,
+        [...d.styleSheets[0].cssRules].map((r) => [
+          r.cssText,
+          r.layerName ?? null,
+          r.media?.mediaText ?? null,
+          r.media?.length ?? null,
+        ]),
+      ];
+    });
+    d.head.innerHTML = '<style>@media all {} @page a {}</style>';
+    const [media, page] = d.styleSheets[0].cssRules;
+    const set = ['print ', ' print', 'é', '(color) ', 'print, screen', ' '].map((q) => {
+      media.media.mediaText = q;
+      return [q, media.media.mediaText, media.media.length];
+    });
+    media.media.mediaText = '';
+    media.media.appendMedium(' print ');
+    media.media.appendMedium(' ');
+    const appended = [media.media.mediaText, media.media.length];
+    const selectors = ['a ', 'é', ':first ', ' a'].map((v) => {
+      page.selectorText = v;
+      return [v, page.selectorText];
+    });
+    return { sheet, set, appended, selectors };
+  },
+  { jsdom: 31 },
+);

@@ -9926,3 +9926,23 @@ Review round on 1a581be (CodeRabbit; reproduced on 31.0.1):
   and `@keyframes \61 b {}` are the name `ab` in jsdom 31, and were
   dropped here; they are kept now. jsdom writes such a name unescaped
   (`ab`); warpdom writes it as given: the name-writing gap above.
+
+## 2026-11-28: U+00A0 and non-ASCII names in at-rule preludes, jsdom 31 profile (branch fix/358-nbsp-preludes, part of #358)
+
+Black box, jsdom 31.0.1. jsdom 31 trims only CSS whitespace from a
+prelude's parts. Its identifiers may hold any non-ASCII character,
+U+00A0 included, so `print ` is the media type `print `,
+`@layer x ` is the name `x `, and `:first ` is no
+pseudo-page (that rule is dropped). warpdom trimmed with
+`String.prototype.trim`, which also removes U+00A0, and its media type,
+page, counter-style and @import layer names were ASCII only (`@media é`
+was `not all`, `@page é` and `@counter-style é` were dropped).
+
+- Decision: the 31 profile uses cssTrim and identifier patterns with
+  U+0080 and above in MediaList (mediaText, appendMedium, deleteMedium),
+  the media query reader (conditions31.js IDENT), @layer statements,
+  @import's parts, @page selectors (the sheet's and selectorText's) and
+  @counter-style names. The older profiles are unchanged.
+- No hot path is involved; these run once per rule or per setter call.
+
+Still open in #358: escaped url names at the sheet splitter.
