@@ -116,6 +116,21 @@ const CONDITIONS = [
   L`(x:F( a , b ))`,
   L`(x:( /**/ b /**/ ))`,
   L`(x:"( a )")`,
+  // (#368 review: a name written as it reads, its own white space kept;
+  // an escaped url name is a url)
+  L`(x:[a\ ])`,
+  L`(x:(a\ ))`,
+  L`(x:a\ )`,
+  L`(x:a\ /**/ )`,
+  L`(x:[a\31 ])`,
+  L`(x:[a\31  ])`,
+  L`func(a\ )`,
+  L`(x:\31 a)`,
+  L`(x:A\42 c)`,
+  L`(x:\])`,
+  L`(--x:u\72l(a/*]*/b))`,
+  L`(--x:\75rl(a]b))`,
+  L`(x:u\72l(a/**/b))`,
 ];
 
 parity(
@@ -172,6 +187,9 @@ parity(
         ['--x', 'url(a]b)'],
         ['--x', 'url(a[b);x'],
         ['background', 'url(a]b)'],
+        ['--x', L`u\72l(a/*]*/b)`],
+        ['--x', L`u\72l(a/*[*/b);x`],
+        ['--x', L`\75rl(a]b)`],
       ].map(([p, v]) => w.CSS.supports(p, v)),
       [L`(--x:url(a/*]*/b))`, L`(--x:url(a[b);x)`].map((c) => w.CSS.supports(c)),
     ];

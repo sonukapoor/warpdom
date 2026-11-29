@@ -10078,10 +10078,7 @@ Measured black box against jsdom 31.0.1; tests in
 - Cost: writing the condition checks which declarations are supported, so
   conditionText is written on first read (cssText or conditionText), not
   when the sheet is parsed. A sheet of 3,000 `@supports` rules, 7
-  interleaved runs, medians (Node 22.17.1): parsed only, 7.28 ms on main
-  and 7.55 ms here (+4%: the raw prelude is cut and scanned); parsed and
-  every cssText read, 8.15 ms and 9.71 ms (+19%: the support checks jsdom's
-  output needs). Reading the text of every `@supports` rule is rare in
+  interleaved runs, medians (Node 22.17.1), after the review rounds: parsed only, 7.35 ms on main and 7.61 ms here (+4%: the raw prelude is cut and scanned); parsed and every cssText read, 8.46 ms and 10.27 ms (+21%: the support checks jsdom's output needs). Reading the text of every `@supports` rule is rare in
   tests.
 - Review: an unquoted url is one token where brackets are counted, so
   `url(a]b)` and `url(a/*[*/b)` close and open nothing (in `@supports`, in
@@ -10089,9 +10086,13 @@ Measured black box against jsdom 31.0.1; tests in
   (x:url(a]b))` was `not all`); `#url(` and `1url(` are a block after a
   hash and a dimension, not a url; no white space just inside a block in
   text written from tokens (`a( b )` is `a(b)`, `[ a ]` is `[a]`).
+- Review: in text written from tokens a name is written as it reads
+  (`a\31 ` is `a1`, `a\ ` keeps its escaped space, which trimming no
+  longer takes), and an escaped url name (`u\72l(`) is a url, also where
+  brackets are counted.
 
 Still open in #366: in text written from tokens, jsdom writes `1E3` as
-`1000` and `1URL(` as `1url(` (warpdom keeps both as written); `url(/*)` in a condition (an unclosed comment start
+`1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space); `url(/*)` in a condition (an unclosed comment start
 inside an unquoted url ends the sheet's rule there: `@supports (color:red)
 and (background:url(/*))` is dropped, jsdom keeps it), the jsdom 29/30
 items, and `@import url("a.css"x)`.
