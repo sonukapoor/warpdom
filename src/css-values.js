@@ -1702,3 +1702,25 @@ export function trimUnescaped(text) {
   }
   return start === 0 && end === text.length ? text : text.slice(start, end);
 }
+
+// CSS.escape(): serialize an identifier (CSSOM).
+export function escapeIdentifier(value) {
+  const input = String(value);
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    const ch = input[i];
+    if (c === 0) out += '\ufffd';
+    else if (
+      (c >= 0x1 && c <= 0x1f) ||
+      c === 0x7f ||
+      (i === 0 && c >= 0x30 && c <= 0x39) ||
+      (i === 1 && c >= 0x30 && c <= 0x39 && input.charCodeAt(0) === 0x2d)
+    )
+      out += `\\${c.toString(16)} `;
+    else if (i === 0 && ch === '-' && input.length === 1) out += `\\${ch}`;
+    else if (c >= 0x80 || ch === '-' || ch === '_' || /[0-9A-Za-z]/.test(ch)) out += ch;
+    else out += `\\${ch}`;
+  }
+  return out;
+}

@@ -237,13 +237,44 @@ function continuesToken(c) {
 
 const IDENT_CHAR = /[\w\-\u0080-\uffff]/;
 // (an escape: hex digits and the one whitespace that ends them, \61 b is
-// ab, or one other character; #363 review. Each run of escapes has one
-// reading, all the hex digits up to six, so a match that fails does not
-// backtrack through shorter ones; #365 review)
-const ESCAPE31 = String.raw`\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|[^0-9a-fA-F])`;
-const LAYER_PART31 = String.raw`(?:${ESCAPE31}|[\w\-\u0080-\uffff])+`;
-const LAYER_NAME31 = new RegExp(String.raw`^${LAYER_PART31}(?:\.${LAYER_PART31})*$`);
-const ESCAPES31 = new RegExp(ESCAPE31, 'g');
+// ab, or one other character, #363 review, but no line break, #367
+// review. Each run of escapes has one reading, all the hex digits up to
+// six, so a match that fails does not backtrack through shorter ones;
+// #365 review)
+const ESCAPE31 = String.raw`\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|[^0-9a-fA-F\n\r\f])`;
+// (an identifier: not starting with a digit, -digit or a lone -)
+const IDENT31 = String.raw`(?:--|-?(?:[A-Za-z_\u0080-\uffff]|${ESCAPE31}))(?:[\w\-\u0080-\uffff]|${ESCAPE31})*`;
+const LAYER_NAME31 = new RegExp(String.raw`^${IDENT31}(?:\.${IDENT31})*$`);
+const LAYER_PARTS31 = new RegExp(IDENT31, 'g');
+// (case-sensitive: @layer INITIAL; is a layer, as in jsdom 31)
+const LAYER_KEYWORD31 = /^(?:initial|inherit|unset|revert|revert-layer)$/;
+// A layer name in a sheet, jsdom 31: identifiers joined by dots, each read
+// and written as an identifier (\61 b is ab, a\2e b is a\.b); a part that
+// is a CSS-wide keyword, or anything else, is no name (null; #358, #366).
+function layerName31(text) {
+  if (!LAYER_NAME31.test(text)) return null;
+  const parts = text.match(LAYER_PARTS31).map(readEscapes);
+  return parts.some((p) => LAYER_KEYWORD31.test(p)) ? null : parts.map(escapeIdentifier).join('.');
+}
+// (the parts of a list between the commas outside escapes: a\,b is one)
+function commaParts31(text) {
+  const parts = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === ',') {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
+// (a statement's names; an empty one is no rule)
+function layerNames31(prelude) {
+  const names = commaParts31(prelude).map((n) => layerName31(cssTrim(n)));
+  return names.includes(null) ? null : names;
+}
 
 // Splits a list of rules into records: { selector, body } for style rules,
 // { at, prelude, body } for at-rules (body null for statements). With
@@ -387,26 +418,27 @@ function pageSelector(text, css31 = false) {
   const value = trim(String(text));
   if (value === '') return '';
   const parts = [];
-  for (const part of value.split(',')) {
+  // (jsdom 31: a name and pseudo-classes with escapes read, the name
+  // written as an identifier: \61 b is ab, x\  stays, a\,b is one name)
+  for (const part of css31 ? commaParts31(value) : value.split(',')) {
     const m = (css31 ? PAGE_SELECTOR31 : PAGE_SELECTOR).exec(trim(part));
     if (!m || trim(part) === '') return null;
-    const pseudos = m[2].toLowerCase();
-    if (
-      pseudos &&
-      !pseudos
-        .split(':')
-        .slice(1)
-        .every((p) => p === 'left' || p === 'right' || p === 'first' || p === 'blank')
-    )
-      return null;
-    parts.push((m[1] ?? '') + pseudos);
+    // (jsdom 31: each pseudo-class read on its own, so :first\:left is
+    // one unknown pseudo-class, not :first:left)
+    const pseudos = css31
+      ? (m[2].match(PAGE_PSEUDO31) ?? []).map((p) => readEscapes(p.slice(1)).toLowerCase())
+      : m[2].toLowerCase().split(':').slice(1);
+    if (!pseudos.every((p) => p === 'left' || p === 'right' || p === 'first' || p === 'blank')) return null;
+    const name = css31 && m[1] !== undefined ? escapeIdentifier(readEscapes(m[1])) : (m[1] ?? '');
+    parts.push(name + pseudos.map((p) => `:${p}`).join(''));
   }
   return parts.join(', ');
 }
 const COUNTER_NAME = /^-?[A-Za-z_][\w-]*$/;
 const COUNTER_NAME31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*$/;
 const PAGE_SELECTOR = /^(-?[A-Za-z_][\w-]*)?((?::[A-Za-z]+)*)$/;
-const PAGE_SELECTOR31 = /^(-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)?((?::[A-Za-z]+)*)$/;
+const PAGE_SELECTOR31 = new RegExp(String.raw`^(${IDENT31})?((?::${IDENT31})*)$`);
+const PAGE_PSEUDO31 = new RegExp(String.raw`:${IDENT31}`, 'g');
 
 // CSSOM's serialize a string: in double quotes, with ", \ and control
 // characters escaped.
@@ -1189,19 +1221,22 @@ function createRule(protos, record, sheet, parentRule) {
   } else if (at === 'layer') {
     // (jsdom 31: a layer name is identifiers joined by dots, with nothing
     // between them; @layer a b; and a/**/b are no rule; #358)
-    if (
-      RULES31.has(protos.CSSRule) &&
-      !prelude.split(',').every((n) => n.trim() === '' || LAYER_NAME31.test(cssTrim(n)))
-    )
-      return null;
-    if (body === null)
+    if (RULES31.has(protos.CSSRule)) {
+      if (body === null) {
+        const nameList = layerNames31(prelude);
+        return nameList === null ? null : makeRule(protos, 'CSSLayerStatementRule', sheet, parentRule, { nameList });
+      }
+      const name = prelude === '' ? '' : layerName31(prelude);
+      if (name === null) return null;
+      rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name });
+    } else if (body === null)
       return makeRule(protos, 'CSSLayerStatementRule', sheet, parentRule, {
         nameList: prelude
           .split(',')
-          .map((n) => (RULES31.has(protos.CSSRule) ? cssTrim(n) : n.trim()))
+          .map((n) => n.trim())
           .filter(Boolean),
       });
-    rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: prelude });
+    else rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: prelude });
   } else if (at === 'import' && body === null) {
     return importRule(protos, prelude, sheet, parentRule);
   } else if (at === 'font-face' && body !== null) {
@@ -1214,15 +1249,9 @@ function createRule(protos, record, sheet, parentRule) {
     const selector = pageSelector(prelude, RULES31.has(protos.CSSRule));
     return selector === null ? null : pageRule(protos, selector, body, sheet, parentRule);
   } else if (KEYFRAMES.has(at) && body !== null) {
-    // (jsdom 31: one name, @keyframes a b {} and a/**/b are no rule; #358)
-    if (
-      RULES31.has(protos.CSSRule) &&
-      prelude[0] !== '"' &&
-      prelude[0] !== "'" &&
-      CSS_SPACE.test(prelude.replace(ESCAPES31, 'x'))
-    )
-      return null;
-    rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name: prelude, indexed: 0 });
+    const name = RULES31.has(protos.CSSRule) ? keyframesName31(prelude) : prelude;
+    if (name === null) return null;
+    rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name, indexed: 0 });
     rule[S].rules = parseRules(body, false, nestedBlocks(protos), RULES31.has(protos.CSSRule))
       .map((r) => keyframe(protos, r, sheet, rule))
       .filter(Boolean);
@@ -1470,11 +1499,32 @@ function styleText(style) {
 
 const nested = (rules) => (rules.length ? `{\n${rules.map((r) => `  ${ruleText(r)}`).join('\n')}\n}` : '{\n}');
 
+// A keyframes name in a sheet, jsdom 31: one identifier or one string,
+// read (\61 b is ab, "a b" is a b); an identifier that is a CSS-wide
+// keyword, default or none, and an empty string, are no name (null);
+// @keyframes a b {} and a/**/b neither (#358, #366).
+const KEYFRAMES_IDENT31 = new RegExp(
+  String.raw`^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|${ESCAPE31}))(?:[\w\-\u0080-\uffff]|${ESCAPE31})*$`,
+);
+// (a backslash and a CR LF are one escape, a continuation like a backslash
+// and a LF)
+const KEYFRAMES_STRING31 = /^(["'])((?:\\(?:\r\n|[\s\S])|(?!\1)[^\\\n\r\f])*)\1$/;
+const KEYFRAMES_KEYWORD = /^(?:initial|inherit|unset|revert|revert-layer|default|none)$/i;
+function keyframesName31(prelude) {
+  const string = KEYFRAMES_STRING31.exec(prelude);
+  if (string !== null) {
+    const name = readEscapes(string[2]);
+    return name === '' ? null : name;
+  }
+  if (!KEYFRAMES_IDENT31.test(prelude)) return null;
+  const name = readEscapes(prelude);
+  return KEYFRAMES_KEYWORD.test(name) ? null : name;
+}
+
 // A keyframes name: an identifier, or a string where an identifier is not
 // allowed (CSS-wide keywords, default, none).
 function keyframesName(name) {
-  if (name === '' || /^(initial|inherit|unset|revert|revert-layer|default|none)$/i.test(name))
-    return serializeString(name);
+  if (name === '' || KEYFRAMES_KEYWORD.test(name)) return serializeString(name);
   return escapeIdentifier(name);
 }
 
@@ -1501,7 +1551,8 @@ function ruleText(rule) {
       return `@counter-style ${s.name} ${body ? `{ ${body} }` : '{ }'}`;
     }
     case s.protos.CSSLayerBlockRule:
-      return `@layer ${s.name} ${nested(ruleArray(rule))}`;
+      // (an anonymous one: @layer {, from jsdom 27.1.0; jsdom 26 wrote two spaces)
+      return `@layer ${s.name || legacyRules(s.protos) ? `${s.name} ` : ''}${nested(ruleArray(rule))}`;
     case s.protos.CSSLayerStatementRule:
       return `@layer ${s.nameList.join(', ')};`;
     case s.protos.CSSImportRule: {

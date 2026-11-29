@@ -31,6 +31,7 @@ import {
   serializeUrls,
   takesNamesOrStrings,
   urlTokenEnd,
+  escapeIdentifier,
 } from './css-values.js';
 import {
   expand,
@@ -4895,27 +4896,9 @@ function sync(style, text) {
 
 // --- the CSS namespace ---------------------------------------------------------
 
-// CSS.escape(): serialize an identifier (CSSOM).
-export function escapeIdentifier(value) {
-  const input = String(value);
-  let out = '';
-  for (let i = 0; i < input.length; i++) {
-    const c = input.charCodeAt(i);
-    const ch = input[i];
-    if (c === 0) out += '\ufffd';
-    else if (
-      (c >= 0x1 && c <= 0x1f) ||
-      c === 0x7f ||
-      (i === 0 && c >= 0x30 && c <= 0x39) ||
-      (i === 1 && c >= 0x30 && c <= 0x39 && input.charCodeAt(0) === 0x2d)
-    )
-      out += `\\${c.toString(16)} `;
-    else if (i === 0 && ch === '-' && input.length === 1) out += `\\${ch}`;
-    else if (c >= 0x80 || ch === '-' || ch === '_' || /[0-9A-Za-z]/.test(ch)) out += ch;
-    else out += `\\${ch}`;
-  }
-  return out;
-}
+// CSS.escape(): escapeIdentifier, in css-values.js (conditions31.js uses
+// it too).
+export { escapeIdentifier };
 
 // CSS.supports(property, value): a supported property with a valid value
 // (the same check as style declarations; jsdom 30 validates too).
