@@ -10110,9 +10110,10 @@ Measured black box against jsdom 31.0.1; tests in
   tab `\9 `). A supported custom property is kept entirely as written,
   its strings too (`(--x:"a<tab>b")` keeps the tab; `(color:"a<tab>b")`
   writes `\9 `); its name is read with its escapes (`\2d -x` is `--x`).
-  A NUL is looked for in each url only (it was searched for in the whole
-  condition per url: 4,000 urls in `CSS.supports()`, 23.85 ms before and
-  14.72 ms after, medians of 5).
+  A NUL is looked for in each url only, in the pass that finds its `)`
+  (it was searched for in the rest of the condition per url, quadratic:
+  `CSS.supports()` on 8,000 urls, 67 to 198 ms in 3 runs before, 14 to
+  25 ms after; 2,000, 4,000 and 8,000 urls now scale about linearly).
 
 Still open in #366: in text written from tokens, jsdom writes `1E3` as
 `1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space; `@media (x:url(/*))` is `not all`, jsdom keeps it), the jsdom 29/30

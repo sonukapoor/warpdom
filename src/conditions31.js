@@ -894,14 +894,14 @@ function identAt(text, i) {
   while (isSpace(text[from])) from++;
   if (text[from] === '"' || text[from] === "'") return [end];
   let close = from;
-  while (close < text.length && text[close] !== ')') close += text[close] === '\\' ? 2 : 1;
   // (a NUL reads as U+FFFD, as CSS Syntax's input; looked for in this url
-  // only, so many urls are no quadratic scan)
-  const nul = text.indexOf('\0', end + 1);
-  const read =
-    nul < 0 || nul >= close
-      ? readUrl(text, end + 1)
-      : readUrl(text.slice(end + 1, close + 1).replace(/\0/g, '\uFFFD'), 0);
+  // only, in the same pass, so many urls are no quadratic scan)
+  let nul = false;
+  while (close < text.length && text[close] !== ')') {
+    if (text[close] === '\0' || text[close + 1] === '\0') nul = true;
+    close += text[close] === '\\' ? 2 : 1;
+  }
+  const read = nul ? readUrl(text.slice(end + 1, close + 1).replace(/\0/g, '\uFFFD'), 0) : readUrl(text, end + 1);
   return [end, Math.min(close + 1, text.length), read === null ? null : read.url, close < text.length];
 }
 // A url's text as jsdom 31 writes an unquoted url (black box, 31.0.1):
