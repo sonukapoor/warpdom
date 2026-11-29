@@ -187,47 +187,60 @@ function preludeWithoutComments31(text) {
   if (!text.includes('/*')) return text;
   let out = '';
   let from = 0;
+  // (the identifier characters at the end of out start at run; each piece
+  // is read once, so a long run of comments or of digits joined by
+  // comments is linear; #363 review)
+  let run = 0;
   for (let i = 0; i < text.length;) {
     const c = text[i];
     if (c !== '/' && c !== '(' && c !== '"' && c !== "'" && c !== '\\') {
       i++;
       continue;
     }
-    const next = c === '\\' ? i + 2 : skipToken(text, i);
+    let next = c === '\\' ? i + 2 : skipToken(text, i);
     if (next === i) {
       i++;
       continue;
     }
     if (c === '/') {
-      out += text.slice(from, i);
+      // (a run of comments read at once)
+      while (text.startsWith('/*', next)) next = skipToken(text, next);
+      const piece = text.slice(from, i);
+      let j = piece.length;
+      while (j > 0 && IDENT_CHAR.test(piece[j - 1])) j--;
+      if (j > 0) run = out.length + j;
+      out += piece;
       from = next;
-      if (endsWithIdent(out) && continuesToken(text, next)) out += ' ';
+      if (endsWithIdent(out, run) && continuesToken(text[next])) {
+        out += ' ';
+        run = out.length;
+      }
     }
     i = next;
   }
   return out + text.slice(from);
 }
 
-// Whether text ends with an identifier (not a number or dimension).
-function endsWithIdent(text) {
-  let j = text.length;
-  while (j > 0 && IDENT_CHAR.test(text[j - 1])) j--;
-  if (j === text.length) return false;
-  if (j > 0 && text[j - 1] === '\\') return true;
-  return !/^[+-]?\.?[0-9]/.test(text.slice(j));
+// Whether text, whose identifier characters at its end start at run, ends
+// with an identifier (not a number or dimension).
+function endsWithIdent(text, run) {
+  if (run === text.length) return false;
+  if (run > 0 && text[run - 1] === '\\') return true;
+  return !/^[+-]?\.?[0-9]/.test(text.slice(run, run + 3));
 }
 
-// Whether what follows a comment at text[at] would join the token before it
-// (more comments skipped).
-function continuesToken(text, at) {
-  while (text.startsWith('/*', at)) at = skipToken(text, at);
-  const c = text[at];
+// Whether c, after a comment, would join the token before it.
+function continuesToken(c) {
   return c !== undefined && (c === '(' || c === '\\' || IDENT_CHAR.test(c));
 }
 
 const IDENT_CHAR = /[\w\-\u0080-\uffff]/;
-const LAYER_NAME31 = /^(?:\\[\s\S]|[\w\-\u0080-\uffff])+(?:\.(?:\\[\s\S]|[\w\-\u0080-\uffff])+)*$/;
-const UNESCAPED_SPACE = /(?:^|[^\\])[ \t\n\r\f]/;
+// (an escape: hex digits and the one whitespace that ends them, \61 b is
+// ab, or one character; #363 review)
+const ESCAPE31 = String.raw`\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|[\s\S])`;
+const LAYER_PART31 = String.raw`(?:${ESCAPE31}|[\w\-\u0080-\uffff])+`;
+const LAYER_NAME31 = new RegExp(String.raw`^${LAYER_PART31}(?:\.${LAYER_PART31})*$`);
+const ESCAPES31 = new RegExp(ESCAPE31, 'g');
 
 // Splits a list of rules into records: { selector, body } for style rules,
 // { at, prelude, body } for at-rules (body null for statements). With
@@ -1168,7 +1181,12 @@ function createRule(protos, record, sheet, parentRule) {
     return selector === null ? null : pageRule(protos, selector, body, sheet, parentRule);
   } else if (KEYFRAMES.has(at) && body !== null) {
     // (jsdom 31: one name, @keyframes a b {} and a/**/b are no rule; #358)
-    if (RULES31.has(protos.CSSRule) && prelude[0] !== '"' && prelude[0] !== "'" && UNESCAPED_SPACE.test(prelude))
+    if (
+      RULES31.has(protos.CSSRule) &&
+      prelude[0] !== '"' &&
+      prelude[0] !== "'" &&
+      CSS_SPACE.test(prelude.replace(ESCAPES31, 'x'))
+    )
       return null;
     rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name: prelude, indexed: 0 });
     rule[S].rules = parseRules(body, false, nestedBlocks(protos), RULES31.has(protos.CSSRule))

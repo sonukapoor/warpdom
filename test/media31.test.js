@@ -725,3 +725,38 @@ parity(
   },
   { jsdom: 31 },
 );
+
+// (#363 review) A hex escape ends at one whitespace, which is part of it:
+// \61 b is one name. How such a name is written differs from jsdom's
+// (#358), so only whether the rule is kept is compared.
+parity(
+  'jsdom 31: hex escapes in @layer and @keyframes names',
+  (w) => {
+    const d = w.document;
+    return [
+      '@layer \\61 b;',
+      '@layer \\61  b;',
+      '@layer \\61 .b;',
+      '@keyframes \\61 b {}',
+      '@keyframes \\61  b {}',
+    ].map((text) => {
+      d.head.innerHTML = `<style>${text}</style>`;
+      return [text, d.styleSheets[0].cssRules.length];
+    });
+  },
+  { jsdom: 31 },
+);
+
+test('jsdom 31: long runs of comments in a prelude are read in linear time (#363 review)', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  for (const text of [
+    `@media a${'/**/'.repeat(40000)} {}`,
+    `@media (x: 1${'/**/1'.repeat(40000)}) {}`,
+    `@media a${'/**/a'.repeat(40000)} {}`,
+  ]) {
+    const start = performance.now();
+    d.head.innerHTML = `<style>${text}</style>`;
+    assert.equal(d.styleSheets[0].cssRules.length, 1);
+    assert.ok(performance.now() - start < 1000);
+  }
+});

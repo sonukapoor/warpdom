@@ -9916,3 +9916,13 @@ Left open (#358):
 - `@keyframes` names in the 31 profile: jsdom 31 writes a quoted name
   as an identifier (`"a b"` is `a\ b`); warpdom keeps the quotes.
 - `@layer a b;` in the 30 profile: jsdom 30 drops it, warpdom keeps it.
+
+Review round on 1a581be (CodeRabbit; reproduced on 31.0.1):
+- A run of comments after an identifier was scanned again at each
+  comment (`@media a` + 40,000 `/**/`: 11 s). A run is now read at once,
+  and where the identifier at the end of the text starts is kept as the
+  text grows, so `1/**/1/**/…` is linear too (40,000: 5 to 51 ms).
+- A hex escape ends at one whitespace that belongs to it: `@layer \61 b;`
+  and `@keyframes \61 b {}` are the name `ab` in jsdom 31, and were
+  dropped here; they are kept now. jsdom writes such a name unescaped
+  (`ab`); warpdom writes it as given: the name-writing gap above.
