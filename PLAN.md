@@ -10052,3 +10052,39 @@ Still open in #366: comments inside `@supports` conditions (jsdom keeps
 them in a supported declaration and removes them elsewhere without a
 space: `(foo/**/bar)` is `(foobar)`), the jsdom 29/30 items, and
 `@import url("a.css"x)`.
+
+## 2026-11-29: comments and white space in @supports conditions, jsdom 31 profile (branch fix/366-supports-comments, part of #366)
+
+Measured black box against jsdom 31.0.1; tests in
+`test/supports-comments31.test.js`.
+
+- A supported declaration is written as it is, with its comments and white
+  space (`(color:/**/red)`, `(color: red /**/ )`, `(--x:a/**/b)`); its
+  strings as jsdom writes strings (a tab is `\9 `).
+- Anything else is written from its tokens: comments dropped with no space
+  (`(foo/**/bar)` is `(foobar)`, `func(a/**/b)` is `func(ab)`), white space
+  runs as one space, none just inside the parentheses (`(x:   y)` is
+  `(x: y)`, `func( a )` is `func(a)`), an unquoted url as `url(text)`
+  (`URL( a/**/b )` is `url(a/**/b)`).
+- A supported `selector()` is written as a style rule's selector
+  (`selector(a>b)` is `selector(a > b)`).
+- Read: a comment inside an unquoted url is part of the url, so
+  `(background:url(a/**/b))` holds (it did not); a comment in `selector()`
+  ends a token, so `selector(a/**/b)` is two type selectors and does not
+  hold (it did).
+- The condition is read from the rule's text as written (`record.raw`),
+  with comments blanked to spaces of the same length so the written text
+  can be cut at the same offsets.
+- Cost: writing the condition checks which declarations are supported, so
+  conditionText is written on first read (cssText or conditionText), not
+  when the sheet is parsed. A sheet of 3,000 `@supports` rules, 7
+  interleaved runs, medians (Node 22.17.1): parsed only, 7.28 ms on main
+  and 7.55 ms here (+4%: the raw prelude is cut and scanned); parsed and
+  every cssText read, 8.15 ms and 9.71 ms (+19%: the support checks jsdom's
+  output needs). Reading the text of every `@supports` rule is rare in
+  tests.
+
+Still open in #366: `url(/*)` in a condition (an unclosed comment start
+inside an unquoted url ends the sheet's rule there: `@supports (color:red)
+and (background:url(/*))` is dropped, jsdom keeps it), the jsdom 29/30
+items, and `@import url("a.css"x)`.
