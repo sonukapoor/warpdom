@@ -1406,3 +1406,21 @@ for (const jsdom of [20, 26, 30, 31])
     },
     { jsdom },
   );
+
+// An enumerability a test set before the first read or an assignment is
+// kept (#360 review).
+parity('window: an interface object keeps the enumerability set on it', (w) => {
+  const out = [];
+  for (const [name, enumerable] of [
+    ['XPathResult', false],
+    ['Event', true],
+  ]) {
+    Object.defineProperty(w, name, { enumerable });
+    void w[name];
+    out.push([name, Object.getOwnPropertyDescriptor(w, name).enumerable]);
+  }
+  Object.defineProperty(w, 'XPathExpression', { enumerable: false });
+  w.XPathExpression = 1;
+  out.push(['XPathExpression', Object.getOwnPropertyDescriptor(w, 'XPathExpression').enumerable]);
+  return out;
+});

@@ -346,15 +346,10 @@ export function createWindow(options = {}) {
   const lazyGetters = Object.create(null);
   // False when the constructor property was locked before its first read
   // (internal.js lockedRead).
-  // (the XPath interfaces are enumerable, the others not: black box, jsdom
-  // 20 to 31; #357)
+  // (the accessor's enumerability is kept: the XPath interfaces', or one
+  // a test set; #360 review)
   const defineInterface = (value, name) =>
-    Reflect.defineProperty(window, name, {
-      value,
-      writable: true,
-      enumerable: ENUMERABLE_INTERFACES.has(name),
-      configurable: true,
-    });
+    Reflect.defineProperty(window, name, { value, writable: true, configurable: true });
   // Whether a constructor property was locked so: until then, the getters
   // skip that lookup.
   let locked = false;

@@ -9850,3 +9850,12 @@ enumerable).
 Bench (bench:load, 7 alternating runs each, medians, Node 22.17.1):
 cold load 37.6 -> 38.1 ms, first window 2.78 -> 2.73 ms, next windows
 0.241 -> 0.245 ms: noise.
+
+Review round (#360, CodeRabbit; reproduced on jsdom 30.1.2): an
+enumerability a test sets on an interface object before its first read
+(`Object.defineProperty(window, 'XPathResult', { enumerable: false })`)
+or before assigning it is kept, as in jsdom. The first read set the flag
+from `ENUMERABLE_INTERFACES` again, and for the other interfaces it
+dropped an `enumerable: true` a test set. That was a regression of this
+branch, since it was kept before. defineInterface leaves the flag out
+again, so the accessor's own flag carries over.
