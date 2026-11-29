@@ -74,7 +74,7 @@ import {
   supportsMatches,
 } from './cssom.js';
 import { UNIVERSAL, matchValue31, registrations31 } from './property31.js';
-import { isLengthUnit } from './css-values.js';
+import { isLengthUnit, trimUnescaped } from './css-values.js';
 import { documentBaseURL } from './base-url.js';
 import { serializeString31 } from './parse31.js';
 import { canonical31 } from './declared31.js';
@@ -233,7 +233,6 @@ function mediaApplies(rule, mode, compat) {
 const newLayer = (parent) => ({ parent, children: new Map() });
 // The layer a name (a.b too) names under parent, made when first named;
 // '' an anonymous one.
-const CSS_EDGE_SPACE = /^[ \t\n\r\f]+|[ \t\n\r\f]+$/g;
 function layerNamed(layers, parent, name) {
   if (name === '') {
     layers.push(newLayer(parent));
@@ -243,9 +242,9 @@ function layerNamed(layers, parent, name) {
   let at = parent;
   // (escapes decoded: \61 is a; an escaped dot is part of a name)
   for (const part of layerParts(name)) {
-    // (CSS whitespace only: x\u00a0 is not x, jsdom 31; the older
-    // profiles' names come trimmed already; #364 review)
-    const key = decodeEscapes(part.replace(CSS_EDGE_SPACE, ''));
+    // (CSS whitespace only, not an escaped one: x\u00a0 is not x, x\  is
+    // x\20; the older profiles' names come trimmed already; #364 review)
+    const key = decodeEscapes(trimUnescaped(part));
     let id = layers[at].children.get(key);
     if (id === undefined) {
       layers.push(newLayer(at));

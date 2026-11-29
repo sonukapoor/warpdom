@@ -56,7 +56,7 @@ import {
 import { cssomDeclaration, cssomEntries, blockEntries, simpleText, withoutComments } from './cssom-declaration.js';
 import { liveList, iterate } from './collections.js';
 import { fallbackBaseURL } from './base-url.js';
-import { readEscapes, urlTokenEnd } from './css-values.js';
+import { readEscapes, trimUnescaped, urlTokenEnd } from './css-values.js';
 import { compileRuleSelector, matchText31, ruleSelector31, scopeSelector31, supportsSelector31 } from './selectors.js';
 import { addAttributeStep } from './attributes.js';
 import {
@@ -603,8 +603,9 @@ const ACEMIR_RULES = new WeakSet();
 // @font-palette-values, @position-try, @view-transition.
 const RULES31 = new WeakSet();
 const CSS_SPACE = /[ \t\n\r\f]/;
-// (only CSS whitespace: a U+00A0 stays, a type selector)
-const cssTrim = (text) => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '');
+// (only CSS whitespace: a U+00A0 stays, a type selector; and not an
+// escaped one, x\  is the name x and a space, jsdom 31; #364 review)
+const cssTrim = (text) => trimUnescaped(text);
 // The rule interfaces whose prototypes have a cssRules data property there.
 const OWN_RULE_LISTS = new Set(['CSSMediaRule', 'CSSSupportsRule', 'CSSContainerRule', 'CSSLayerBlockRule']);
 

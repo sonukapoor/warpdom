@@ -9931,8 +9931,8 @@ Review round on 1a581be (CodeRabbit; reproduced on 31.0.1):
 
 Black box, jsdom 31.0.1. jsdom 31 trims only CSS whitespace from a
 prelude's parts. Its identifiers may hold any non-ASCII character,
-U+00A0 included, so `print ` is the media type `print `,
-`@layer x ` is the name `x `, and `:first ` is no
+U+00A0 included, so `print\u00a0` is the media type `print\u00a0`,
+`@layer x\u00a0` is the name `x\u00a0`, and `:first\u00a0` is no
 pseudo-page (that rule is dropped). warpdom trimmed with
 `String.prototype.trim`, which also removes U+00A0, and its media type,
 page, counter-style and @import layer names were ASCII only (`@media é`
@@ -9949,9 +9949,21 @@ Still open in #358: escaped url names at the sheet splitter.
 
 Review round on 8ae5ef5 (Copilot; reproduced on 31.0.1):
 - The cascade's layer lookup (cascade.js layerNamed) still trimmed each
-  name part with `String.prototype.trim`, so `x ` and `x` were one
-  layer, and `@layer x , y; @layer y {…} @layer x {…}` let y win
+  name part with `String.prototype.trim`, so `x\u00a0` and `x` were one
+  layer, and `@layer x\u00a0, y; @layer y {…} @layer x {…}` let y win
   where jsdom 31 lets x. It trims CSS whitespace only now. The older
   profiles' names arrive trimmed already, so they are unchanged.
 - CodeRabbit (e6fa471): deleteMedium with U+00A0 added to the parity
   test.
+- CodeRabbit (0e33ce7; reproduced on 31.0.1, on main too): a trim took
+  the space of an escape (`x\ `) off a layer name, so
+  `@layer x\ , y; … @layer x\20 {…}` named two layers where jsdom 31
+  names one. The 31 profile's cssTrim (cssom.js) and the cascade's
+  layer lookup now keep a whitespace after an odd run of backslashes
+  (css-values.js trimUnescaped). Left for #358: jsdom 31 writes such
+  names as given in `@media x\  {}`, `@page x\  {}` and
+  `@keyframes x\  {}`, where warpdom writes `x`, drops the rule, or
+  escapes the backslash.
+- The CI timing flake in css-profiles ("a long list of zeros written
+  otherwise is checked quickly", 402 ms on Node 22.22) is in the
+  jsdom 27 to 29 profile, which this branch does not touch.
