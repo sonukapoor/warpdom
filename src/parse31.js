@@ -571,6 +571,12 @@ function tokenText(text, k) {
   const slash = firstSlash(text, start, end);
   if (slash === -1) return text.slice(start, end);
   const type = TYPE[k];
+  // (a url whose name has escapes is a url: u\72l(a) is url(a), as jsdom
+  // 31 writes it; its contents as they are; #358)
+  if (type === URL) {
+    const open = text.indexOf('(', start);
+    return slash < open ? `url${text.slice(open, end)}` : text.slice(start, end);
+  }
   if (type === IDENT || type === FUNCTION) {
     const nameEnds = type === FUNCTION ? end - 1 : end;
     const name = decode(text, start, nameEnds);

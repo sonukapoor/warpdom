@@ -56,7 +56,7 @@ import {
 import { cssomDeclaration, cssomEntries, blockEntries, simpleText, withoutComments } from './cssom-declaration.js';
 import { liveList, iterate } from './collections.js';
 import { fallbackBaseURL } from './base-url.js';
-import { readEscapes, trimUnescaped, urlTokenEnd } from './css-values.js';
+import { readEscapes, trimUnescaped, urlNamesRead, urlTokenEnd } from './css-values.js';
 import { compileRuleSelector, matchText31, ruleSelector31, scopeSelector31, supportsSelector31 } from './selectors.js';
 import { addAttributeStep } from './attributes.js';
 import {
@@ -81,7 +81,8 @@ function required(count, n, iface, method) {
 // unquoted url() whose "(" is at i (the caller has read the url name), or
 // i if none starts there. (An escape: a\"b{} is one rule, not a string
 // running to the end; #348 review.)
-function skipToken(text, i) {
+// (escapedName: jsdom 31's, url's name may have escapes, u\72l(; #358)
+function skipToken(text, i, escapedName = false) {
   if (text[i] === '\\') return Math.min(i + 2, text.length);
   if (text[i] === '/' && text[i + 1] === '*') {
     const end = text.indexOf('*/', i + 2);
@@ -89,7 +90,7 @@ function skipToken(text, i) {
   }
   const c = text[i];
   if (c === '(') {
-    const end = urlTokenEnd(text, i);
+    const end = urlTokenEnd(text, i, escapedName);
     if (end !== -1) return end;
   }
   if (c === '"' || c === "'") {
@@ -101,10 +102,10 @@ function skipToken(text, i) {
 }
 
 // The index of the first `{` or `;` at depth 0 from i (or the end).
-function preludeEnd(text, i) {
+function preludeEnd(text, i, escapedName = false) {
   let depth = 0;
   while (i < text.length) {
-    const next = skipToken(text, i);
+    const next = skipToken(text, i, escapedName);
     if (next !== i) {
       i = next;
       continue;
@@ -124,14 +125,14 @@ function preludeEnd(text, i) {
 // one rule), and a closer of another kind is a token ((a ] stays open).
 // Char codes, and skipToken only where a comment, string or url() can
 // start.
-function blockEnd(text, open, nested = false) {
+function blockEnd(text, open, nested = false, escapedName = false) {
   let depth = 0;
   const outer = nested ? [] : null; // (nested) the closers waited for
   let closer = 0;
   for (let i = open; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (c === 47 || c === 40 || c === 34 || c === 39 || c === 92) {
-      const next = skipToken(text, i);
+      const next = skipToken(text, i, escapedName);
       if (next !== i) {
         i = next - 1;
         continue;
@@ -197,14 +198,14 @@ function preludeWithoutComments31(text) {
       i++;
       continue;
     }
-    let next = c === '\\' ? i + 2 : skipToken(text, i);
+    let next = c === '\\' ? i + 2 : skipToken(text, i, true);
     if (next === i) {
       i++;
       continue;
     }
     if (c === '/') {
       // (a run of comments read at once)
-      while (text.startsWith('/*', next)) next = skipToken(text, next);
+      while (text.startsWith('/*', next)) next = skipToken(text, next, true);
       const piece = text.slice(from, i);
       let j = piece.length;
       while (j > 0 && IDENT_CHAR.test(piece[j - 1])) j--;
@@ -236,8 +237,10 @@ function continuesToken(c) {
 
 const IDENT_CHAR = /[\w\-\u0080-\uffff]/;
 // (an escape: hex digits and the one whitespace that ends them, \61 b is
-// ab, or one character; #363 review)
-const ESCAPE31 = String.raw`\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|[\s\S])`;
+// ab, or one other character; #363 review. Each run of escapes has one
+// reading, all the hex digits up to six, so a match that fails does not
+// backtrack through shorter ones; #365 review)
+const ESCAPE31 = String.raw`\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|[^0-9a-fA-F])`;
 const LAYER_PART31 = String.raw`(?:${ESCAPE31}|[\w\-\u0080-\uffff])+`;
 const LAYER_NAME31 = new RegExp(String.raw`^${LAYER_PART31}(?:\.${LAYER_PART31})*$`);
 const ESCAPES31 = new RegExp(ESCAPE31, 'g');
@@ -274,12 +277,12 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
       i++;
       continue;
     }
-    const end = preludeEnd(text, i);
+    const end = preludeEnd(text, i, css31);
     const raw = text.slice(i, end);
     const prelude = css31 ? cssTrim(stripComments(raw)) : stripComments(raw).trim();
     let body = null;
     if (text[end] === '{') {
-      const close = blockEnd(text, end, nested);
+      const close = blockEnd(text, end, nested, css31);
       body = text.slice(end + 1, close);
       i = close + 1;
     } else {
@@ -656,10 +659,10 @@ function tooDeep(text) {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) return false;
       i = end + 1;
-    } else if (c === '(' && urlTokenEnd(text, i) >= 0) {
+    } else if (c === '(' && urlTokenEnd(text, i, true) >= 0) {
       // (an unquoted url() is one token: its parentheses do not nest;
       // urlTokenEnd: url not part of a longer name, escapes skipped)
-      i = urlTokenEnd(text, i) - 1;
+      i = urlTokenEnd(text, i, true) - 1;
     } else if (c === '(' || c === '[' || c === '{') {
       if (++depth > MAX_DEPTH31) return true;
     } else if ((c === ')' || c === ']' || c === '}') && depth > 0) depth--;
@@ -733,7 +736,7 @@ function importParts(prelude, css31 = false) {
   const m = (css31 ? IMPORT31 : IMPORT).exec(prelude);
   if (!m) return null;
   const trim = css31 ? cssTrim : (t) => t.trim();
-  let rest = trim(m[5]);
+  let rest = trim(css31 ? m[6] : m[5]);
   let layerName = null;
   let supportsText = null;
   const layer = functionAt(rest, 'layer', trim);
@@ -749,17 +752,30 @@ function importParts(prelude, css31 = false) {
     supportsText = supports.inner;
     rest = supports.after;
   }
-  const href = (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
+  // (jsdom 31: a string's escapes read, "\\72" is r; #358)
+  const href = css31 ? readEscapes(m[2] ?? m[3] ?? m[5]) : (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
   return { href, layerName, supportsText, media: rest };
 }
 
 const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\s*(.*)$/s;
-const IMPORT31 = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)[ \t\n\r\f]*(.*)$/s;
+// (jsdom 31: an escaped ) or quote inside url() or a string does not end
+// it, #365. A url argument whose quote is group q: groups q and q + 1 are
+// the quote and string, q + 2 the unquoted text, which has no white
+// space except one that ends a hex escape: url(a\62 .css) is ab.css.)
+const ref = (q) => `\\${q}`;
+const string31 = (q) => String.raw`(["'])((?:\\[\s\S]|(?!${ref(q)})[^\\])*)${ref(q)}`;
+const urlArg31 = (q) =>
+  String.raw`url\([ \t\n\r\f]*(?:${string31(q)}|((?:${ESCAPE31}|[^\\)"' \t\n\r\f])*))[ \t\n\r\f]*\)`;
+// (groups: 1 to 3 the url, 4 and 5 a string, 6 the rest)
+const IMPORT31 = new RegExp(String.raw`^(?:${urlArg31(1)}|${string31(4)})[ \t\n\r\f]*([\s\S]*)$`);
+// (groups: 1 the prefix, 2 to 4 the url, 5 and 6 a string)
+const NAMESPACE31 = new RegExp(String.raw`^(?:([\w\u0080-\uffff-]+)[ \t\n\r\f]+)?(?:${urlArg31(2)}|${string31(5)})$`);
 const IMPORT_LAYER = /^-?[A-Za-z_][\w-]*(\.-?[A-Za-z_][\w-]*)*$/;
 const IMPORT_LAYER31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*(\.-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)*$/;
 
 function importRule(protos, prelude, sheet, parentRule) {
-  const parts = importParts(prelude, RULES31.has(protos.CSSRule));
+  const css31 = RULES31.has(protos.CSSRule);
+  const parts = importParts(css31 ? urlNamesRead(prelude) : prelude, css31);
   if (!parts) return null;
   return makeRule(protos, 'CSSImportRule', sheet, parentRule, {
     ...parts,
@@ -873,14 +889,14 @@ function cascadeFromCssom(rule) {
 // after a ; or after a block; an @ later in an item is part of it (junk
 // @top-left {} is a qualified rule, dropped; #358). Comments and white
 // space start nothing.
-function atRuleStart(text, from) {
+function atRuleStart(text, from, escapedName) {
   let depth = 0;
   let start = true;
   for (let i = from; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (depth === 0 && c === 64 && start) return i;
     if (c === 47 || c === 40 || c === 34 || c === 39 || c === 92) {
-      const next = skipToken(text, i);
+      const next = skipToken(text, i, escapedName);
       if (next !== i) {
         if (c !== 47 && depth === 0) start = false;
         i = next - 1;
@@ -906,18 +922,18 @@ function pageRule(protos, selector, body, sheet, parentRule) {
   let declarations = '';
   let i = 0;
   while (i < body.length) {
-    const at = atRuleStart(body, i);
+    const at = atRuleStart(body, i, spec31);
     if (at < 0) {
       declarations += body.slice(i);
       break;
     }
     declarations += body.slice(i, at);
-    const end = preludeEnd(body, at);
+    const end = preludeEnd(body, at, spec31);
     if (body[end] !== '{') {
       i = end + 1;
       continue;
     }
-    const close = blockEnd(body, end, nestedBlocks(protos));
+    const close = blockEnd(body, end, nestedBlocks(protos), spec31);
     const name = body
       .slice(at + 1, end)
       .trim()
@@ -1213,7 +1229,14 @@ function createRule(protos, record, sheet, parentRule) {
     indexKeyframes(rule);
     return rule;
   } else if (at === 'namespace' && body === null) {
-    const m = /^(?:([\w-]+)\s+)?(?:url\(\s*(["']?)(.*?)\2\s*\)|(["'])(.*?)\4)$/s.exec(prelude);
+    if (RULES31.has(protos.CSSRule)) {
+      const n = NAMESPACE31.exec(urlNamesRead(prelude));
+      if (!n) return null;
+      const namespaceURI = readEscapes(n[3] ?? n[4] ?? n[6]);
+      return makeRule(protos, 'CSSNamespaceRule', sheet, parentRule, { prefix: n[1] ?? '', namespaceURI });
+    }
+    const text = prelude;
+    const m = /^(?:([\w-]+)\s+)?(?:url\(\s*(["']?)(.*?)\2\s*\)|(["'])(.*?)\4)$/s.exec(text);
     if (!m) return null;
     return makeRule(protos, 'CSSNamespaceRule', sheet, parentRule, { prefix: m[1] ?? '', namespaceURI: m[3] ?? m[5] });
   } else {
