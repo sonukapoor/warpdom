@@ -27,7 +27,7 @@
 
 import { sixDigits, absoluteLength } from './lengths.js';
 import { simplifyMath, mathValue } from './calc31.js';
-import { escapeIdentifier, tokenizeValue } from './css-values.js';
+import { escapeIdentifier, tokenizeValue, readUrl } from './css-values.js';
 import { serializeString31 } from './parse31.js';
 
 const VIEWPORT = { width: 1024, height: 768 };
@@ -166,6 +166,8 @@ function withoutComments(text) {
 // skipped): the query or condition does not parse (black box, 31.0.1:
 // @media (]) is not all, @supports not (]) drops its rule).
 function strayCloser(text, from, to) {
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
   let square = 0,
     curly = 0;
   for (let i = from; i < to; i++) {
@@ -173,12 +175,11 @@ function strayCloser(text, from, to) {
     if (c === '"' || c === "'") {
       i++;
       while (i < to && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-    } else if ((c === 'u' || c === 'U' || c === '\\') && urlStart(text, i)) {
-      // (a name read whole, so an unquoted url, u\72l( too, is one token:
-      // url(a]b) closes nothing)
+    } else if (names && IDENT_START.test(c)) {
+      // (a name read whole from its start, so an unquoted url, u\72l( too,
+      // is one token: url(a]b) closes nothing; foo\ url( is a function)
       i = Math.min(nameEnd(text, i), to) - 1;
-    } else if (c === '\\') i++;
-    else if (c === '[') square++;
+    } else if (c === '[') square++;
     else if (c === '{') curly++;
     else if (c === ']' && --square < 0) return true;
     else if (c === '}' && --curly < 0) return true;
@@ -190,6 +191,7 @@ function strayCloser(text, from, to) {
 // Whether a url( at i starts an unquoted url (CSS Syntax): not where it
 // continues a name, a hash, an at-keyword or a number (#url( and 1url( are
 // a ( block after a hash and a dimension; #368 review).
+const URL_OR_ESCAPE = /url\(|\\/i;
 const urlStart = (text, i) => i === 0 || !/[\w\u0080-\uffff#@\\-]/.test(text[i - 1]);
 // The index after the name at i (an unquoted url with its text, identAt),
 // or after the character or escape there when no name starts there.
@@ -823,6 +825,7 @@ function supportsInParens(part) {
 // comments as white space; the text as written kept for writing it.
 export function parseSupports31(text) {
   const raw = String(text);
+  if (badUrlIn(raw)) return null;
   return supportsCondition(supportsComponents(blankComments(raw), raw));
 }
 
@@ -862,7 +865,7 @@ export function serializeSupports31(node, declaration, selector, writeSelector) 
 // comment is white space between tokens and nothing inside an unquoted url
 // (url(a/**/b) is the url a/**/b) or a string.
 const IDENT_AT = new RegExp(IDENT.source.slice(1), 'y');
-const IDENT_START = /[A-Za-z_\u0080-￿\\-]/;
+const IDENT_START = /[A-Za-z_\u0080-\uffff\\-]/;
 // The index after the string that starts at i (or the text's end).
 function stringEnd(text, i) {
   const q = text[i];
@@ -871,8 +874,9 @@ function stringEnd(text, i) {
   return j + 1;
 }
 // For an identifier at i: [its end], or [its end, the end of the unquoted
-// url it starts (after its ")"), the url's text]; null when no identifier
-// starts at i.
+// url it starts (after its ")", or the text's end), the url as it reads
+// (escapes decoded; null for a bad url: url(a b)), whether its ")" is
+// there]; null when no identifier starts at i.
 function identAt(text, i) {
   IDENT_AT.lastIndex = i;
   const m = IDENT_AT.exec(text);
@@ -884,7 +888,43 @@ function identAt(text, i) {
   if (text[from] === '"' || text[from] === "'") return [end];
   let close = from;
   while (close < text.length && text[close] !== ')') close += text[close] === '\\' ? 2 : 1;
-  return [end, Math.min(close + 1, text.length), cssTrim(text.slice(from, close))];
+  // (a NUL reads as U+FFFD, as CSS Syntax's input)
+  const read = readUrl(text.includes('\0') ? text.replace(/\0/g, '\uFFFD') : text, end + 1);
+  return [end, Math.min(close + 1, text.length), read === null ? null : read.url, close < text.length];
+}
+// A url's text as jsdom 31 writes an unquoted url (black box, 31.0.1):
+// \, a quote, a parenthesis and a space escaped with a backslash (a\ ), a
+// control character as a hex escape (a\9 ), the rest as it is (a\62  is
+// ab).
+function urlText31(url) {
+  let out = '';
+  for (let i = 0; i < url.length; i++) {
+    const c = url[i];
+    const code = url.charCodeAt(i);
+    if (code < 32 || code === 127) out += `\\${code.toString(16)} `;
+    else if (c === '\\' || c === '"' || c === "'" || c === '(' || c === ')' || c === ' ') out += `\\${c}`;
+    else out += c;
+  }
+  return out;
+}
+// Whether text has a bad url (url(a b)): jsdom 31 drops a rule whose
+// condition has one, and does not support such a condition.
+function badUrlIn(text) {
+  if (!URL_OR_ESCAPE.test(text)) return false;
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (c === '"' || c === "'") i = stringEnd(text, i);
+    else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 2;
+    } else if (IDENT_START.test(c)) {
+      const word = identAt(text, i);
+      if (word === null) i += c === '\\' ? 2 : 1;
+      else if (word[1] !== undefined && word[2] === null) return true;
+      else i = word[1] ?? word[0];
+    } else i++;
+  }
+  return false;
 }
 // text with each comment as spaces of its length (the offsets kept).
 function blankComments(text) {
@@ -965,7 +1005,7 @@ function tokenText(raw) {
       flush(i);
       // (a name written from what it reads: a\31 is a1, a\  stays)
       if (word[1] === undefined) token(escapeIdentifier(decodeEscapes(raw.slice(i, word[0]))), word[0]);
-      else token(`url(${word[2]})`, word[1]);
+      else token(`url(${urlText31(word[2])})`, word[1]);
       i = from;
     } else i++;
   }
@@ -1026,8 +1066,8 @@ export function supportsHold31(node, declaration, selector) {
 // with no ; in its value, another property with a valid value (!important
 // allowed where it is a condition's).
 export function supportedDeclaration31(name, value, declaration, important) {
-  // (-- alone is no property name)
-  if (name === '--') return false;
+  // (-- alone is no property name; a bad url is no value: url(a b))
+  if (name === '--' || badUrlIn(value)) return false;
   // (comments are not the value's: --x: /* ; */ is fine; one in an
   // unquoted url is: url(a/**/b); #366)
   value = blankComments(value);
@@ -1046,17 +1086,19 @@ export function supportedDeclaration31(name, value, declaration, important) {
 // Whether a value has a ; outside strings and blocks ("a;b" is one
 // string).
 function strayTopLevel(text) {
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
   let depth = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '"' || c === "'") {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-    } else if ((c === 'u' || c === 'U' || c === '\\') && urlStart(text, i)) {
-      // (a name read whole: an unquoted url is one token, url(a]b))
+    } else if (names && IDENT_START.test(c)) {
+      // (a name read whole from its start: an unquoted url is one token,
+      // url(a]b); foo\ url( is a function)
       i = nameEnd(text, i) - 1;
-    } else if (c === '\\') i++;
-    else if (c === '(' || c === '[' || c === '{') depth++;
+    } else if (c === '(' || c === '[' || c === '{') depth++;
     else if (c === ')' || c === ']' || c === '}') {
       if (--depth < 0) return true;
     } else if (c === '!' && depth === 0) return true;
@@ -1068,6 +1110,8 @@ function strayTopLevel(text) {
 // block, a function) closed there, as CSS Syntax reads input (black box,
 // 31.0.1: (display: grid is supported).
 export function closedAtEnd31(text) {
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
   const open = [];
   let quote = '';
   for (let i = 0; i < text.length; i++) {
@@ -1080,8 +1124,18 @@ export function closedAtEnd31(text) {
         break;
       }
       i = j;
-    } else if (c === '\\') i++;
-    else if (c === '/' && text[i + 1] === '*') {
+    } else if (names && IDENT_START.test(c)) {
+      // (an unquoted url is one token: (--x:url(a[b)) has nothing open;
+      // one open at the end is closed there)
+      const word = identAt(text, i);
+      if (word === null) i += c === '\\' ? 1 : 0;
+      else if (word[1] === undefined) i = word[0] - 1;
+      else if (word[3]) i = word[1] - 1;
+      else {
+        open.push(')');
+        break;
+      }
+    } else if (c === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) break;
       i = end + 1;
@@ -1095,17 +1149,19 @@ export function closedAtEnd31(text) {
 }
 
 function topLevelSemicolon(text) {
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
   let depth = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '"' || c === "'") {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-    } else if ((c === 'u' || c === 'U' || c === '\\') && urlStart(text, i)) {
-      // (a name read whole: an unquoted url is one token, url(a]b))
+    } else if (names && IDENT_START.test(c)) {
+      // (a name read whole from its start: an unquoted url is one token,
+      // url(a]b); foo\ url( is a function)
       i = nameEnd(text, i) - 1;
-    } else if (c === '\\') i++;
-    else if (c === '(' || c === '[' || c === '{') depth++;
+    } else if (c === '(' || c === '[' || c === '{') depth++;
     else if (c === ')' || c === ']' || c === '}') depth--;
     else if (c === ';' && depth <= 0) return true;
   }

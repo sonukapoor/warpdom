@@ -10077,8 +10077,8 @@ Measured black box against jsdom 31.0.1; tests in
   can be cut at the same offsets.
 - Cost: writing the condition checks which declarations are supported, so
   conditionText is written on first read (cssText or conditionText), not
-  when the sheet is parsed. A sheet of 3,000 `@supports` rules, 7
-  interleaved runs, medians (Node 22.17.1), after the review rounds: parsed only, 7.35 ms on main and 7.61 ms here (+4%: the raw prelude is cut and scanned); parsed and every cssText read, 8.46 ms and 10.27 ms (+21%: the support checks jsdom's output needs). Reading the text of every `@supports` rule is rare in
+  when the sheet is parsed. A sheet of 3,000 `@supports` rules, 5
+  interleaved runs, medians (Node 22.23.3), after the review rounds: parsed only, 7.72 ms on main and 7.54 ms here (within noise); parsed and every cssText read, 8.21 ms and 10.35 ms (+26%: the support checks jsdom's output needs). Names are read whole in the bracket scans only where the text has `url(` or a backslash; reading them everywhere cost +5% on parsing. Reading the text of every `@supports` rule is rare in
   tests.
 - Review: an unquoted url is one token where brackets are counted, so
   `url(a]b)` and `url(a/*[*/b)` close and open nothing (in `@supports`, in
@@ -10090,6 +10090,16 @@ Measured black box against jsdom 31.0.1; tests in
   (`a\31 ` is `a1`, `a\ ` keeps its escaped space, which trimming no
   longer takes), and an escaped url name (`u\72l(`) is a url, also where
   brackets are counted.
+- Review: those scans read each name from its start, so `foo\ url(` is a
+  function named `foo url`, not a url, and `(--x:foo\ url(a]b))` is
+  dropped; `CSS.supports()` with one argument closes nothing for a `[` in
+  a url (`(--x:url(a[b))` holds), and closes a url left open at the end.
+  An unquoted url in text written from tokens is written from what it
+  reads, escaped as jsdom writes it: `\`, a quote, a parenthesis and a
+  space with a backslash (`url(a\ )` keeps its space, it lost it), a
+  control character as a hex escape (`a\9 `), the rest decoded (`a\62 c`
+  is `abc`). A bad url (`url(a b)`, a control character, an escaped line
+  break) drops the rule, and `CSS.supports('--x', 'url(a b)')` is false.
 
 Still open in #366: in text written from tokens, jsdom writes `1E3` as
 `1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space); `url(/*)` in a condition (an unclosed comment start

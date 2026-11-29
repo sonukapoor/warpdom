@@ -3,6 +3,9 @@
 // declaration is written as it is (its strings as jsdom writes strings);
 // anything else from its tokens: comments dropped, white space runs as one
 // space, none just inside the parentheses.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWindow } from '../src/node.js';
 import { parity } from './parity.js';
 
 const L = String.raw;
@@ -131,7 +134,46 @@ const CONDITIONS = [
   L`(--x:u\72l(a/*]*/b))`,
   L`(--x:\75rl(a]b))`,
   L`(x:u\72l(a/**/b))`,
+  // (#368 review: an unquoted url written from what it reads, escaped as
+  // jsdom writes it)
+  L`(x:url(a\ ))`,
+  L`(x:url( a\  ))`,
+  L`(x:url(\ ))`,
+  L`(x:url(a\ \ ))`,
+  L`(x:url(a\9))`,
+  L`(x:url(a\62 c))`,
+  L`(x:url(\31 a))`,
+  L`(x:url(a\#b\-c\,d\:e\{f))`,
+  L`(x:url(a\)b\(c\"d\'e\\f))`,
+  L`(x:url(a\7f))`,
+  L`(x:url(a\1F600))`,
+  L`(--x:foo\ url(ab))`,
 ];
+
+// (#368 review: a bad url drops the rule, and so does a ] after a name
+// with an escaped space before url(, a function's name; jsdom 31.0.1 logs
+// a parse error for each, so no parity test)
+test('jsdom 31: a bad url, and a function named with an escaped space, in @supports', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  for (const c of [
+    L`(x:url(a b))`,
+    L`(x:url(a b ))`,
+    `(x:url(a\u0001b))`,
+    `(x:url(a\u007fb))`,
+    `(x:url(a\\\nb))`,
+    L`(--x:foo\ url(a]b))`,
+    L`(--x:foo\20 url(a]b))`,
+    L`(--x:a\ url(a]b))`,
+  ]) {
+    d.head.innerHTML = '<style></style>';
+    d.head.firstChild.textContent = `@supports ${c} { p { color: red } } q {}`;
+    assert.deepEqual(
+      [...d.styleSheets[0].cssRules].map((r) => r.cssText),
+      ['q { }'],
+      c,
+    );
+  }
+});
 
 parity(
   'jsdom 31: comments and white space in @supports conditions',
@@ -191,7 +233,29 @@ parity(
         ['--x', L`u\72l(a/*[*/b);x`],
         ['--x', L`\75rl(a]b)`],
       ].map(([p, v]) => w.CSS.supports(p, v)),
-      [L`(--x:url(a/*]*/b))`, L`(--x:url(a[b);x)`].map((c) => w.CSS.supports(c)),
+      [
+        L`(--x:url(a/*]*/b))`,
+        L`(--x:url(a[b);x)`,
+        L`(--x:url(a[b))`,
+        L`(--x:url(a{b))`,
+        L`(--x:url(a[b)`,
+        L`(--x:url(a[b`,
+        L`(--x:u\72l(a[b))`,
+        L`(--x:url(a\)[b))`,
+        L`(--x:foo\ url(a]b))`,
+        L`(--x:foo\20 url(a]b))`,
+        L`(--x:foo\ url(ab))`,
+        L`(x:url(a b))`,
+      ].map((c) => w.CSS.supports(c)),
+      [
+        L`foo\ url(a]b)`,
+        L`foo\20 url(a]b)`,
+        L`a\ url(a]b)`,
+        L`foo\ url(ab)`,
+        L`\ url(a]b)`,
+        'url(a b)',
+        'url(a\u0001b)',
+      ].map((v) => w.CSS.supports('--x', v)),
     ];
   },
   { jsdom: 31 },
