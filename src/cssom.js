@@ -178,6 +178,57 @@ function stripComments(text) {
   return out + text.slice(from);
 }
 
+// An at-rule prelude without its comments, as jsdom 31 reads it: a comment
+// ends a token, so one after an identifier is a space where what follows
+// would continue it (print/**/and is print and, and/**/(color) is and
+// (color), no function); elsewhere it is nothing (a/**/.b is a.b,
+// 1/**/px is 1px). Black box, 31.0.1 (#358).
+function preludeWithoutComments31(text) {
+  if (!text.includes('/*')) return text;
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (c !== '/' && c !== '(' && c !== '"' && c !== "'" && c !== '\\') {
+      i++;
+      continue;
+    }
+    const next = c === '\\' ? i + 2 : skipToken(text, i);
+    if (next === i) {
+      i++;
+      continue;
+    }
+    if (c === '/') {
+      out += text.slice(from, i);
+      from = next;
+      if (endsWithIdent(out) && continuesToken(text, next)) out += ' ';
+    }
+    i = next;
+  }
+  return out + text.slice(from);
+}
+
+// Whether text ends with an identifier (not a number or dimension).
+function endsWithIdent(text) {
+  let j = text.length;
+  while (j > 0 && IDENT_CHAR.test(text[j - 1])) j--;
+  if (j === text.length) return false;
+  if (j > 0 && text[j - 1] === '\\') return true;
+  return !/^[+-]?\.?[0-9]/.test(text.slice(j));
+}
+
+// Whether what follows a comment at text[at] would join the token before it
+// (more comments skipped).
+function continuesToken(text, at) {
+  while (text.startsWith('/*', at)) at = skipToken(text, at);
+  const c = text[at];
+  return c !== undefined && (c === '(' || c === '\\' || IDENT_CHAR.test(c));
+}
+
+const IDENT_CHAR = /[\w\-\u0080-\uffff]/;
+const LAYER_NAME31 = /^(?:\\[\s\S]|[\w\-\u0080-\uffff])+(?:\.(?:\\[\s\S]|[\w\-\u0080-\uffff])+)*$/;
+const UNESCAPED_SPACE = /(?:^|[^\\])[ \t\n\r\f]/;
+
 // Splits a list of rules into records: { selector, body } for style rules,
 // { at, prelude, body } for at-rules (body null for statements). With
 // `strict`, anything else is reported as { invalid: true } (insertRule's
@@ -235,7 +286,8 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
       // (CSS whitespace only in the 31 profile: U+00A0 is a token there,
       // @supports (color: red)\u00A0 { } is dropped; #353 review)
       let rest = '';
-      if (m !== null) rest = css31 ? cssTrim(stripComments(raw.slice(m[0].length))) : prelude.slice(m[0].length).trim();
+      if (m !== null)
+        rest = css31 ? cssTrim(preludeWithoutComments31(raw.slice(m[0].length))) : prelude.slice(m[0].length).trim();
       if (m) records.push({ at, prelude: rest, body, raw });
       else if (strict) records.push({ invalid: true });
     } else if (body !== null && prelude !== '') {
@@ -873,11 +925,12 @@ function containerParts(prelude) {
 // written (none, and, or drop the rule; not and style() start a query);
 // containerName and containerQuery the one condition's, '' for a list;
 // conditions, frozen, { name, query } each. Null: not one.
+const CONTAINER_NAME = /^(--[\w\u0080-\uffff-]*|-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)(?![\w\u0080-\uffff(-])/;
 function containerParts31(prelude) {
   const conditions = [];
   for (const part of splitTopLevel(prelude)) {
     const text = cssTrim(part);
-    const m = /^(--[\w\u0080-\uffff-]*|-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)(?![\w\u0080-\uffff(-])/.exec(text);
+    const m = CONTAINER_NAME.exec(text);
     let name = '';
     let rest = text;
     if (m && m[1].toLowerCase() !== 'not') {
@@ -886,6 +939,10 @@ function containerParts31(prelude) {
       rest = cssTrim(text.slice(m[0].length));
     }
     let query = '';
+    // (a name and another identifier, @container a b {} as a/**/b, are no
+    // rule; a function is general enclosed, a foo(x) is one; #358)
+    const after = name === '' ? null : CONTAINER_NAME.exec(rest);
+    if (after !== null && after[1].toLowerCase() !== 'not') return null;
     if (rest !== '') {
       // (what it does not read as written: (x:  "a  b") stays; #348 review)
       query = serializeMedium31(styleQueries31(rest), true);
@@ -1083,6 +1140,13 @@ function createRule(protos, record, sheet, parentRule) {
     }
     return makeRule(protos, 'CSSCounterStyleRule', sheet, parentRule, { name: prelude, descriptors });
   } else if (at === 'layer') {
+    // (jsdom 31: a layer name is identifiers joined by dots, with nothing
+    // between them; @layer a b; and a/**/b are no rule; #358)
+    if (
+      RULES31.has(protos.CSSRule) &&
+      !prelude.split(',').every((n) => n.trim() === '' || LAYER_NAME31.test(cssTrim(n)))
+    )
+      return null;
     if (body === null)
       return makeRule(protos, 'CSSLayerStatementRule', sheet, parentRule, {
         nameList: prelude
@@ -1103,6 +1167,9 @@ function createRule(protos, record, sheet, parentRule) {
     const selector = pageSelector(prelude);
     return selector === null ? null : pageRule(protos, selector, body, sheet, parentRule);
   } else if (KEYFRAMES.has(at) && body !== null) {
+    // (jsdom 31: one name, @keyframes a b {} and a/**/b are no rule; #358)
+    if (RULES31.has(protos.CSSRule) && prelude[0] !== '"' && prelude[0] !== "'" && UNESCAPED_SPACE.test(prelude))
+      return null;
     rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name: prelude, indexed: 0 });
     rule[S].rules = parseRules(body, false, nestedBlocks(protos), RULES31.has(protos.CSSRule))
       .map((r) => keyframe(protos, r, sheet, rule))

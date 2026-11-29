@@ -9882,3 +9882,37 @@ Left open (#358):
   CSS stylesheet".
 - jsdom 30's `@page` keeps declarations around unknown text that
   warpdom's older profiles drop.
+
+## 2026-11-28: comments in at-rule preludes, jsdom 31 profile (branch fix/358-media-comments, part of #358)
+
+Black box, jsdom 31.0.1. jsdom 31 reads an at-rule's prelude as tokens,
+so a comment ends the token before it: `@media print/**/and/**/(color)`
+is `print and (color)` (warpdom wrote `printand(color)`), and
+`and/**/(color)` is `and (color)`, not the function `and(`. Elsewhere a
+comment is nothing: `@layer a/**/.b` is `a.b`, `(min-width: 1/**/px)`
+is `1px`, `@scope (.a/**/.b)` is `.a.b`.
+
+- Decision: in the 31 profile a prelude's comment becomes a space only
+  after an identifier (not a number) when what follows would continue
+  it (an identifier character, an escape or `(`)
+  (preludeWithoutComments31). No spaces are added anywhere else, so
+  selectors and layer names keep their dots. Only the 31 profile
+  changes; the older profiles keep jsdom 20 to 28's `printand`.
+- That exposes names with whitespace in them. In jsdom 31,
+  `@layer a b;`, `@layer a .b;`, `@keyframes a b {}` and
+  `@container a b {}` are no rule (also without comments); the 31
+  profile now drops them too (a layer name is identifiers joined by
+  dots, a keyframes name has no unescaped CSS whitespace, a container
+  query after a name is no bare identifier other than `not`).
+- Cost: none when the prelude has no `/*` (one `includes`).
+
+Left open (#358):
+- `@supports (color:/**/red)`: jsdom 31 keeps a comment inside a
+  condition's parentheses; warpdom drops it. Before this branch,
+  `@supports (color:/**/red)/**/and/**/(x:y)` dropped the whole rule;
+  now it is kept, with the comment removed.
+- jsdom 29 and 30 keep prelude comments as written
+  (`@media print/**/and/**/(color)`); the 30 profile writes `printand`.
+- `@keyframes` names in the 31 profile: jsdom 31 writes a quoted name
+  as an identifier (`"a b"` is `a\ b`); warpdom keeps the quotes.
+- `@layer a b;` in the 30 profile: jsdom 30 drops it, warpdom keeps it.
