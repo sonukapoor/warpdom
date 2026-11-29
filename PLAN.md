@@ -9859,3 +9859,26 @@ from `ENUMERABLE_INTERFACES` again, and for the other interfaces it
 dropped an `enumerable: true` a test set. That was a regression of this
 branch, since it was kept before. defineInterface leaves the flag out
 again, so the accessor's own flag carries over.
+
+## 2026-11-29: @page: a margin rule only where an item starts (branch fix/358-page-item-start, part of #358)
+
+Black box (jsdom 31.0.1): in an `@page` block an `@` starts a margin rule
+only where an item starts: at the block's start, after a `;`, or after a
+block. Comments and white space start nothing. An `@` later in an item
+belongs to that item: `junk @top-left {}` is a qualified rule, dropped,
+and `color: red @top-left {}` is a declaration, dropped. warpdom took
+every top-level `@` (cssom.js atRuleStart, every profile). Of 10 probe
+shapes, 6 match jsdom 31 now (0 before); with the jsdom 30 profile 1 of
+10 (0 before).
+
+Left open (#358):
+
+- Nested style rules in a block, as jsdom 31 reads them:
+  `p { color: red; junk { x } top: 1px }` is
+  `p { color: red; & junk { } top: 1px; }`, and in `@page` and
+  `@font-face` the qualified rule is dropped and the next declaration is
+  kept. warpdom drops up to the `;`.
+- A stray `)` or `]` among declarations: jsdom also logs "Could not parse
+  CSS stylesheet".
+- jsdom 30's `@page` keeps declarations around unknown text that
+  warpdom's older profiles drop.

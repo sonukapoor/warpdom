@@ -787,20 +787,34 @@ function cascadeFromCssom(rule) {
 // The index of the next @ that starts a rule in a block, or -1: not one in
 // a string, comment or url (background-image: url(/img/@2x.png); #354
 // review), nor in a value's brackets (--x: { @top-left {} }; #354 review).
+// Only where an item starts, as jsdom 31 reads the block: at its start,
+// after a ; or after a block; an @ later in an item is part of it (junk
+// @top-left {} is a qualified rule, dropped; #358). Comments and white
+// space start nothing.
 function atRuleStart(text, from) {
   let depth = 0;
+  let start = true;
   for (let i = from; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    if (c === 64 && depth === 0) return i;
+    if (depth === 0 && c === 64 && start) return i;
     if (c === 47 || c === 40 || c === 34 || c === 39 || c === 92) {
       const next = skipToken(text, i);
       if (next !== i) {
+        if (c !== 47 && depth === 0) start = false;
         i = next - 1;
         continue;
       }
     }
-    if (c === 40 || c === 91 || c === 123) depth++;
-    else if ((c === 41 || c === 93 || c === 125) && depth > 0) depth--;
+    if (c === 40 || c === 91 || c === 123) {
+      if (depth === 0) start = false;
+      depth++;
+    } else if ((c === 41 || c === 93 || c === 125) && depth > 0) {
+      depth--;
+      if (depth === 0 && c === 125) start = true;
+    } else if (depth === 0) {
+      if (c === 59) start = true;
+      else if (c !== 32 && c !== 9 && c !== 10 && c !== 13 && c !== 12) start = false;
+    }
   }
   return -1;
 }
