@@ -85,7 +85,7 @@ const OFF = new Set(['none', 'no-preference', '0']);
 // (escapes included: \73 creen is screen; a hex escape reads its digits
 // one way only, so a long run of them does not backtrack)
 const IDENT =
-  /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])*/;
+  /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])*/;
 function components(text) {
   const out = [];
   let i = 0;
@@ -358,7 +358,7 @@ function feature(inner) {
   return { kind: 'feature', text: `(${out.join(' ')})`, test };
 }
 const IDENT_ONLY =
-  /^-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])*$/;
+  /^-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])*$/;
 const PREFIX_OPS = { '': '=', min: '>=', max: '<=' };
 
 const TRUE = 1,
@@ -981,7 +981,7 @@ export const PSEUDO_ELEMENTS = new Set([
 ]);
 const STRING = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g;
 const PSEUDO_ELEMENT =
-  /::((?:-?[a-zA-Z_]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])*)(\()?/g;
+  /::((?:-?[a-zA-Z_]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])*)(\()?/g;
 // A name with its escapes decoded (::b\65 fore is ::before).
 // An escape's code point: U+FFFD for zero, a surrogate or one past
 // U+10FFFF (CSS Syntax, consume an escaped code point).

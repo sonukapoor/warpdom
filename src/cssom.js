@@ -237,10 +237,11 @@ function continuesToken(c) {
 
 const IDENT_CHAR = /[\w\-\u0080-\uffff]/;
 // (an escape: hex digits and the one whitespace that ends them, \61 b is
-// ab, or one other character; #363 review. Each run of escapes has one
-// reading, all the hex digits up to six, so a match that fails does not
-// backtrack through shorter ones; #365 review)
-const ESCAPE31 = String.raw`\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|[^0-9a-fA-F])`;
+// ab, or one other character, #363 review, but no line break, #367
+// review. Each run of escapes has one reading, all the hex digits up to
+// six, so a match that fails does not backtrack through shorter ones;
+// #365 review)
+const ESCAPE31 = String.raw`\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|[^0-9a-fA-F\n\r\f])`;
 // (an identifier: not starting with a digit, -digit or a lone -)
 const IDENT31 = String.raw`(?:--|-?(?:[A-Za-z_\u0080-\uffff]|${ESCAPE31}))(?:[\w\-\u0080-\uffff]|${ESCAPE31})*`;
 const LAYER_NAME31 = new RegExp(String.raw`^${IDENT31}(?:\.${IDENT31})*$`);

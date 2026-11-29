@@ -1,6 +1,9 @@
 // At-rule names in the jsdom 31 profile, as jsdom 31 reads and writes
 // them (#366): measured black box against jsdom 31.0.1.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { parity } from './parity.js';
+import { createWindow } from '../src/node.js';
 
 const L = String.raw;
 
@@ -204,6 +207,49 @@ parity(
       return [s, page.selectorText, mediaRule.media.mediaText];
     });
     return { media, pages, set };
+  },
+  { jsdom: 31 },
+);
+
+// (#367 review: a backslash before a line break is no escape, so an
+// at-rule name with one does not parse; jsdom 31.0.1 drops these rules,
+// and @media is not all. Not a parity test: jsdom logs a parse error.)
+const BROKEN_NAMES = [
+  ['@page a\\%sb {}'],
+  ['@layer a\\%sb;'],
+  ['@layer a\\%sb { p {} }'],
+  ['@keyframes a\\%sb {}'],
+  ['@import url(a\\%sb.css);'],
+  ['@namespace url(a\\%sb);'],
+  ['@media a\\%sb {}', '@media not all {\n}'],
+];
+test('jsdom 31: a backslash before a line break in an at-rule name', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  for (const nl of ['\n', '\r', '\f']) {
+    for (const [text, kept] of BROKEN_NAMES) {
+      const sheet = `${text.replace('%s', nl)} q { color: red }`;
+      d.head.innerHTML = '<style></style>';
+      d.head.firstChild.textContent = sheet;
+      assert.deepEqual(
+        [...d.styleSheets[0].cssRules].map((r) => r.cssText),
+        [...(kept ? [kept] : []), 'q { color: red; }'],
+        JSON.stringify(sheet),
+      );
+    }
+  }
+});
+
+parity(
+  'jsdom 31: a backslash before a line break in a set @page selector or media text',
+  (w) => {
+    const d = w.document;
+    d.head.innerHTML = '<style>@page x {} @media print {}</style>';
+    const [page, media] = d.styleSheets[0].cssRules;
+    return ['\n', '\r', '\f'].map((nl) => {
+      page.selectorText = `a\\${nl}b`;
+      media.media.mediaText = `a\\${nl}b`;
+      return [page.selectorText, media.media.mediaText];
+    });
   },
   { jsdom: 31 },
 );

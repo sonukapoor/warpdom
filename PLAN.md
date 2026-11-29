@@ -10042,6 +10042,11 @@ back as identifiers (black box, 31.0.1). The 31 profile now does the same
   is one unknown pseudo-class and drops the rule (jsdom 31 drops it and a
   selectorText set to it does nothing); a backslash and a CR LF in a
   quoted keyframes name are one continuation (`"a\<CR LF>b"` is `ab`).
+- Review: a backslash before a LF, CR or FF is no escape in an identifier
+  (CSS Syntax), so `@page`, `@layer`, `@keyframes`, `@import url()` and
+  `@namespace url()` with one are dropped and `@media` is `not all`, as in
+  jsdom 31; a set selectorText or mediaText with one is ignored or `not
+  all`.
 
 Still open in #366: comments inside `@supports` conditions (jsdom keeps
 them in a supported declaration and removes them elsewhere without a
