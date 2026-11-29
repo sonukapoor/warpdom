@@ -137,6 +137,7 @@ function closing(text, open) {
 // CSS whitespace only (U+00A0 is text: (width: 1024px\u00a0) is general
 // enclosed).
 const cssTrim = (text) => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '');
+const cssTrimEnd = (text) => text.replace(/[ \t\n\r\f]+$/, '');
 // Text with its comments as spaces (strings kept): a comment separates
 // components (screen /* x */ and (color) is screen and (color)).
 function withoutComments(text) {
@@ -173,13 +174,33 @@ function strayCloser(text, from, to) {
       i++;
       while (i < to && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
     } else if (c === '\\') i++;
-    else if (c === '[') square++;
+    else if ((c === 'u' || c === 'U') && urlStart(text, i)) {
+      // (an unquoted url is one token: url(a]b) closes nothing)
+      const end = urlTokenEnd(text, i);
+      if (end > 0) i = Math.min(end, to) - 1;
+    } else if (c === '[') square++;
     else if (c === '{') curly++;
     else if (c === ']' && --square < 0) return true;
     else if (c === '}' && --curly < 0) return true;
   }
   // (a [ or { left open too: not ([) is false)
   return square !== 0 || curly !== 0;
+}
+
+// Whether a url( at i starts an unquoted url (CSS Syntax): not where it
+// continues a name, a hash, an at-keyword or a number (#url( and 1url( are
+// a ( block after a hash and a dimension; #368 review).
+const urlStart = (text, i) => i === 0 || !/[\w\u0080-\uffff#@\\-]/.test(text[i - 1]);
+// The index after the unquoted url token that starts at i (url( then no
+// quote; its text runs to the first ) not escaped, or the end), or -1.
+function urlTokenEnd(text, i) {
+  if (text.slice(i, i + 4).toLowerCase() !== 'url(') return -1;
+  let from = i + 4;
+  while (from < text.length && ' \t\n\r\f'.includes(text[from])) from++;
+  if (text[from] === '"' || text[from] === "'") return -1;
+  let close = from;
+  while (close < text.length && text[close] !== ')') close += text[close] === '\\' ? 2 : 1;
+  return Math.min(close + 1, text.length);
 }
 
 // Whitespace runs as one space outside strings; strings written as
@@ -861,7 +882,7 @@ function identAt(text, i) {
   const m = IDENT_AT.exec(text);
   if (m === null) return null;
   const end = i + m[0].length;
-  if (text[end] !== '(' || decodeEscapes(m[0]).toLowerCase() !== 'url') return [end];
+  if (text[end] !== '(' || !urlStart(text, i) || decodeEscapes(m[0]).toLowerCase() !== 'url') return [end];
   let from = end + 1;
   while (isSpace(text[from])) from++;
   if (text[from] === '"' || text[from] === "'") return [end];
@@ -893,7 +914,8 @@ function blankComments(text) {
 // A condition's text from its tokens, as jsdom 31 writes what it does not
 // read as a supported declaration: comments dropped ((foo/**/bar) is
 // (foobar)), white space runs as one space and trimmed, strings as jsdom
-// writes them, an unquoted url as url(text) (URL( a ) is url(a)).
+// writes them, an unquoted url as url(text) (URL( a ) is url(a)), no white
+// space just inside a block (a( b ) is a(b), [ a ] is [a]; #368 review).
 function tokenText(raw) {
   let out = '';
   let from = 0;
@@ -904,6 +926,20 @@ function tokenText(raw) {
       const end = raw.indexOf('*/', i + 2);
       out += raw.slice(from, i);
       i = from = end < 0 ? raw.length : end + 2;
+    } else if (c === '(' || c === '[' || c === '{') {
+      out += raw.slice(from, i + 1);
+      i++;
+      // (white space and comments after the opener dropped)
+      while (i < raw.length && (isSpace(raw[i]) || (raw[i] === '/' && raw[i + 1] === '*'))) {
+        if (raw[i] === '/') {
+          const end = raw.indexOf('*/', i + 2);
+          i = end < 0 ? raw.length : end + 2;
+        } else i++;
+      }
+      from = i;
+    } else if (c === ')' || c === ']' || c === '}') {
+      out = cssTrimEnd(out + raw.slice(from, i)) + c;
+      i = from = i + 1;
     } else if (IDENT_START.test(c)) {
       const word = identAt(raw, i);
       if (word === null) i += c === '\\' ? 2 : 1;
@@ -995,7 +1031,11 @@ function strayTopLevel(text) {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
     } else if (c === '\\') i++;
-    else if (c === '(' || c === '[' || c === '{') depth++;
+    else if ((c === 'u' || c === 'U') && urlStart(text, i)) {
+      // (an unquoted url is one token: url(a]b))
+      const end = urlTokenEnd(text, i);
+      if (end > 0) i = end - 1;
+    } else if (c === '(' || c === '[' || c === '{') depth++;
     else if (c === ')' || c === ']' || c === '}') {
       if (--depth < 0) return true;
     } else if (c === '!' && depth === 0) return true;
@@ -1041,7 +1081,11 @@ function topLevelSemicolon(text) {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
     } else if (c === '\\') i++;
-    else if (c === '(' || c === '[' || c === '{') depth++;
+    else if ((c === 'u' || c === 'U') && urlStart(text, i)) {
+      // (an unquoted url is one token: url(a]b))
+      const end = urlTokenEnd(text, i);
+      if (end > 0) i = end - 1;
+    } else if (c === '(' || c === '[' || c === '{') depth++;
     else if (c === ')' || c === ']' || c === '}') depth--;
     else if (c === ';' && depth <= 0) return true;
   }

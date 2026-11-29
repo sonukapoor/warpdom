@@ -93,6 +93,29 @@ const CONDITIONS = [
   '(x:"a\tb")',
   '(color:"a\tb")',
   '(x:a\tb)',
+  // (#368 review: an unquoted url is one token, brackets in it close
+  // nothing; #url( and 1url( are a block, not a url; no white space just
+  // inside a block)
+  L`(--x:url(a/*[*/b))`,
+  L`(--x:url(a/*]*/b))`,
+  L`(background:url(a/*]*/b))`,
+  L`(background:url(a/*[*/b))`,
+  L`(color:url(a/*]*/b))`,
+  L`(--x:url(a]b))`,
+  L`(--x:url(a[b))`,
+  L`func(#url(a/**/b))`,
+  L`func(url(a/**/b))`,
+  L`(x:#url(a/**/b))`,
+  L`(x:#URL( a ))`,
+  L`(x:@url(a/**/b))`,
+  L`(x:aurl(b))`,
+  L`(x:a( b ))`,
+  L`(x:( b ))`,
+  L`(x:[ a ])`,
+  L`(x:{ a })`,
+  L`(x:F( a , b ))`,
+  L`(x:( /**/ b /**/ ))`,
+  L`(x:"( a )")`,
 ];
 
 parity(
@@ -142,7 +165,29 @@ parity(
         return [c, w.CSS.supports(c), w.getComputedStyle(p).color, d.styleSheets[0].cssRules[0].conditionText];
       }),
       w.CSS.supports('background', 'url(a/**/b)'),
+      // (#368 review)
+      [
+        ['--x', 'url(a/*]*/b)'],
+        ['--x', 'url(a/*[*/b);x'],
+        ['--x', 'url(a]b)'],
+        ['--x', 'url(a[b);x'],
+        ['background', 'url(a]b)'],
+      ].map(([p, v]) => w.CSS.supports(p, v)),
+      [L`(--x:url(a/*]*/b))`, L`(--x:url(a[b);x)`].map((c) => w.CSS.supports(c)),
     ];
+  },
+  { jsdom: 31 },
+);
+
+// (#368 review: an unquoted url in a media query is one token too)
+parity(
+  'jsdom 31: brackets in an unquoted url in a media query',
+  (w) => {
+    const d = w.document;
+    return ['(x:url(a]b))', '(x:url(a[b))', '(x:url(a}b))'].map((q) => {
+      d.head.innerHTML = `<style>@media ${q} { p {} }</style>`;
+      return d.styleSheets[0].cssRules[0].cssText;
+    });
   },
   { jsdom: 31 },
 );

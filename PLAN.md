@@ -10083,8 +10083,15 @@ Measured black box against jsdom 31.0.1; tests in
   every cssText read, 8.15 ms and 9.71 ms (+19%: the support checks jsdom's
   output needs). Reading the text of every `@supports` rule is rare in
   tests.
+- Review: an unquoted url is one token where brackets are counted, so
+  `url(a]b)` and `url(a/*[*/b)` close and open nothing (in `@supports`, in
+  `CSS.supports()` values and in media queries, where `@media
+  (x:url(a]b))` was `not all`); `#url(` and `1url(` are a block after a
+  hash and a dimension, not a url; no white space just inside a block in
+  text written from tokens (`a( b )` is `a(b)`, `[ a ]` is `[a]`).
 
-Still open in #366: `url(/*)` in a condition (an unclosed comment start
+Still open in #366: in text written from tokens, jsdom writes `1E3` as
+`1000` and `1URL(` as `1url(` (warpdom keeps both as written); `url(/*)` in a condition (an unclosed comment start
 inside an unquoted url ends the sheet's rule there: `@supports (color:red)
 and (background:url(/*))` is dropped, jsdom keeps it), the jsdom 29/30
 items, and `@import url("a.css"x)`.
