@@ -9815,3 +9815,47 @@ unmocked `fetch`, or to `Response`, is not converted (jsdom does not
 either), so warpdom gives the same results as jsdom there. Converting
 them too would make tests pass on warpdom that fail on jsdom; an opt-in
 later if someone needs it.
+
+## 2026-11-28: Vitest VM pools: the global's enumerable members as with jsdom (branch fix/357-vm-global-enumerable, #357)
+
+Measured black box (Vitest 5, jsdom 30.1.3, Node 22.17.1, vmThreads and
+vmForks): every own property of the global, warpdom against Vitest's
+jsdom environment. Of the names both have, these differed in
+enumerability, and now match:
+
+- Node's host globals the environment copies in: `process`, `global`,
+  `Buffer`, `setImmediate`, `clearImmediate`, `structuredClone`,
+  `BroadcastChannel`, `MessageChannel`, `MessagePort`, `fetch`, `Request`
+  and `Response` are enumerable there (the others, `URL`, `Headers`,
+  `AbortController` and the rest, are not). warpdom copied them all as
+  non-enumerable (vitest.js `VITEST_VM_ENUMERABLE`).
+- The 106 event handler attributes (`onclick`, ...): enumerable
+  accessors, as the window's; the global's copies were not.
+- On every window (jsdom 20 to 31 with runScripts, cold and after a
+  read): the XPath interfaces (`XPathResult`, `XPathExpression`,
+  `XPathEvaluator`) are enumerable, `DOMException` and
+  `QuotaExceededError` are not (window.js `ENUMERABLE_INTERFACES`,
+  window-features.js).
+
+`Object.keys(globalThis)` there: 79 names before, 198 now; jsdom's 216
+also list its 19 internal `_` fields. Not changed: warpdom's interface
+objects are accessors until first read (jsdom: data properties), and the
+VM global has Node's streams, `PerformanceEntry` and friends, `CryptoKey`
+and `SubtleCrypto`, which jsdom's lacks. Vitest's VM pools do not load on
+Node 24.6 ("module is already linked", with jsdom too), so the list is
+Node 22's. `console` stays non-enumerable from jsdom 27: that holds with
+runScripts, which the environments use (without it jsdom's is
+enumerable).
+
+Bench (bench:load, 7 alternating runs each, medians, Node 22.17.1):
+cold load 37.6 -> 38.1 ms, first window 2.78 -> 2.73 ms, next windows
+0.241 -> 0.245 ms: noise.
+
+Review round (#360, CodeRabbit; reproduced on jsdom 30.1.2): an
+enumerability a test sets on an interface object before its first read
+(`Object.defineProperty(window, 'XPathResult', { enumerable: false })`)
+or before assigning it is kept, as in jsdom. The first read set the flag
+from `ENUMERABLE_INTERFACES` again, and for the other interfaces it
+dropped an `enumerable: true` a test set. That was a regression of this
+branch, since it was kept before. defineInterface leaves the flag out
+again, so the accessor's own flag carries over.

@@ -1378,3 +1378,49 @@ test('window: a locked interface assigned before its first read is not made (#16
   assert.equal(w.MutationObserver, 1);
   assert.deepEqual(unmade(), ['function', 'function']);
 });
+
+// Which of the window's interface objects are enumerable (black box, jsdom
+// 20 to 31 with runScripts, cold and after a read): the XPath interfaces
+// are, DOMException and QuotaExceededError are not, as the other
+// interfaces (#357).
+for (const jsdom of [20, 26, 30, 31])
+  parity(
+    `window: enumerable interface objects (jsdom ${jsdom})`,
+    (w) => {
+      const names = ['XPathResult', 'XPathExpression', 'XPathEvaluator', 'DOMException', 'QuotaExceededError', 'Event'];
+      const enumerable = () => names.map((n) => Object.getOwnPropertyDescriptor(w, n)?.enumerable ?? 'none');
+      const cold = [
+        enumerable(),
+        Object.keys(w)
+          .filter((k) => names.includes(k))
+          .sort(),
+      ];
+      for (const n of names) void w[n];
+      return [
+        cold,
+        enumerable(),
+        Object.keys(w)
+          .filter((k) => names.includes(k))
+          .sort(),
+      ];
+    },
+    { jsdom },
+  );
+
+// An enumerability a test set before the first read or an assignment is
+// kept (#360 review).
+parity('window: an interface object keeps the enumerability set on it', (w) => {
+  const out = [];
+  for (const [name, enumerable] of [
+    ['XPathResult', false],
+    ['Event', true],
+  ]) {
+    Object.defineProperty(w, name, { enumerable });
+    void w[name];
+    out.push([name, Object.getOwnPropertyDescriptor(w, name).enumerable]);
+  }
+  Object.defineProperty(w, 'XPathExpression', { enumerable: false });
+  w.XPathExpression = 1;
+  out.push(['XPathExpression', Object.getOwnPropertyDescriptor(w, 'XPathExpression').enumerable]);
+  return out;
+});
