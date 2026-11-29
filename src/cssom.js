@@ -56,7 +56,7 @@ import {
 import { cssomDeclaration, cssomEntries, blockEntries, simpleText, withoutComments } from './cssom-declaration.js';
 import { liveList, iterate } from './collections.js';
 import { fallbackBaseURL } from './base-url.js';
-import { readEscapes, urlTokenEnd } from './css-values.js';
+import { readEscapes, trimUnescaped, urlTokenEnd } from './css-values.js';
 import { compileRuleSelector, matchText31, ruleSelector31, scopeSelector31, supportsSelector31 } from './selectors.js';
 import { addAttributeStep } from './attributes.js';
 import {
@@ -376,13 +376,17 @@ export function validSelector(text) {
 
 // @page selectors (CSS Paged Media 3): [ <ident>? <pseudo-page>* ]#,
 // pseudo-pages lowercased. Null for an invalid one.
-function pageSelector(text) {
-  const value = String(text).trim();
+// css31: jsdom 31's, where only CSS whitespace is trimmed and a name may
+// have any non-ASCII character, U+00A0 too (@page a\u00a0 is the page
+// a\u00a0, :first\u00a0 no pseudo-page; #358).
+function pageSelector(text, css31 = false) {
+  const trim = css31 ? cssTrim : (t) => t.trim();
+  const value = trim(String(text));
   if (value === '') return '';
   const parts = [];
   for (const part of value.split(',')) {
-    const m = /^(-?[A-Za-z_][\w-]*)?((?::[A-Za-z]+)*)$/.exec(part.trim());
-    if (!m || part.trim() === '') return null;
+    const m = (css31 ? PAGE_SELECTOR31 : PAGE_SELECTOR).exec(trim(part));
+    if (!m || trim(part) === '') return null;
     const pseudos = m[2].toLowerCase();
     if (
       pseudos &&
@@ -396,6 +400,10 @@ function pageSelector(text) {
   }
   return parts.join(', ');
 }
+const COUNTER_NAME = /^-?[A-Za-z_][\w-]*$/;
+const COUNTER_NAME31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*$/;
+const PAGE_SELECTOR = /^(-?[A-Za-z_][\w-]*)?((?::[A-Za-z]+)*)$/;
+const PAGE_SELECTOR31 = /^(-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)?((?::[A-Za-z]+)*)$/;
 
 // CSSOM's serialize a string: in double quotes, with ", \ and control
 // characters escaped.
@@ -595,8 +603,9 @@ const ACEMIR_RULES = new WeakSet();
 // @font-palette-values, @position-try, @view-transition.
 const RULES31 = new WeakSet();
 const CSS_SPACE = /[ \t\n\r\f]/;
-// (only CSS whitespace: a U+00A0 stays, a type selector)
-const cssTrim = (text) => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '');
+// (only CSS whitespace: a U+00A0 stays, a type selector; and not an
+// escaped one, x\  is the name x and a space, jsdom 31; #364 review)
+const cssTrim = (text) => trimUnescaped(text);
 // The rule interfaces whose prototypes have a cssRules data property there.
 const OWN_RULE_LISTS = new Set(['CSSMediaRule', 'CSSSupportsRule', 'CSSContainerRule', 'CSSLayerBlockRule']);
 
@@ -705,34 +714,37 @@ function keyText(selector) {
 }
 
 // The text inside name( ... ) at the start of text, and what follows.
-function functionAt(text, name) {
+function functionAt(text, name, trim = (t) => t.trim()) {
   const open = new RegExp(`^${name}\\(`, 'i').exec(text);
   if (!open) return null;
   let depth = 0;
   for (let i = open[0].length - 1; i < text.length; i++) {
     if (text[i] === '(') depth++;
     else if (text[i] === ')' && --depth === 0)
-      return { inner: text.slice(open[0].length, i).trim(), after: text.slice(i + 1).trim() };
+      return { inner: trim(text.slice(open[0].length, i)), after: trim(text.slice(i + 1)) };
   }
   return null;
 }
 
 // @import's prelude: a URL or string, then layer, supports() and media.
-function importParts(prelude) {
-  const m = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\s*(.*)$/s.exec(prelude);
+// css31: jsdom 31's, where only CSS whitespace separates the parts and a
+// layer name may have any non-ASCII character (layer(a\u00a0); #358).
+function importParts(prelude, css31 = false) {
+  const m = (css31 ? IMPORT31 : IMPORT).exec(prelude);
   if (!m) return null;
-  let rest = m[5].trim();
+  const trim = css31 ? cssTrim : (t) => t.trim();
+  let rest = trim(m[5]);
   let layerName = null;
   let supportsText = null;
-  const layer = functionAt(rest, 'layer');
-  if (layer && /^-?[A-Za-z_][\w-]*(\.-?[A-Za-z_][\w-]*)*$/.test(layer.inner)) {
+  const layer = functionAt(rest, 'layer', trim);
+  if (layer && (css31 ? IMPORT_LAYER31 : IMPORT_LAYER).test(layer.inner)) {
     layerName = layer.inner;
     rest = layer.after;
-  } else if (/^layer(\s|$)/i.test(rest)) {
+  } else if ((css31 ? /^layer(?:[ \t\n\r\f]|$)/i : /^layer(\s|$)/i).test(rest)) {
     layerName = '';
-    rest = rest.slice(5).trim();
+    rest = trim(rest.slice(5));
   }
-  const supports = functionAt(rest, 'supports');
+  const supports = functionAt(rest, 'supports', trim);
   if (supports) {
     supportsText = supports.inner;
     rest = supports.after;
@@ -741,8 +753,13 @@ function importParts(prelude) {
   return { href, layerName, supportsText, media: rest };
 }
 
+const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\s*(.*)$/s;
+const IMPORT31 = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)[ \t\n\r\f]*(.*)$/s;
+const IMPORT_LAYER = /^-?[A-Za-z_][\w-]*(\.-?[A-Za-z_][\w-]*)*$/;
+const IMPORT_LAYER31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*(\.-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)*$/;
+
 function importRule(protos, prelude, sheet, parentRule) {
-  const parts = importParts(prelude);
+  const parts = importParts(prelude, RULES31.has(protos.CSSRule));
   if (!parts) return null;
   return makeRule(protos, 'CSSImportRule', sheet, parentRule, {
     ...parts,
@@ -1139,7 +1156,8 @@ function createRule(protos, record, sheet, parentRule) {
     }
   } else if (at === 'counter-style' && body !== null) {
     if (
-      !/^-?[A-Za-z_][\w-]*$/.test(prelude) ||
+      // (jsdom 31: any non-ASCII character, U+00A0 too; #358)
+      !(RULES31.has(protos.CSSRule) ? COUNTER_NAME31 : COUNTER_NAME).test(prelude) ||
       /^(none|decimal|disc|square|circle|disclosure-open|disclosure-closed)$/i.test(prelude)
     )
       return null;
@@ -1164,7 +1182,7 @@ function createRule(protos, record, sheet, parentRule) {
       return makeRule(protos, 'CSSLayerStatementRule', sheet, parentRule, {
         nameList: prelude
           .split(',')
-          .map((n) => n.trim())
+          .map((n) => (RULES31.has(protos.CSSRule) ? cssTrim(n) : n.trim()))
           .filter(Boolean),
       });
     rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: prelude });
@@ -1177,7 +1195,7 @@ function createRule(protos, record, sheet, parentRule) {
     rule[S].style = declarationBlock(proto, body, rule);
     return rule;
   } else if (at === 'page' && body !== null) {
-    const selector = pageSelector(prelude);
+    const selector = pageSelector(prelude, RULES31.has(protos.CSSRule));
     return selector === null ? null : pageRule(protos, selector, body, sheet, parentRule);
   } else if (KEYFRAMES.has(at) && body !== null) {
     // (jsdom 31: one name, @keyframes a b {} and a/**/b are no rule; #358)
@@ -1800,12 +1818,14 @@ function setMediaText(list, text) {
   const value = String(text ?? '');
   items.length = 0;
   if (sources !== null) sources.length = 0;
-  if (value.trim() === '') return;
+  // (jsdom 31: CSS whitespace only, U+00A0 is part of a name: print\u00a0
+  // is the type print\u00a0; #358)
+  if ((sources === null ? value.trim() : cssTrim(value)) === '') return;
   for (const medium of splitMedia(value)) {
     if (sources === null) items.push(normalizeMedium(medium));
     else {
-      items.push(serializeMedium31(medium.trim()));
-      sources.push(medium.trim());
+      items.push(serializeMedium31(cssTrim(medium)));
+      sources.push(cssTrim(medium));
     }
   }
 }
@@ -2852,7 +2872,7 @@ export const CSSOM_INTERFACES = [
       },
       set selectorText(v) {
         const s = state(this);
-        const selector = pageSelector(v);
+        const selector = pageSelector(v, RULES31.has(s.protos.CSSRule));
         if (selector !== null) s.selectorText = selector;
       },
       get style() {
@@ -3008,14 +3028,14 @@ export const CSSOM_INTERFACES = [
         required(arguments.length, 1, 'MediaList', 'appendMedium');
         const text = String(medium);
         const queries = splitMedia(text);
-        if (text.trim() === '' || queries.length !== 1) return;
         const sources = state(this).sources;
-        const m = sources === null ? normalizeMedium(queries[0]) : serializeMedium31(queries[0].trim());
+        if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
+        const m = sources === null ? normalizeMedium(queries[0]) : serializeMedium31(cssTrim(queries[0]));
         // (jsdom 31 compares the queries as written)
         const key = sources === null ? mediumKey : same;
         if (!list.some((q) => key(q) === key(m))) {
           list.push(m);
-          sources?.push(queries[0].trim());
+          sources?.push(cssTrim(queries[0]));
           cssomChanges.rev++;
         }
       },
@@ -3029,7 +3049,7 @@ export const CSSOM_INTERFACES = [
         if (sources !== null) medium = String(medium);
         if (sources !== null && splitMedia(medium).length !== 1) return;
         const key = sources === null ? mediumKey : same;
-        const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(medium.trim()));
+        const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(cssTrim(medium)));
         let removed = false;
         for (let i = list.length - 1; i >= 0; i--)
           if (key(list[i]) === m) {

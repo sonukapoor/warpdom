@@ -760,3 +760,76 @@ test('jsdom 31: long runs of comments in a prelude are read in linear time (#363
     assert.ok(performance.now() - start < 1000);
   }
 });
+
+// U+00A0 in at-rule preludes (#358): jsdom 31 trims CSS whitespace only,
+// and a name may have any non-ASCII character, U+00A0 too (print\u00a0 is
+// a media type, :first\u00a0 no pseudo-page).
+const NBSP_PRELUDES = [
+  '@media print\u00a0{ p {} }',
+  '@media \u00a0print { p {} }',
+  '@media print, \u00a0screen { }',
+  '@media (color)\u00a0{ }',
+  '@media é { }',
+  '@layer x\u00a0;',
+  '@layer \u00a0x;',
+  '@layer x\u00a0, y;',
+  '@import "x.css"\u00a0;',
+  '@import "x.css" print\u00a0;',
+  '@import "x.css"\u00a0print;',
+  '@import url(x.css)\u00a0;',
+  '@import "x.css" layer(a\u00a0);',
+  '@import "x.css" layer\u00a0;',
+  '@import "x.css" supports(display: block)\u00a0;',
+  '@page a\u00a0{ }',
+  '@page é { }',
+  '@page \u00a0a { }',
+  '@page :first\u00a0{ }',
+  '@page a ,\u00a0b { }',
+  '@counter-style é { }',
+  '@counter-style \u00a0c { }',
+  '@counter-style c\u00a0{ }',
+];
+parity(
+  'jsdom 31: U+00A0 and non-ASCII names in at-rule preludes',
+  (w) => {
+    const d = w.document;
+    const sheet = NBSP_PRELUDES.map((text) => {
+      d.head.innerHTML = `<style>${text}</style>`;
+      return [
+        text,
+        [...d.styleSheets[0].cssRules].map((r) => [
+          r.cssText,
+          r.layerName ?? null,
+          r.media?.mediaText ?? null,
+          r.media?.length ?? null,
+        ]),
+      ];
+    });
+    d.head.innerHTML = '<style>@media all {} @page a {}</style>';
+    const [media, page] = d.styleSheets[0].cssRules;
+    const set = ['print\u00a0', '\u00a0print', 'é', '(color)\u00a0', 'print,\u00a0screen', '\u00a0'].map((q) => {
+      media.media.mediaText = q;
+      return [q, media.media.mediaText, media.media.length];
+    });
+    media.media.mediaText = '';
+    media.media.appendMedium('\u00a0print\u00a0');
+    media.media.appendMedium('\u00a0');
+    const appended = [media.media.mediaText, media.media.length];
+    // (#364 review: deleteMedium removes only the entry with the U+00A0)
+    media.media.mediaText = 'print, print\u00a0, screen';
+    const deleted = [' print\u00a0 ', '\u00a0print'].map((q) => {
+      try {
+        media.media.deleteMedium(q);
+        return [q, media.media.mediaText, media.media.length];
+      } catch (error) {
+        return [q, error.name];
+      }
+    });
+    const selectors = ['a\u00a0', 'é', ':first\u00a0', '\u00a0a'].map((v) => {
+      page.selectorText = v;
+      return [v, page.selectorText];
+    });
+    return { sheet, set, appended, deleted, selectors };
+  },
+  { jsdom: 31 },
+);

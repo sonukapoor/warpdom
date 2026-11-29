@@ -284,3 +284,20 @@ test('jsdom 31: @scope preludes with parentheses of their own', () => {
   assert.deepEqual(read('@scope (.a)to(.b) { p { color: red } }'), [null, black]);
   assert.deepEqual(read('@scope to (.b) { p { color: red } }'), [[null, '.b'], black]);
 });
+
+// (#364 review) U+00A0 is part of a layer name: x\u00a0 is not the layer x.
+parity(
+  'jsdom 31: a layer name with U+00A0 is another layer',
+  cases([
+    ['@layer x\u00a0, y; @layer y { div { color: red } } @layer x { #t { color: blue } }'],
+    ['@layer x, y; @layer y { div { color: red } } @layer x\u00a0 { #t { color: blue } }'],
+    ['@layer \u00a0x, y; @layer y { div { color: red } } @layer x { #t { color: blue } }'],
+    ['@layer x\u00a0.a, y; @layer y { div { color: red } } @layer x.a { #t { color: blue } }'],
+    ['@layer x\u00a0, y; @layer y { div { color: red } } @layer x\u00a0 { #t { color: blue } }'],
+    // (an escaped space ends no name: x\  is x\20; #364 review)
+    ['@layer x\u00a0\\ .a, y; @layer y { div { color: red } } @layer x\u00a0\\20.a { #t { color: blue } }'],
+    ['@layer x\\ , y; @layer y { div { color: red } } @layer x\\20 { #t { color: blue } }'],
+    ['@layer x\\20 , y; @layer y { div { color: red } } @layer x\\  { #t { color: blue } }'],
+  ]),
+  { jsdom: 31 },
+);

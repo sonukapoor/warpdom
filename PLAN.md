@@ -9926,3 +9926,44 @@ Review round on 1a581be (CodeRabbit; reproduced on 31.0.1):
   and `@keyframes \61 b {}` are the name `ab` in jsdom 31, and were
   dropped here; they are kept now. jsdom writes such a name unescaped
   (`ab`); warpdom writes it as given: the name-writing gap above.
+
+## 2026-11-28: U+00A0 and non-ASCII names in at-rule preludes, jsdom 31 profile (branch fix/358-nbsp-preludes, part of #358)
+
+Black box, jsdom 31.0.1. jsdom 31 trims only CSS whitespace from a
+prelude's parts. Its identifiers may hold any non-ASCII character,
+U+00A0 included, so `print\u00a0` is the media type `print\u00a0`,
+`@layer x\u00a0` is the name `x\u00a0`, and `:first\u00a0` is no
+pseudo-page (that rule is dropped). warpdom trimmed with
+`String.prototype.trim`, which also removes U+00A0, and its media type,
+page, counter-style and @import layer names were ASCII only (`@media é`
+was `not all`, `@page é` and `@counter-style é` were dropped).
+
+- Decision: the 31 profile uses cssTrim and identifier patterns with
+  U+0080 and above in MediaList (mediaText, appendMedium, deleteMedium),
+  the media query reader (conditions31.js IDENT), @layer statements,
+  @import's parts, @page selectors (the sheet's and selectorText's) and
+  @counter-style names. The older profiles are unchanged.
+- No hot path is involved; these run once per rule or per setter call.
+
+Still open in #358: escaped url names at the sheet splitter.
+
+Review round on 8ae5ef5 (Copilot; reproduced on 31.0.1):
+- The cascade's layer lookup (cascade.js layerNamed) still trimmed each
+  name part with `String.prototype.trim`, so `x\u00a0` and `x` were one
+  layer, and `@layer x\u00a0, y; @layer y {…} @layer x {…}` let y win
+  where jsdom 31 lets x. It trims CSS whitespace only now. The older
+  profiles' names arrive trimmed already, so they are unchanged.
+- CodeRabbit (e6fa471): deleteMedium with U+00A0 added to the parity
+  test.
+- CodeRabbit (0e33ce7; reproduced on 31.0.1, on main too): a trim took
+  the space of an escape (`x\ `) off a layer name, so
+  `@layer x\ , y; … @layer x\20 {…}` named two layers where jsdom 31
+  names one. The 31 profile's cssTrim (cssom.js) and the cascade's
+  layer lookup now keep a whitespace after an odd run of backslashes
+  (css-values.js trimUnescaped). Left for #358: jsdom 31 writes such
+  names as given in `@media x\  {}`, `@page x\  {}` and
+  `@keyframes x\  {}`, where warpdom writes `x`, drops the rule, or
+  escapes the backslash.
+- The CI timing flake in css-profiles ("a long list of zeros written
+  otherwise is checked quickly", 402 ms on Node 22.22) is in the
+  jsdom 27 to 29 profile, which this branch does not touch.

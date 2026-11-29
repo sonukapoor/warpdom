@@ -1635,3 +1635,19 @@ function collectKeywords(node, set, seen) {
       for (const item of node.items) collectKeywords(item, set, seen);
   }
 }
+
+// Text without the CSS whitespace at its ends, keeping a whitespace that
+// an escape makes part of a name (x\  ends with an escaped space; an
+// even run of backslashes escapes none). One pass from each end.
+export function trimUnescaped(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isSpace(text.charCodeAt(start))) start++;
+  while (end > start && isSpace(text.charCodeAt(end - 1))) {
+    let k = end - 2;
+    while (k >= start && text.charCodeAt(k) === 92) k--;
+    if ((end - 2 - k) % 2 === 1) break;
+    end--;
+  }
+  return start === 0 && end === text.length ? text : text.slice(start, end);
+}

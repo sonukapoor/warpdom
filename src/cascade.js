@@ -74,7 +74,7 @@ import {
   supportsMatches,
 } from './cssom.js';
 import { UNIVERSAL, matchValue31, registrations31 } from './property31.js';
-import { isLengthUnit } from './css-values.js';
+import { isLengthUnit, trimUnescaped } from './css-values.js';
 import { documentBaseURL } from './base-url.js';
 import { serializeString31 } from './parse31.js';
 import { canonical31 } from './declared31.js';
@@ -242,7 +242,9 @@ function layerNamed(layers, parent, name) {
   let at = parent;
   // (escapes decoded: \61 is a; an escaped dot is part of a name)
   for (const part of layerParts(name)) {
-    const key = decodeEscapes(part.trim());
+    // (CSS whitespace only, not an escaped one: x\u00a0 is not x, x\  is
+    // x\20; the older profiles' names come trimmed already; #364 review)
+    const key = decodeEscapes(trimUnescaped(part));
     let id = layers[at].children.get(key);
     if (id === undefined) {
       layers.push(newLayer(at));
