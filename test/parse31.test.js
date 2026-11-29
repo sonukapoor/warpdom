@@ -464,6 +464,24 @@ test('jsdom 31: white space inside an unquoted @import or @namespace url drops t
   }
 });
 
+// (#365 review: a run of hex escapes in a malformed url or layer name
+// has one reading, so a failed match does not backtrack through 2^n)
+test('jsdom 31: a malformed url or layer name with many escapes fails fast', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  const run = '\\61'.repeat(40);
+  for (const text of [
+    `@namespace url(${run}' x); q {}`,
+    `@import url(${run}' x); q {}`,
+    `@layer a${run}'; q {}`,
+    `@layer a${run}' {} q {}`,
+  ]) {
+    const start = performance.now();
+    d.head.innerHTML = `<style>${text}</style>`;
+    assert.ok(d.styleSheets[0].cssRules.length >= 0);
+    assert.ok(performance.now() - start < 2000);
+  }
+});
+
 test('jsdom 31: escaped url names are found in linear time', () => {
   const d = createWindow({ jsdom: '31.0.1' }).document;
   for (const text of [

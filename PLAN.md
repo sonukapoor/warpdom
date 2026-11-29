@@ -10003,3 +10003,10 @@ older profiles are unchanged.
   have their escapes read, and white space inside an unquoted url drops
   the rule, as jsdom 31 does. Still open (#366): jsdom 31 reads
   `@import url("a.css"x)` as `a.css`; warpdom drops it.
+- Review (#365): an unquoted url takes a hex escape ended by white space
+  (`url(a\62 .css)` is `ab.css`). The escape pattern (ESCAPE31, also
+  in @layer names since #363) now has one reading per run of escapes
+  (six hex digits, or one to five not followed by another), so a
+  malformed url or layer name with many escapes no longer backtracks
+  exponentially (40 escapes: over 20 s before, under 2 ms now; 10,000:
+  3 ms).
