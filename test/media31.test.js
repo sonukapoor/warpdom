@@ -815,11 +815,21 @@ parity(
     media.media.appendMedium(' print ');
     media.media.appendMedium(' ');
     const appended = [media.media.mediaText, media.media.length];
+    // (#364 review: deleteMedium removes only the entry with the U+00A0)
+    media.media.mediaText = 'print, print\u00a0, screen';
+    const deleted = [' print\u00a0 ', '\u00a0print'].map((q) => {
+      try {
+        media.media.deleteMedium(q);
+        return [q, media.media.mediaText, media.media.length];
+      } catch (error) {
+        return [q, error.name];
+      }
+    });
     const selectors = ['a ', 'é', ':first ', ' a'].map((v) => {
       page.selectorText = v;
       return [v, page.selectorText];
     });
-    return { sheet, set, appended, selectors };
+    return { sheet, set, appended, deleted, selectors };
   },
   { jsdom: 31 },
 );
