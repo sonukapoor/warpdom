@@ -422,17 +422,14 @@ function pageSelector(text, css31 = false) {
   for (const part of css31 ? commaParts31(value) : value.split(',')) {
     const m = (css31 ? PAGE_SELECTOR31 : PAGE_SELECTOR).exec(trim(part));
     if (!m || trim(part) === '') return null;
-    const pseudos = (css31 ? readEscapes(m[2]) : m[2]).toLowerCase();
-    if (
-      pseudos &&
-      !pseudos
-        .split(':')
-        .slice(1)
-        .every((p) => p === 'left' || p === 'right' || p === 'first' || p === 'blank')
-    )
-      return null;
+    // (jsdom 31: each pseudo-class read on its own, so :first\:left is
+    // one unknown pseudo-class, not :first:left)
+    const pseudos = css31
+      ? (m[2].match(PAGE_PSEUDO31) ?? []).map((p) => readEscapes(p.slice(1)).toLowerCase())
+      : m[2].toLowerCase().split(':').slice(1);
+    if (!pseudos.every((p) => p === 'left' || p === 'right' || p === 'first' || p === 'blank')) return null;
     const name = css31 && m[1] !== undefined ? escapeIdentifier(readEscapes(m[1])) : (m[1] ?? '');
-    parts.push(name + pseudos);
+    parts.push(name + pseudos.map((p) => `:${p}`).join(''));
   }
   return parts.join(', ');
 }
@@ -440,6 +437,7 @@ const COUNTER_NAME = /^-?[A-Za-z_][\w-]*$/;
 const COUNTER_NAME31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*$/;
 const PAGE_SELECTOR = /^(-?[A-Za-z_][\w-]*)?((?::[A-Za-z]+)*)$/;
 const PAGE_SELECTOR31 = new RegExp(String.raw`^(${IDENT31})?((?::${IDENT31})*)$`);
+const PAGE_PSEUDO31 = new RegExp(String.raw`:${IDENT31}`, 'g');
 
 // CSSOM's serialize a string: in double quotes, with ", \ and control
 // characters escaped.
@@ -1505,9 +1503,11 @@ const nested = (rules) => (rules.length ? `{\n${rules.map((r) => `  ${ruleText(r
 // keyword, default or none, and an empty string, are no name (null);
 // @keyframes a b {} and a/**/b neither (#358, #366).
 const KEYFRAMES_IDENT31 = new RegExp(
-  String.raw`^(?:--|-?(?:[A-Za-z_\u0080-￿]|${ESCAPE31}))(?:[\w\-\u0080-￿]|${ESCAPE31})*$`,
+  String.raw`^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|${ESCAPE31}))(?:[\w\-\u0080-\uffff]|${ESCAPE31})*$`,
 );
-const KEYFRAMES_STRING31 = /^(["'])((?:\\[\s\S]|(?!\1)[^\\\n\r\f])*)\1$/;
+// (a backslash and a CR LF are one escape, a continuation like a backslash
+// and a LF)
+const KEYFRAMES_STRING31 = /^(["'])((?:\\(?:\r\n|[\s\S])|(?!\1)[^\\\n\r\f])*)\1$/;
 const KEYFRAMES_KEYWORD = /^(?:initial|inherit|unset|revert|revert-layer|default|none)$/i;
 function keyframesName31(prelude) {
   const string = KEYFRAMES_STRING31.exec(prelude);

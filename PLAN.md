@@ -10038,6 +10038,10 @@ back as identifiers (black box, 31.0.1). The 31 profile now does the same
 - Cost: a 3,000-rule sheet of @media, @layer, @keyframes and @page rules,
   parsed and every cssText read, 7 interleaved runs, medians: 16.28 ms on
   main, 16.36 ms here (+0.5%, noise; Node 22.17.1).
+- Review: each `@page` pseudo-class is read on its own, so `:first\:left`
+  is one unknown pseudo-class and drops the rule (jsdom 31 drops it and a
+  selectorText set to it does nothing); a backslash and a CR LF in a
+  quoted keyframes name are one continuation (`"a\<CR LF>b"` is `ab`).
 
 Still open in #366: comments inside `@supports` conditions (jsdom keeps
 them in a supported declaration and removes them elsewhere without a

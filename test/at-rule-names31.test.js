@@ -21,6 +21,9 @@ const KEYFRAMES_NAMES = [
   `'a"b'`,
   L`"a\62 c"`,
   '"a\\\nb"',
+  '"a\\\r\nb"',
+  '"a\\\rb"',
+  '"a\\\fb"',
   L`"a\n"`,
   '"none"',
   '"NONE"',
@@ -62,7 +65,9 @@ parity(
     const d = w.document;
     return KEYFRAMES_NAMES.flatMap((n) =>
       ['keyframes', '-webkit-keyframes'].map((at) => {
-        d.head.innerHTML = `<style>@${at} ${n} { from { color: red } } p {}</style>`;
+        // (textContent: the HTML parser would turn a CR LF into a LF)
+        d.head.innerHTML = '<style></style>';
+        d.head.firstChild.textContent = `@${at} ${n} { from { color: red } } p {}`;
         return [at, n, [...d.styleSheets[0].cssRules].map((r) => [r.cssText, r.name])];
       }),
     );
@@ -173,6 +178,9 @@ const PAGE_SELECTORS = [
   'a ,',
   L`\2d a`,
   L`:\4c EFT`,
+  L`a:first\:left`,
+  L`:first\:left`,
+  'a:first:left',
 ];
 
 parity(
