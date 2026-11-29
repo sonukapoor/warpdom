@@ -676,3 +676,87 @@ parity(
   },
   { jsdom: 31 },
 );
+
+// Comments in at-rule preludes (#358): a comment ends a token, so it
+// separates identifiers (print/**/and) and an identifier from a ( that
+// would make it a function (and/**/(color)), and is nothing elsewhere.
+parity(
+  'jsdom 31: comments in at-rule preludes in a sheet',
+  (w) => {
+    const d = w.document;
+    return [
+      '@media print/**/and/**/(color) { }',
+      '@media print/* x */and (color) { }',
+      '@media not/**/print { }',
+      '@media only/**/screen { }',
+      '@media screen and/**/(color) { }',
+      '@media (color)/**/and/**/(min-width: 1px) { }',
+      '@media \\70rint/**/and (color) { }',
+      '@media print/**/-x { }',
+      '@media (min-width: 1/**/px) { }',
+      '@media (width/**/>/**/1px) { }',
+      '@media screen,/**/print { }',
+      '@import "x.css" print/**/and/**/(color);',
+      '@container a/**/(min-width: 1px)/**/and/**/(max-width: 2px) { }',
+      '@container a/**/b { }',
+      '@layer a/**/b;',
+      '@layer a/**/.b;',
+      '@keyframes a/**/b { }',
+      '@counter-style a/**/b { }',
+      '@scope (.a)/**/to/**/(.b) { }',
+      '@page a/**/:first { }',
+      '@font-feature-values a/**/b { }',
+      // (and without comments: one name, whitespace ends it)
+      '@layer a b;',
+      '@layer a .b;',
+      '@layer a , b;',
+      '@layer a b { }',
+      '@layer a\\ b;',
+      '@keyframes a b { }',
+      '@keyframes a\u00a0b { }',
+      '@container a b { }',
+      '@container a { }',
+      '@container a not (color) { }',
+      '@container a foo(x) { }',
+    ].map((text) => {
+      d.head.innerHTML = `<style>${text}</style>`;
+      return [text, [...d.styleSheets[0].cssRules].map((r) => r.cssText)];
+    });
+  },
+  { jsdom: 31 },
+);
+
+// (#363 review) A hex escape ends at one whitespace, which is part of it:
+// \61 b is one name. How such a name is written differs from jsdom's
+// (#358), so only whether the rule is kept is compared.
+parity(
+  'jsdom 31: hex escapes in @layer and @keyframes names',
+  (w) => {
+    const d = w.document;
+    return [
+      '@layer \\61 b;',
+      '@layer \\61  b;',
+      '@layer \\61 .b;',
+      '@keyframes \\61 b {}',
+      '@keyframes \\61  b {}',
+    ].map((text) => {
+      d.head.innerHTML = `<style>${text}</style>`;
+      return [text, d.styleSheets[0].cssRules.length];
+    });
+  },
+  { jsdom: 31 },
+);
+
+test('jsdom 31: long runs of comments in a prelude are read in linear time (#363 review)', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  for (const text of [
+    `@media a${'/**/'.repeat(40000)} {}`,
+    `@media (x: 1${'/**/1'.repeat(40000)}) {}`,
+    `@media a${'/**/a'.repeat(40000)} {}`,
+  ]) {
+    const start = performance.now();
+    d.head.innerHTML = `<style>${text}</style>`;
+    assert.equal(d.styleSheets[0].cssRules.length, 1);
+    assert.ok(performance.now() - start < 1000);
+  }
+});
