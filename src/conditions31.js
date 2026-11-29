@@ -27,7 +27,7 @@
 
 import { sixDigits, absoluteLength } from './lengths.js';
 import { simplifyMath, mathValue } from './calc31.js';
-import { tokenizeValue } from './css-values.js';
+import { escapeIdentifier, tokenizeValue } from './css-values.js';
 import { serializeString31 } from './parse31.js';
 
 const VIEWPORT = { width: 1024, height: 768 };
@@ -85,7 +85,7 @@ const OFF = new Set(['none', 'no-preference', '0']);
 // (escapes included: \73 creen is screen; a hex escape reads its digits
 // one way only, so a long run of them does not backtrack)
 const IDENT =
-  /^-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])*/;
+  /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n0-9a-fA-F])*/;
 function components(text) {
   const out = [];
   let i = 0;
@@ -555,7 +555,8 @@ function serialize(node) {
     case 'type': {
       // (all and a condition is the condition)
       if (node.type === 'all' && !node.not && !node.only && node.condition !== null) return serialize(node.condition);
-      let head = node.type;
+      // (a type written as an identifier: x\  and \31 a stay escaped)
+      let head = escapeIdentifier(node.type);
       if (node.not) head = `not ${head}`;
       else if (node.only) head = `only ${head}`;
       return node.condition === null ? head : `${head} and ${serialize(node.condition)}`;

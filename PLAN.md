@@ -10010,3 +10010,36 @@ older profiles are unchanged.
   malformed url or layer name with many escapes no longer backtracks
   exponentially (40 escapes: over 20 s before, under 2 ms now; 10,000:
   3 ms).
+
+### 2026-11-29: at-rule names in the jsdom 31 profile (#366, part 1)
+
+jsdom 31 reads at-rule names as identifiers or strings and writes them
+back as identifiers (black box, 31.0.1). The 31 profile now does the same
+(test/at-rule-names31.test.js):
+
+- `@keyframes`: `"a b"` is the name `a b`, written `a\ b`; `\61 b` is
+  `ab`. A string that is a CSS-wide keyword, `default` or `none` stays a
+  string. As an identifier, any of those words drops the rule, and so do
+  `""` and a name that is not an identifier (`1a`, `-`).
+- `@layer`: each part is read and written as an identifier (`\61 b` is
+  `ab`, `a\2e b` is `a\.b`). A part that is `initial`, `inherit`,
+  `unset`, `revert` or `revert-layer` drops the rule; the check is
+  case-sensitive, so `INITIAL` is a layer, as in jsdom 31. A part that is
+  not an identifier, or an empty name in a list, drops it too. `a\,b` is
+  one name.
+- `@media` types are written as identifiers (`x\ `, `\31 a`, `a\,b`), and
+  `--` is an identifier there.
+- `@page` names and pseudo-classes take escapes (`\61 b:\66 irst` is
+  `ab:first`), in a sheet and through selectorText.
+- An anonymous `@layer` block is written `@layer {` from jsdom 27.1.0 (all
+  profiles from 27.1; jsdom 26 has two spaces, kept).
+- escapeIdentifier moved to css-values.js (conditions31.js uses it, and
+  css.js imports conditions31.js); css.js re-exports it.
+- Cost: a 3,000-rule sheet of @media, @layer, @keyframes and @page rules,
+  parsed and every cssText read, 7 interleaved runs, medians: 16.28 ms on
+  main, 16.36 ms here (+0.5%, noise; Node 22.17.1).
+
+Still open in #366: comments inside `@supports` conditions (jsdom keeps
+them in a supported declaration and removes them elsewhere without a
+space: `(foo/**/bar)` is `(foobar)`), the jsdom 29/30 items, and
+`@import url("a.css"x)`.
