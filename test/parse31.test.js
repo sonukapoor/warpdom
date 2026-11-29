@@ -408,6 +408,14 @@ const ESCAPED_URL_SHEETS = [
   '@import "a\\62.css";',
   '@namespace a u\\72l(x);',
   '@namespace u\\72l("x");',
+  // (#365 review: six-digit escapes ended by CR LF, a url inside the 128
+  // depth guard, a margin rule after one in @page, comments inside one)
+  'p { --x: \\000075\r\n\\000072\r\n\\00006c\r\n(a[b.png) } q { color: red }',
+  `p { --x: u\\72l(a${'['.repeat(130)}.png) } q { color: red }`,
+  '@page { background-image: u\\72l(a[b.png); @top-left { color: red } } q { color: red }',
+  '@import u\\72l(a/*x*/b.css); q { color: red }',
+  '@import u\\72l(a/*b.css); q { color: red }',
+  '@namespace u\\72l(a/*x*/b); q { color: red }',
 ];
 parity(
   'jsdom 31: escaped url names in a sheet, a value and @import or @namespace',
@@ -441,6 +449,8 @@ test('jsdom 31: escaped url names are found in linear time', () => {
   ]) {
     const start = performance.now();
     d.head.innerHTML = `<style>${text}</style>`;
+    // (the sheet is parsed when it is first read; an unclosed ( has no rules)
+    assert.ok(d.styleSheets[0].cssRules.length >= 0);
     assert.ok(performance.now() - start < 2000);
   }
 });

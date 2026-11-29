@@ -198,14 +198,14 @@ function preludeWithoutComments31(text) {
       i++;
       continue;
     }
-    let next = c === '\\' ? i + 2 : skipToken(text, i);
+    let next = c === '\\' ? i + 2 : skipToken(text, i, true);
     if (next === i) {
       i++;
       continue;
     }
     if (c === '/') {
       // (a run of comments read at once)
-      while (text.startsWith('/*', next)) next = skipToken(text, next);
+      while (text.startsWith('/*', next)) next = skipToken(text, next, true);
       const piece = text.slice(from, i);
       let j = piece.length;
       while (j > 0 && IDENT_CHAR.test(piece[j - 1])) j--;
@@ -657,10 +657,10 @@ function tooDeep(text) {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) return false;
       i = end + 1;
-    } else if (c === '(' && urlTokenEnd(text, i) >= 0) {
+    } else if (c === '(' && urlTokenEnd(text, i, true) >= 0) {
       // (an unquoted url() is one token: its parentheses do not nest;
       // urlTokenEnd: url not part of a longer name, escapes skipped)
-      i = urlTokenEnd(text, i) - 1;
+      i = urlTokenEnd(text, i, true) - 1;
     } else if (c === '(' || c === '[' || c === '{') {
       if (++depth > MAX_DEPTH31) return true;
     } else if ((c === ')' || c === ']' || c === '}') && depth > 0) depth--;
@@ -876,14 +876,14 @@ function cascadeFromCssom(rule) {
 // after a ; or after a block; an @ later in an item is part of it (junk
 // @top-left {} is a qualified rule, dropped; #358). Comments and white
 // space start nothing.
-function atRuleStart(text, from) {
+function atRuleStart(text, from, escapedName) {
   let depth = 0;
   let start = true;
   for (let i = from; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (depth === 0 && c === 64 && start) return i;
     if (c === 47 || c === 40 || c === 34 || c === 39 || c === 92) {
-      const next = skipToken(text, i);
+      const next = skipToken(text, i, escapedName);
       if (next !== i) {
         if (c !== 47 && depth === 0) start = false;
         i = next - 1;
@@ -909,18 +909,18 @@ function pageRule(protos, selector, body, sheet, parentRule) {
   let declarations = '';
   let i = 0;
   while (i < body.length) {
-    const at = atRuleStart(body, i);
+    const at = atRuleStart(body, i, spec31);
     if (at < 0) {
       declarations += body.slice(i);
       break;
     }
     declarations += body.slice(i, at);
-    const end = preludeEnd(body, at);
+    const end = preludeEnd(body, at, spec31);
     if (body[end] !== '{') {
       i = end + 1;
       continue;
     }
-    const close = blockEnd(body, end, nestedBlocks(protos));
+    const close = blockEnd(body, end, nestedBlocks(protos), spec31);
     const name = body
       .slice(at + 1, end)
       .trim()

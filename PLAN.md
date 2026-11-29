@@ -9980,7 +9980,8 @@ older profiles are unchanged.
 
 - Rule splitting (cssom.js skipToken, preludeEnd and blockEnd, called
   with css31 from parseRules): urlTokenEnd takes `escapedName`. At a
-  `(`, it reads back at most 24 characters (three escapes of 8), and
+  `(`, it reads back at most 27 characters (three escapes of 9: six
+  hex digits, a backslash and CR LF), and
   only when one of them is a backslash (css-values.js escapedUrlStart).
 - Values (parse31.js tokenText): a url token whose name has an escape
   is written `url(` plus its contents. The grammars that look for
@@ -9993,3 +9994,6 @@ older profiles are unchanged.
   runs of 15 parses each, medians of the run medians: 253.75 ms on main,
   255.97 ms here (+0.9%, noise; Node 22.17.1). Long runs of escapes and
   parentheses are linear (20,000: 3 to 4 ms).
+- Review (#365): the 128-deep guard (tooDeep), the @page margin-rule
+  scanner and the prelude comment pass (so `@import u\72l(a/*x*/b.css)`
+  keeps its comment, as jsdom 31) read escaped url names too.

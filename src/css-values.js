@@ -289,12 +289,12 @@ function partOfToken(text, at) {
 const isHexDigit = (c) => (c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 102);
 // Does an unquoted url() whose name has an escape open at text[open], a
 // "("? The name is three name characters or escapes that read url, not
-// part of a longer token; read back at most 24 characters (three escapes
-// of 8), only when one of them is a backslash.
+// part of a longer token; read back at most 27 characters (three escapes
+// of 9: six hex digits, a backslash and CR LF), only when one of them is a backslash.
 const URL_NAME3 = /(?:[\w\u0080-\uffff-]|\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|[^\n\r\f0-9a-fA-F])){3}\(/y;
 // (the index where the name starts, or -1; quoted: url("a") too)
 function escapedUrlStart(text, open, quoted = false) {
-  const from = open > 24 ? open - 24 : 0;
+  const from = open > 27 ? open - 27 : 0;
   let slash = open - 1;
   while (slash >= from && text.charCodeAt(slash) !== 92) slash--;
   if (slash < from) return -1;
