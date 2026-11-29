@@ -244,6 +244,15 @@ parity(
       '--x: [ @top-left{} ]',
       '--x: ( @top-left{} ); margin: 1px',
       'color: red; @top-left { --y: { @bottom-left {} } }',
+      // (only where an item starts: an @ later in an item is part of it;
+      // #358)
+      'color: red; junk @top-left { content: "a" }',
+      'junk @top-left {} ; @top-right {}',
+      'color: red @top-left {}',
+      'color: red; junk @top-left {} ; size: a4',
+      'color: red; /* x */ @top-left {}',
+      'p {} @top-left {}',
+      '@top-left {} @top-right {}',
     ].map((body) => {
       const rule = sheetOf(w.document, `@page { ${body} }`).cssRules[0];
       return [body, rule.cssText, [...rule.cssRules].map((r) => r.cssText)];
