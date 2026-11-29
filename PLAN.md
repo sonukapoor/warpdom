@@ -10100,9 +10100,11 @@ Measured black box against jsdom 31.0.1; tests in
   control character as a hex escape (`a\9 `), the rest decoded (`a\62 c`
   is `abc`). A bad url (`url(a b)`, a control character, an escaped line
   break) drops the rule, and `CSS.supports('--x', 'url(a b)')` is false.
+- Review: a `/*` inside an unquoted url is the url's where parentheses
+  are matched too, so `@supports (color:red) and (background:url(/*))` is
+  kept and `CSS.supports('(--x:url(/*))')` is true (both were wrong on
+  main).
 
 Still open in #366: in text written from tokens, jsdom writes `1E3` as
-`1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space); `url(/*)` in a condition (an unclosed comment start
-inside an unquoted url ends the sheet's rule there: `@supports (color:red)
-and (background:url(/*))` is dropped, jsdom keeps it), the jsdom 29/30
+`1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space; `@media (x:url(/*))` is `not all`, jsdom keeps it), the jsdom 29/30
 items, and `@import url("a.css"x)`.

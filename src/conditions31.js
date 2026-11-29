@@ -756,8 +756,9 @@ function supportsComponents(text, raw) {
   return out;
 }
 
-// The index of the parenthesis closing the one at open (strings, escapes
-// and comments skipped), or -1.
+// The index of the parenthesis closing the one at open (strings and
+// escapes skipped), or -1. Read with comments blanked (blankComments), so
+// a /* left is an unquoted url's: (--x:url(/*)) closes (#368 review).
 function supportsClosing(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -766,11 +767,7 @@ function supportsClosing(text, open) {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
     } else if (c === '\\') i++;
-    else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      if (end < 0) return -1;
-      i = end + 1;
-    } else if (c === '(') depth++;
+    else if (c === '(') depth++;
     else if (c === ')' && --depth === 0) return i;
   }
   return -1;

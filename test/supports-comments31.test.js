@@ -207,6 +207,15 @@ const EVALUATED = [
   L`selector(a/**/>b)`,
   L`selector(a:/**/hover)`,
   L`selector(a/**/:hover)`,
+  // (#368 review: a comment start in an unquoted url is the url's)
+  L`(--x:url(/*))`,
+  L`(--x:url(a/*b))`,
+  L`(--x:url( /* ))`,
+  L`(--x: foo(url(/*)))`,
+  L`(--x:a url(//*))`,
+  L`(background:url(/*))`,
+  L`(--x:URL(/*))`,
+  L`(--x:u\72l(/*))`,
 ];
 
 parity(
@@ -246,6 +255,8 @@ parity(
         L`(--x:foo\20 url(a]b))`,
         L`(--x:foo\ url(ab))`,
         L`(x:url(a b))`,
+        L`(--x:url(a/*b)`,
+        L`(--x:url(/*`,
       ].map((c) => w.CSS.supports(c)),
       [
         L`foo\ url(a]b)`,
