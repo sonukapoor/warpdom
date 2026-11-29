@@ -9967,3 +9967,29 @@ Review round on 8ae5ef5 (Copilot; reproduced on 31.0.1):
 - The CI timing flake in css-profiles ("a long list of zeros written
   otherwise is checked quickly", 402 ms on Node 22.22) is in the
   jsdom 27 to 29 profile, which this branch does not touch.
+
+## 2026-11-29: escaped url names, jsdom 31 profile (branch fix/358-escaped-url, last item of #358)
+
+Black box, jsdom 31.0.1. jsdom 31's tokenizer reads a url name written
+with escapes (`u\72l(`, `U\52L(`, `\75rl(`, `\75\72\6c(`) as `url(`. In a
+sheet, an unquoted one is one token, so `p { --x: u\72l(a[b.png) } q {}`
+is two rules. In a value it is a url: `background: u\72l(a{b.png)` is
+`url("a{b.png")`. A custom property keeps it as written, and
+`xu\72l(` is no url. jsdom 30 reads only a literal `url(`, and the
+older profiles are unchanged.
+
+- Rule splitting (cssom.js skipToken, preludeEnd and blockEnd, called
+  with css31 from parseRules): urlTokenEnd takes `escapedName`. At a
+  `(`, it reads back at most 24 characters (three escapes of 8), and
+  only when one of them is a backslash (css-values.js escapedUrlStart).
+- Values (parse31.js tokenText): a url token whose name has an escape
+  is written `url(` plus its contents. The grammars that look for
+  `url(` then see one.
+- `@import` and `@namespace` (urlNamesRead): an escaped url name is
+  read as url, including with a quoted argument (`u\72l("x.css")`).
+  `@import`'s quoted href now has its escapes read
+  (`"a\62.css"` is `ab.css`), as in jsdom 31.
+- Cost: a 3,000-rule sheet with five functions per rule, 7 interleaved
+  runs of 15 parses each, medians of the run medians: 253.75 ms on main,
+  255.97 ms here (+0.9%, noise; Node 22.17.1). Long runs of escapes and
+  parentheses are linear (20,000: 3 to 4 ms).

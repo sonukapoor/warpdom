@@ -249,8 +249,10 @@ function readEscape(text, i, put) {
 // are one token, their quote and parenthesis no string or block), or to
 // the end; -1 when no such url() opens there. Character codes only: the
 // declaration splitters call it at every "(".
-export function urlTokenEnd(text, open) {
-  if (!urlOpens(text, open)) return -1;
+// escapedName: jsdom 31's, where url's name may be written with escapes
+// (u\72l(, \75rl(; #358).
+export function urlTokenEnd(text, open, escapedName = false) {
+  if (!urlOpens(text, open) && !(escapedName && escapedUrlStart(text, open) !== -1)) return -1;
   const n = text.length;
   for (let j = open + 1; j < n; j++) {
     const c = text.charCodeAt(j);
@@ -285,6 +287,55 @@ function partOfToken(text, at) {
   return slashes % 2 === 1;
 }
 const isHexDigit = (c) => (c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 102);
+// Does an unquoted url() whose name has an escape open at text[open], a
+// "("? The name is three name characters or escapes that read url, not
+// part of a longer token; read back at most 24 characters (three escapes
+// of 8), only when one of them is a backslash.
+const URL_NAME3 = /(?:[\w\u0080-\uffff-]|\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|[^\n\r\f0-9a-fA-F])){3}\(/y;
+// (the index where the name starts, or -1; quoted: url("a") too)
+function escapedUrlStart(text, open, quoted = false) {
+  const from = open > 24 ? open - 24 : 0;
+  let slash = open - 1;
+  while (slash >= from && text.charCodeAt(slash) !== 92) slash--;
+  if (slash < from) return -1;
+  for (let s = open - 3; s >= from; s--) {
+    if (s > 0 && partOfToken(text, s)) continue;
+    URL_NAME3.lastIndex = s;
+    const m = URL_NAME3.exec(text);
+    if (m === null || s + m[0].length !== open + 1 || !m[0].includes('\\')) continue;
+    if (readEscapes(m[0]).toLowerCase() !== 'url(') continue;
+    let j = open + 1;
+    while (j < text.length && isSpace(text.charCodeAt(j))) j++;
+    const q = text.charCodeAt(j);
+    return quoted || (q !== 34 && q !== 39) ? s : -1;
+  }
+  return -1;
+}
+// Text with each url( whose name has escapes written url(, as jsdom 31
+// reads @import u\72l(x.css), u\72l("x.css") and @namespace u\72l(x)
+// (#358); strings and their contents as they are.
+export function urlNamesRead(text) {
+  if (!text.includes('\\')) return text;
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34 || c === 39) {
+      i++;
+      while (i < text.length && text.charCodeAt(i) !== c) i += text.charCodeAt(i) === 92 ? 2 : 1;
+    } else if (c === 92) i++;
+    else if (c === 40) {
+      const start = escapedUrlStart(text, i, true);
+      if (start === -1) continue;
+      out += `${text.slice(from, start)}url`;
+      from = i;
+      // (an unquoted one is one token: its contents are no strings)
+      const end = urlTokenEnd(text, i, true);
+      if (end !== -1) i = end - 1;
+    }
+  }
+  return out + text.slice(from);
+}
 function urlOpens(text, open) {
   if (
     open < 3 ||

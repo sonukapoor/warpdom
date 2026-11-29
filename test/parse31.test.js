@@ -380,3 +380,67 @@ parity(
   },
   { jsdom: 31 },
 );
+
+// Escaped url names (#358): jsdom 31's tokenizer reads u\72l(, U\52L( and
+// \75rl( as url(, so an unquoted one is one token in a sheet (its
+// brackets, braces and ; are no blocks or separators) and a value has a
+// url; a custom property keeps it as written; xu\72l( is no url.
+const ESCAPED_URL_SHEETS = [
+  'p { --x: u\\72l(a[b.png) } q { color: red }',
+  'p { background: u\\72l(a{b.png) } q { color: red }',
+  'p { background: U\\52L(a}b.png) } q { color: red }',
+  'p { background: \\75rl(a;b.png) } q { color: red }',
+  'p { background: u\\72 l(a{b.png) } q { color: red }',
+  'p { background: \\75\\72\\6c(a{b.png) } q { color: red }',
+  'p { background: xu\\72l(a.png) } q { color: red }',
+  'p { background: u\\72l( "a{b.png") } q { color: red }',
+  'p { background: u\\72l(a\\)b{.png) } q { color: red }',
+  '@media print { p { background: u\\72l(a}b.png) } } q { color: red }',
+  '@function --f(--a: u\\72l(a[b.png)) {} q { color: red }',
+  'p { list-style-image: u\\72l(a.png); cursor: u\\72l(a.png), auto; content: u\\72l(a.png) }',
+  'p { border-image: u\\72l(a.png) 30; mask-image: u\\72l(a.png); background: image-set(u\\72l(a.png) 1x) }',
+  '@font-face { src: u\\72l(a.woff) }',
+  '@import u\\72l(x.css) print;',
+  '@import u\\72l("x.css") print;',
+  '@import u\\72l( "x.css");',
+  '@import xu\\72l(x.css);',
+  '@import "u\\72l(x.css)";',
+  '@import "a\\62.css";',
+  '@namespace a u\\72l(x);',
+  '@namespace u\\72l("x");',
+];
+parity(
+  'jsdom 31: escaped url names in a sheet, a value and @import or @namespace',
+  (w) => {
+    const d = w.document;
+    const sheets = ESCAPED_URL_SHEETS.map((text) => {
+      d.head.innerHTML = `<style>${text}</style>`;
+      return [text, [...d.styleSheets[0].cssRules].map((r) => r.cssText)];
+    });
+    const e = d.createElement('p');
+    const values = ['u\\72l(a.png)', 'u\\72l(a{b.png)', 'u\\72l(a;b.png)', 'U\\52L(a b)', 'u\\72l(a\\)b.png)'].map(
+      (v) => {
+        e.style.cssText = '';
+        e.style.background = v;
+        const set = e.style.background;
+        e.style.cssText = `background: ${v}; --y: ${v}; color: red`;
+        return [v, set, e.style.cssText];
+      },
+    );
+    return { sheets, values };
+  },
+  { jsdom: 31 },
+);
+
+test('jsdom 31: escaped url names are found in linear time', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  for (const text of [
+    `p { --x: ${'u\\72 '.repeat(20000)}(a) } q {}`,
+    `p { --x: ${'(\\72'.repeat(20000)} } q {}`,
+    `p { background: ${'u\\72l(a) '.repeat(20000)} } q {}`,
+  ]) {
+    const start = performance.now();
+    d.head.innerHTML = `<style>${text}</style>`;
+    assert.ok(performance.now() - start < 2000);
+  }
+});
