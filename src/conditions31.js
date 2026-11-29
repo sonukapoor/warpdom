@@ -220,7 +220,14 @@ const collapse = (text, keepSpace = false) => {
   let run = 0;
   for (let i = 0; i < trimmed.length;) {
     const c = trimmed[i];
-    if (c === '\\') {
+    // (a name as written, read whole: an unquoted url is one token, a /* in
+    // it no comment, url(/*) "a\tb"; #368 review)
+    const word = IDENT_START.test(c) ? identAt(trimmed, i) : null;
+    if (word !== null) {
+      const end = word[1] ?? word[0];
+      out += runs(trimmed.slice(run, i)) + trimmed.slice(i, end);
+      i = run = end;
+    } else if (c === '\\') {
       out += runs(trimmed.slice(run, i)) + trimmed.slice(i, i + 2);
       i = run = i + 2;
     } else if (c === '/' && trimmed[i + 1] === '*') {
@@ -843,7 +850,9 @@ export function serializeSupports31(node, declaration, selector, writeSelector) 
     case 'parens':
       return `(${write(node.of)})`;
     case 'decl':
-      return supportsHold31(node, declaration, selector) ? `(${collapse(node.raw, true)})` : `(${tokenText(node.raw)})`;
+      if (!supportsHold31(node, declaration, selector)) return `(${tokenText(node.raw)})`;
+      // (a custom property's as written, its strings too: (--x:"a\tb"))
+      return node.text.trimStart().startsWith('--') ? `(${node.raw})` : `(${collapse(node.raw, true)})`;
     default: {
       const arg = tokenText(node.rawArg);
       if (node.name === 'font-tech' || node.name === 'font-format' || node.name === 'env')

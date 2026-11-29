@@ -148,6 +148,20 @@ const CONDITIONS = [
   L`(x:url(a\7f))`,
   L`(x:url(a\1F600))`,
   L`(--x:foo\ url(ab))`,
+  // (#368 review: a /* in an unquoted url starts no comment where strings
+  // are rewritten; a supported custom property is kept as written, its
+  // strings too)
+  '(x:url(/*) "a\tb")',
+  '(x:url(/*) /**/ "a\tb")',
+  '(x:u\\72l(/*) "a\tb")',
+  '(media:url(a/*b) "a\tb")',
+  '(--x:url(/*) "a\tb")',
+  '(--x:url(/*)  "a\tb"  )',
+  '(x:a\\  "a\tb")',
+  '(--x:"a\tb")',
+  '(--x: "a\tb" /**/ "c\td")',
+  '(background:url(/*) "a\tb")',
+  '(color:"a\tb")',
 ];
 
 // (#368 review: a bad url drops the rule, and so does a ] after a name

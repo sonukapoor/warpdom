@@ -10060,7 +10060,8 @@ Measured black box against jsdom 31.0.1; tests in
 
 - A supported declaration is written as it is, with its comments and white
   space (`(color:/**/red)`, `(color: red /**/ )`, `(--x:a/**/b)`); its
-  strings as jsdom writes strings (a tab is `\9 `).
+  strings as jsdom writes strings (a tab is `\9 `), except in a custom
+  property, kept entirely as written.
 - Anything else is written from its tokens: comments dropped with no space
   (`(foo/**/bar)` is `(foobar)`, `func(a/**/b)` is `func(ab)`), white space
   runs as one space, none just inside the parentheses (`(x:   y)` is
@@ -10104,6 +10105,11 @@ Measured black box against jsdom 31.0.1; tests in
   are matched too, so `@supports (color:red) and (background:url(/*))` is
   kept and `CSS.supports('(--x:url(/*))')` is true (both were wrong on
   main).
+- Review: where strings are rewritten, a name is read whole, so a `/*` in
+  an unquoted url starts no comment (`(x:url(/*) "a<tab>b")` writes the
+  tab `\9 `). A supported custom property is kept entirely as written,
+  its strings too (`(--x:"a<tab>b")` keeps the tab; `(color:"a<tab>b")`
+  writes `\9 `).
 
 Still open in #366: in text written from tokens, jsdom writes `1E3` as
 `1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space; `@media (x:url(/*))` is `not all`, jsdom keeps it), the jsdom 29/30
