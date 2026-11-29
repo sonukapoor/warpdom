@@ -851,8 +851,9 @@ export function serializeSupports31(node, declaration, selector, writeSelector) 
       return `(${write(node.of)})`;
     case 'decl':
       if (!supportsHold31(node, declaration, selector)) return `(${tokenText(node.raw)})`;
-      // (a custom property's as written, its strings too: (--x:"a\tb"))
-      return node.text.trimStart().startsWith('--') ? `(${node.raw})` : `(${collapse(node.raw, true)})`;
+      // (a custom property's as written, its strings too: (--x:"a\tb"),
+      // (\2d -x:"a\tb"))
+      return customProperty(node.text) ? `(${node.raw})` : `(${collapse(node.raw, true)})`;
     default: {
       const arg = tokenText(node.rawArg);
       if (node.name === 'font-tech' || node.name === 'font-format' || node.name === 'env')
@@ -894,8 +895,13 @@ function identAt(text, i) {
   if (text[from] === '"' || text[from] === "'") return [end];
   let close = from;
   while (close < text.length && text[close] !== ')') close += text[close] === '\\' ? 2 : 1;
-  // (a NUL reads as U+FFFD, as CSS Syntax's input)
-  const read = readUrl(text.includes('\0') ? text.replace(/\0/g, '\uFFFD') : text, end + 1);
+  // (a NUL reads as U+FFFD, as CSS Syntax's input; looked for in this url
+  // only, so many urls are no quadratic scan)
+  const nul = text.indexOf('\0', end + 1);
+  const read =
+    nul < 0 || nul >= close
+      ? readUrl(text, end + 1)
+      : readUrl(text.slice(end + 1, close + 1).replace(/\0/g, '\uFFFD'), 0);
   return [end, Math.min(close + 1, text.length), read === null ? null : read.url, close < text.length];
 }
 // A url's text as jsdom 31 writes an unquoted url (black box, 31.0.1):
@@ -931,6 +937,13 @@ function badUrlIn(text) {
     } else i++;
   }
   return false;
+}
+// Whether a declaration's text (comments blanked) names a custom property,
+// its name read with its escapes (\2d -x is --x).
+function customProperty(text) {
+  const colon = text.indexOf(':');
+  const name = text.slice(0, colon).trim();
+  return name.includes('\\') ? decodeEscapes(name).startsWith('--') : name.startsWith('--');
 }
 // text with each comment as spaces of its length (the offsets kept).
 function blankComments(text) {

@@ -162,6 +162,13 @@ const CONDITIONS = [
   '(--x: "a\tb" /**/ "c\td")',
   '(background:url(/*) "a\tb")',
   '(color:"a\tb")',
+  '(\\2d -x:"a\tb")',
+  '(-\\-x:"a\tb")',
+  '(\\2d\\2dx:"a\tb")',
+  '(c\\6flor:"a\tb")',
+  // (a NUL in a url reads as U+FFFD)
+  '(x:url(a\u0000b))',
+  '(x:url(a) url(b\u0000c))',
 ];
 
 // (#368 review: a bad url drops the rule, and so does a ] after a name
