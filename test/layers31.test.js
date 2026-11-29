@@ -284,3 +284,16 @@ test('jsdom 31: @scope preludes with parentheses of their own', () => {
   assert.deepEqual(read('@scope (.a)to(.b) { p { color: red } }'), [null, black]);
   assert.deepEqual(read('@scope to (.b) { p { color: red } }'), [[null, '.b'], black]);
 });
+
+// (#364 review) U+00A0 is part of a layer name: x  is not the layer x.
+parity(
+  'jsdom 31: a layer name with U+00A0 is another layer',
+  cases([
+    ['@layer x , y; @layer y { div { color: red } } @layer x { #t { color: blue } }'],
+    ['@layer x, y; @layer y { div { color: red } } @layer x  { #t { color: blue } }'],
+    ['@layer  x, y; @layer y { div { color: red } } @layer x { #t { color: blue } }'],
+    ['@layer x .a, y; @layer y { div { color: red } } @layer x.a { #t { color: blue } }'],
+    ['@layer x , y; @layer y { div { color: red } } @layer x  { #t { color: blue } }'],
+  ]),
+  { jsdom: 31 },
+);

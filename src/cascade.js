@@ -233,6 +233,7 @@ function mediaApplies(rule, mode, compat) {
 const newLayer = (parent) => ({ parent, children: new Map() });
 // The layer a name (a.b too) names under parent, made when first named;
 // '' an anonymous one.
+const CSS_EDGE_SPACE = /^[ \t\n\r\f]+|[ \t\n\r\f]+$/g;
 function layerNamed(layers, parent, name) {
   if (name === '') {
     layers.push(newLayer(parent));
@@ -242,7 +243,9 @@ function layerNamed(layers, parent, name) {
   let at = parent;
   // (escapes decoded: \61 is a; an escaped dot is part of a name)
   for (const part of layerParts(name)) {
-    const key = decodeEscapes(part.trim());
+    // (CSS whitespace only: x\u00a0 is not x, jsdom 31; the older
+    // profiles' names come trimmed already; #364 review)
+    const key = decodeEscapes(part.replace(CSS_EDGE_SPACE, ''));
     let id = layers[at].children.get(key);
     if (id === undefined) {
       layers.push(newLayer(at));

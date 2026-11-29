@@ -9946,3 +9946,12 @@ was `not all`, `@page é` and `@counter-style é` were dropped).
 - No hot path is involved; these run once per rule or per setter call.
 
 Still open in #358: escaped url names at the sheet splitter.
+
+Review round on 8ae5ef5 (Copilot; reproduced on 31.0.1):
+- The cascade's layer lookup (cascade.js layerNamed) still trimmed each
+  name part with `String.prototype.trim`, so `x ` and `x` were one
+  layer, and `@layer x , y; @layer y {…} @layer x {…}` let y win
+  where jsdom 31 lets x. It trims CSS whitespace only now. The older
+  profiles' names arrive trimmed already, so they are unchanged.
+- CodeRabbit (e6fa471): deleteMedium with U+00A0 added to the parity
+  test.
