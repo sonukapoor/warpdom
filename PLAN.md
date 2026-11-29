@@ -9997,3 +9997,9 @@ older profiles are unchanged.
 - Review (#365): the 128-deep guard (tooDeep), the @page margin-rule
   scanner and the prelude comment pass (so `@import u\72l(a/*x*/b.css)`
   keeps its comment, as jsdom 31) read escaped url names too.
+- Review (#365, Copilot): in the 31 profile, an escaped `)` or quote no
+  longer ends an `@import` or `@namespace` url (`url(a\)b.css)` is
+  `a)b.css`, also with a literal `url(`), `@namespace`'s url and string
+  have their escapes read, and white space inside an unquoted url drops
+  the rule, as jsdom 31 does. Still open (#366): jsdom 31 reads
+  `@import url("a.css"x)` as `a.css`; warpdom drops it.

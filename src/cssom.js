@@ -734,7 +734,7 @@ function importParts(prelude, css31 = false) {
   const m = (css31 ? IMPORT31 : IMPORT).exec(prelude);
   if (!m) return null;
   const trim = css31 ? cssTrim : (t) => t.trim();
-  let rest = trim(m[5]);
+  let rest = trim(css31 ? m[6] : m[5]);
   let layerName = null;
   let supportsText = null;
   const layer = functionAt(rest, 'layer', trim);
@@ -751,12 +751,22 @@ function importParts(prelude, css31 = false) {
     rest = supports.after;
   }
   // (jsdom 31: a string's escapes read, "\\72" is r; #358)
-  const href = css31 ? readEscapes(m[2] ?? m[4]) : (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
+  const href = css31 ? readEscapes(m[2] ?? m[3] ?? m[5]) : (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
   return { href, layerName, supportsText, media: rest };
 }
 
 const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\s*(.*)$/s;
-const IMPORT31 = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)[ \t\n\r\f]*(.*)$/s;
+// (jsdom 31: an escaped ) or quote inside url() or a string does not end
+// it, #365. A url argument whose quote is group q: groups q and q + 1 are
+// the quote and string, q + 2 the unquoted text, which has no white
+// space.)
+const ref = (q) => `\\${q}`;
+const string31 = (q) => String.raw`(["'])((?:\\[\s\S]|(?!${ref(q)})[^\\])*)${ref(q)}`;
+const urlArg31 = (q) => String.raw`url\([ \t\n\r\f]*(?:${string31(q)}|((?:\\[\s\S]|[^\\)"' \t\n\r\f])*))[ \t\n\r\f]*\)`;
+// (groups: 1 to 3 the url, 4 and 5 a string, 6 the rest)
+const IMPORT31 = new RegExp(String.raw`^(?:${urlArg31(1)}|${string31(4)})[ \t\n\r\f]*([\s\S]*)$`);
+// (groups: 1 the prefix, 2 to 4 the url, 5 and 6 a string)
+const NAMESPACE31 = new RegExp(String.raw`^(?:([\w\u0080-\uffff-]+)[ \t\n\r\f]+)?(?:${urlArg31(2)}|${string31(5)})$`);
 const IMPORT_LAYER = /^-?[A-Za-z_][\w-]*(\.-?[A-Za-z_][\w-]*)*$/;
 const IMPORT_LAYER31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*(\.-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)*$/;
 
@@ -1216,7 +1226,13 @@ function createRule(protos, record, sheet, parentRule) {
     indexKeyframes(rule);
     return rule;
   } else if (at === 'namespace' && body === null) {
-    const text = RULES31.has(protos.CSSRule) ? urlNamesRead(prelude) : prelude;
+    if (RULES31.has(protos.CSSRule)) {
+      const n = NAMESPACE31.exec(urlNamesRead(prelude));
+      if (!n) return null;
+      const namespaceURI = readEscapes(n[3] ?? n[4] ?? n[6]);
+      return makeRule(protos, 'CSSNamespaceRule', sheet, parentRule, { prefix: n[1] ?? '', namespaceURI });
+    }
+    const text = prelude;
     const m = /^(?:([\w-]+)\s+)?(?:url\(\s*(["']?)(.*?)\2\s*\)|(["'])(.*?)\4)$/s.exec(text);
     if (!m) return null;
     return makeRule(protos, 'CSSNamespaceRule', sheet, parentRule, { prefix: m[1] ?? '', namespaceURI: m[3] ?? m[5] });

@@ -416,6 +416,14 @@ const ESCAPED_URL_SHEETS = [
   '@import u\\72l(a/*x*/b.css); q { color: red }',
   '@import u\\72l(a/*b.css); q { color: red }',
   '@namespace u\\72l(a/*x*/b); q { color: red }',
+  // (an escaped ) or quote does not end an @import or @namespace url)
+  '@import u\\72l(a\\)b.css) print; q { color: red }',
+  '@import url(a\\)b.css) print; q { color: red }',
+  '@import u\\72l("a\\")b.css") print; q { color: red }',
+  '@import "a\\"b.css" print; q { color: red }',
+  '@namespace u\\72l(a\\)b); q { color: red }',
+  '@namespace p "a\\62"; q { color: red }',
+  '@namespace p url( "a\\"b" ); q { color: red }',
 ];
 parity(
   'jsdom 31: escaped url names in a sheet, a value and @import or @namespace',
@@ -423,7 +431,7 @@ parity(
     const d = w.document;
     const sheets = ESCAPED_URL_SHEETS.map((text) => {
       d.head.innerHTML = `<style>${text}</style>`;
-      return [text, [...d.styleSheets[0].cssRules].map((r) => r.cssText)];
+      return [text, [...d.styleSheets[0].cssRules].map((r) => [r.cssText, r.href, r.media?.mediaText, r.namespaceURI])];
     });
     const e = d.createElement('p');
     const values = ['u\\72l(a.png)', 'u\\72l(a{b.png)', 'u\\72l(a;b.png)', 'U\\52L(a b)', 'u\\72l(a\\)b.png)'].map(
@@ -439,6 +447,19 @@ parity(
   },
   { jsdom: 31 },
 );
+
+// (jsdom 31 drops these and logs "Could not parse CSS stylesheet", which
+// warpdom does not log)
+test('jsdom 31: white space inside an unquoted @import or @namespace url drops the rule', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  for (const text of ['@import url(a b) print; q { color: red }', '@namespace url(a b); q { color: red }']) {
+    d.head.innerHTML = `<style>${text}</style>`;
+    assert.deepEqual(
+      [...d.styleSheets[0].cssRules].map((r) => r.cssText),
+      ['q { color: red; }'],
+    );
+  }
+});
 
 test('jsdom 31: escaped url names are found in linear time', () => {
   const d = createWindow({ jsdom: '31.0.1' }).document;
