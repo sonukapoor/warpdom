@@ -52,6 +52,15 @@ const QUERIES = [
   '(x:#1E3)',
   '(x:#-1E3)',
   L`(x:#\31 a)`,
+  // (a hash whose name is no identifier: its name as it reads; #369 review)
+  L`(x:#1\31 1E3)`,
+  L`(x:#1\31  b)`,
+  L`(x:#1\.a)`,
+  L`(x:#1\20 a)`,
+  L`(x:#1\e9 )`,
+  L`(x:#-\31 a)`,
+  '(x:#-1)',
+  '(x:#--1)',
   '(x:1e)',
   '(x:1e+)',
   '(x:1.e2)',
@@ -88,6 +97,49 @@ parity(
   },
   { jsdom: 31 },
 );
+
+// (an @import's media from its text with their comments, after a layer or
+// supports() with comments of their own; #369 review)
+parity(
+  'jsdom 31: comments in @import media',
+  (w) => {
+    const d = w.document;
+    return [
+      '"a.css" layer(a/**/.b) screen',
+      '"a.css" layer(a/**/.b)',
+      '"a.css" (x:a/**/b)/**/',
+      '"a.css" /**/(x:a/**/b)',
+      'url(a.css) supports(color:red)/**/(x:a/**/b) /**/ ',
+      '"a.css" layer(x)/**/supports(color:red)/**/(x:a/**/b)',
+      L`url(a.css) (x:u\72l(a)/**/b)`,
+      'url(a/**/.css) (x:a/**/b)',
+      'url(a.css) layer /**/ print/**/',
+      '"a.css" supports(/**/color:red) (x:a/**/b)',
+      '"a.css"/**/layer/**/(x:a/**/b)',
+    ].map((p) => {
+      d.head.innerHTML = '<style></style>';
+      d.head.firstChild.textContent = `@import ${p};`;
+      return [p, d.styleSheets[0].cssRules[0]?.cssText];
+    });
+  },
+  { jsdom: 31 },
+);
+
+// (a media feature read with its comments as jsdom 31 reads them, so it
+// still matches; #369 review)
+test('jsdom 31: a media feature with a comment in its value matches', () => {
+  const w = createWindow({ jsdom: '31.0.1' });
+  const d = w.document;
+  d.head.innerHTML =
+    '<style>@media (min-width: 1/**/px) { p { color: red } } @media ((min-width:/**/1px) and (orientation: landscape)) { q { color: red } }</style>';
+  d.body.innerHTML = '<p></p><q></q>';
+  assert.deepEqual(
+    [...d.styleSheets[0].cssRules].map((r) => r.media.mediaText),
+    ['(min-width: 1px)', '((min-width: 1px) and (orientation: landscape))'],
+  );
+  assert.equal(w.getComputedStyle(d.querySelector('p')).color, 'rgb(255, 0, 0)');
+  assert.equal(w.getComputedStyle(d.querySelector('q')).color, 'rgb(255, 0, 0)');
+});
 
 // (as written in a container query: its conditions are kept as they are)
 parity(

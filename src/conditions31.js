@@ -325,7 +325,9 @@ function inParens(part) {
       if (nested !== null) return { kind: 'parens', of: nested };
     }
   }
-  const read = feature(inner);
+  // (a feature read with its comments as jsdom 31 reads them: (min-width:
+  // 1/**/px) is 1px; #369 review)
+  const read = feature(rawQuery === null ? inner : commentsRead(rawQuery.slice(part.at, part.at + inner.length)));
   if (read !== null) return read;
   const enclosed = rawQuery === null ? collapse(inner) : tokenText(rawQuery.slice(part.at, part.at + inner.length));
   return { kind: 'enclosed', text: `(${enclosed})` };
@@ -984,6 +986,50 @@ export function blankComments(text) {
   }
   return out + text.slice(from);
 }
+// text without its comments, as jsdom 31 reads them in a media feature: a
+// comment ends a token, so one between an identifier and what would
+// continue it is a space ((orient/**/ation) is two names); elsewhere it is
+// nothing (1/**/px is 1px, a/**/:b is a:b). Strings and unquoted urls
+// kept.
+const NAME_CHAR = /[\w\u0080-\uffff-]/;
+const NUMBER_RUN = /^[+-]?\.?\d/;
+function commentsRead(text) {
+  if (!text.includes('/*')) return text;
+  let out = '';
+  let from = 0;
+  // (the name characters at the end of out start at run; each piece is
+  // read once, so a long run of digits joined by comments is linear)
+  let run = 0;
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (c === '"' || c === "'") i = stringEnd(text, i);
+    else if (c === '/' && text[i + 1] === '*') {
+      let stop = i;
+      while (text.startsWith('/*', stop)) {
+        const end = text.indexOf('*/', stop + 2);
+        stop = end < 0 ? text.length : end + 2;
+      }
+      const piece = text.slice(from, i);
+      let j = piece.length;
+      while (j > 0 && NAME_CHAR.test(piece[j - 1])) j--;
+      if (j > 0) run = out.length + j;
+      out += piece;
+      const name = run < out.length && (out[run - 1] === '\\' || !NUMBER_RUN.test(out.slice(run, run + 3)));
+      const next = text[stop];
+      if (name && next !== undefined && (next === '(' || next === '\\' || NAME_CHAR.test(next))) {
+        out += ' ';
+        run = out.length;
+      }
+      i = from = stop;
+    } else if (IDENT_START.test(c)) {
+      const word = identAt(text, i);
+      if (word === null) i += c === '\\' ? 2 : 1;
+      else i = word[1] ?? word[0];
+    } else i++;
+  }
+  return out + text.slice(from);
+}
+
 // A condition's text from its tokens, as jsdom 31 writes what it does not
 // read as a supported declaration: comments dropped ((foo/**/bar) is
 // (foobar)), white space runs as one space and trimmed, strings as jsdom
@@ -1003,8 +1049,21 @@ function numberEnd(text, i) {
   NUMBER_AT.lastIndex = i;
   return NUMBER_AT.test(text) ? NUMBER_AT.lastIndex : -1;
 }
-const HASH_AT = /[\w\u0080-\uffff-]/;
-const HASH_DIGIT = /[\d-]/;
+// The index after the name characters and escapes from i (CSS Syntax: an
+// escape's hex digits and the white space after them; a backslash before
+// a newline ends it).
+const HASH_ESCAPE = /\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|[^\n\r\f])/y;
+function hashEnd(text, i) {
+  while (i < text.length) {
+    if (NAME_CHAR.test(text[i])) i++;
+    else if (text[i] === '\\') {
+      HASH_ESCAPE.lastIndex = i;
+      if (!HASH_ESCAPE.test(text)) break;
+      i = HASH_ESCAPE.lastIndex;
+    } else break;
+  }
+  return i;
+}
 function tokenText(raw) {
   let out = '';
   // (out up to keep ends in a token, whose white space is its own: a\ )
@@ -1048,11 +1107,14 @@ function tokenText(raw) {
       out = out.slice(0, keep) + cssTrimEnd(out.slice(keep));
       i++;
       token(c, i);
-    } else if (c === '#' && HASH_DIGIT.test(raw[i + 1] ?? '')) {
-      // (a hash's name is no number: #1E3; one that starts as a name is
-      // read as one, #a\31  is #a1)
-      i += 2;
-      while (i < raw.length && (HASH_AT.test(raw[i]) || raw[i] === '\\')) i += raw[i] === '\\' ? 2 : 1;
+    } else if (c === '#' && hashEnd(raw, i + 1) > i + 1 && identAt(raw, i + 1) === null) {
+      // (a hash whose name is no identifier: its name written as it
+      // reads, no number in it, #1\31 1E3 is #111E3; one that is, as a
+      // name, #a\31  is #a1; #369 review)
+      flush(i);
+      const end = hashEnd(raw, i + 1);
+      token(`#${decodeEscapes(raw.slice(i + 1, end))}`, end);
+      i = end;
     } else if (numberEnd(raw, i) !== -1) {
       flush(i);
       const end = numberEnd(raw, i);
