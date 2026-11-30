@@ -108,3 +108,19 @@ for (const jsdom of [29, 30]) {
     { jsdom },
   );
 }
+
+// (the conditionText setter keeps comments as given in jsdom 26, where it
+// sets the text without checking it; #373 review)
+parity(
+  'jsdom 26: the @container conditionText setter keeps comments',
+  (w) => {
+    const d = w.document;
+    d.head.innerHTML = '<style>@container a (min-width: 1px) { p {} }</style>';
+    const rule = d.styleSheets[0].cssRules[0];
+    return ['a/**/', 'b /**/(x)', '/**/', 'c (y)'].map((t) => {
+      rule.conditionText = t;
+      return rule.conditionText;
+    });
+  },
+  { jsdom: 26 },
+);

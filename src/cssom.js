@@ -1097,15 +1097,18 @@ function pageRule(protos, selector, body, sheet, parentRule) {
 }
 
 // @container's prelude: [ <container-name> ]? <container-query>.
-function containerParts(prelude) {
+// (rule: read for a rule, not the conditionText setter, which keeps
+// comments as given: jsdom 26's sets a/**/ as is; #373 review)
+function containerParts(prelude, rule = false) {
   const m = /^(-?[A-Za-z_][\w-]*)?\s*(.*)$/s.exec(prelude);
   const named = m[1] && !/^(not|and|or)$/i.test(m[1]) && m[2] !== '';
   // (jsdom 29 and 30: a query of only comments is none, @container a/**/
   // is no rule; a name and its query one space apart, a/**/(x) is
   // a /**/(x); #366)
-  if (named && m[2].includes('/*') && stripComments(m[2]).trim() === '') return null;
+  const commented = rule && named && m[2].includes('/*');
+  if (commented && stripComments(m[2]).trim() === '') return null;
   return {
-    conditionText: named && m[2].startsWith('/*') ? `${m[1]} ${m[2]}` : prelude,
+    conditionText: commented && m[2].startsWith('/*') ? `${m[1]} ${m[2]}` : prelude,
     containerName: named ? m[1] : '',
     containerQuery: named ? m[2] : prelude,
   };
@@ -1312,7 +1315,7 @@ function createRule(protos, record, sheet, parentRule) {
     rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, { conditionText: node === null ? prelude : null });
     rule[S].supports31 = node;
   } else if (at === 'container' && body !== null) {
-    const parts = MEDIA31.has(protos.MediaList) ? containerParts31(prelude) : containerParts(prelude);
+    const parts = MEDIA31.has(protos.MediaList) ? containerParts31(prelude) : containerParts(prelude, true);
     if (parts === null) return null;
     rule = makeRule(protos, 'CSSContainerRule', sheet, parentRule, parts);
   } else if (at === 'scope' && body !== null) {
