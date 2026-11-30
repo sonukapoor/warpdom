@@ -1021,10 +1021,18 @@ function containerParts(prelude) {
 // written (none, and, or drop the rule; not and style() start a query);
 // containerName and containerQuery the one condition's, '' for a list;
 // conditions, frozen, { name, query } each. Null: not one.
+const LEADING_SPACE = /^[ \t\n\r\f]*/;
 const CONTAINER_NAME = /^(--[\w\u0080-\uffff-]*|-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)(?![\w\u0080-\uffff(-])/;
-function containerParts31(prelude) {
+// (raw: the prelude as written, its comments kept: general enclosed text
+// is written as it is there, (x:a/**/b) and ( x:a ); #366. Read with its
+// comments blanked, so the two have the same offsets.)
+function containerParts31(raw) {
   const conditions = [];
-  for (const part of splitTopLevel(prelude)) {
+  const blanked = blankComments(raw);
+  let at = 0;
+  for (const part of splitTopLevel(blanked)) {
+    const start = at + LEADING_SPACE.exec(part)[0].length;
+    at += part.length + 1;
     const text = cssTrim(part);
     const m = CONTAINER_NAME.exec(text);
     let name = '';
@@ -1041,7 +1049,9 @@ function containerParts31(prelude) {
     if (after !== null && after[1].toLowerCase() !== 'not') return null;
     if (rest !== '') {
       // (what it does not read as written: (x:  "a  b") stays; #348 review)
-      query = serializeMedium31(styleQueries31(rest), true);
+      const end = start + text.length;
+      const [read, written] = styleQueries31(rest, raw.slice(end - rest.length, end));
+      query = serializeMedium31(read, true, written);
       if (query === 'not all') return null;
     }
     if (name === '' && query === '') return null;
@@ -1057,9 +1067,12 @@ function containerParts31(prelude) {
 }
 // A container query's style() queries written as declarations,
 // style(--x: 1) (Style( lowercased); strings in it as they are (#348
-// review: style(--x: "style(--y:1)") keeps the string).
-function styleQueries31(text) {
+// review: style(--x: "style(--y:1)") keeps the string). text: raw with
+// its comments blanked; [text, raw] with the queries written in each, so
+// the two keep the same offsets.
+function styleQueries31(text, raw) {
   let out = '';
+  let outRaw = '';
   let from = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -1077,11 +1090,13 @@ function styleQueries31(text) {
       const name = cssTrim(colon < 0 ? inner : inner.slice(0, colon));
       const declaration = colon < 0 ? name : `${name}: ${cssTrim(inner.slice(colon + 1))}`;
       out += `${text.slice(from, i)}style(${declaration})`;
+      if (raw !== text) outRaw += `${raw.slice(from, i)}style(${declaration})`;
       from = close + 1;
       i = close;
     }
   }
-  return out + text.slice(from);
+  out += text.slice(from);
+  return [out, raw === text ? out : outRaw + raw.slice(from)];
 }
 // Where a string that opens at i ends (past its quote; at a newline or the
 // end where it is left open).
@@ -1185,8 +1200,7 @@ function createRule(protos, record, sheet, parentRule) {
     rule = makeRule(protos, 'CSSMediaRule', sheet, parentRule, {});
     // (jsdom 31: from the text as written, general enclosed text written
     // from its tokens: (x:a/**/b) is (x:ab); #366)
-    const keyword = MEDIA31.has(protos.MediaList) && record.raw !== undefined ? RAW_AT.exec(record.raw) : null;
-    rule[S].media = mediaList(protos, keyword === null ? prelude : cssTrim(record.raw.slice(keyword[0].length)));
+    rule[S].media = mediaList(protos, MEDIA31.has(protos.MediaList) ? withComments31(record, prelude) : prelude);
   } else if (at === 'supports' && body !== null) {
     // jsdom 31: a condition that does not parse drops the rule, one that
     // does is written as it has it (conditions31.js).
@@ -1202,7 +1216,8 @@ function createRule(protos, record, sheet, parentRule) {
     rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, { conditionText: node === null ? prelude : null });
     rule[S].supports31 = node;
   } else if (at === 'container' && body !== null) {
-    const parts = MEDIA31.has(protos.MediaList) ? containerParts31(prelude) : containerParts(prelude);
+    const css31 = MEDIA31.has(protos.MediaList);
+    const parts = css31 ? containerParts31(withComments31(record, prelude)) : containerParts(prelude);
     if (parts === null) return null;
     rule = makeRule(protos, 'CSSContainerRule', sheet, parentRule, parts);
   } else if (at === 'scope' && body !== null) {
@@ -1406,6 +1421,14 @@ function functionDeclarations(protos, text, sheet, parent) {
 // digits, six at most, so the name is read one way only.)
 const RAW_AT =
   /^@((?:[\w\u0080-\uffff-]|\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|[^\n\r\f0-9a-fA-F]))+)/;
+// An at-rule's prelude with its comments (jsdom 31: some are kept where
+// they are written; #366): from the rule's text, the prelude as read when
+// that has none.
+function withComments31(record, prelude) {
+  if (record.raw === undefined || !record.raw.includes('/*')) return prelude;
+  const keyword = RAW_AT.exec(record.raw);
+  return keyword === null ? prelude : cssTrim(record.raw.slice(keyword[0].length));
+}
 const atName = (m) => readEscapes(m[1]).replace(/[A-Z]+/g, (c) => c.toLowerCase());
 const newerRule31 = (at) => (Object.hasOwn(NEWER_RULES31, at) ? NEWER_RULES31[at] : null);
 

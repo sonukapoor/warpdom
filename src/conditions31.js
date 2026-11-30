@@ -307,11 +307,18 @@ function condition(parts, from, allowOr) {
   return { kind: op, of };
 }
 
+// General enclosed text at rawQuery[at...at + length]: as written in a
+// container query (comments and white space kept: ( x:a/**/b ); jsdom
+// 31), from its tokens otherwise.
+function enclosedText(at, length) {
+  const text = rawQuery.slice(at, at + length);
+  return asWritten ? text : tokenText(text);
+}
+
 function inParens(part) {
   if (part === undefined) return null;
   if (part.fn !== undefined) {
-    if (rawQuery !== null)
-      return { kind: 'enclosed', text: tokenText(rawQuery.slice(part.at, part.at + part.fn.length)) };
+    if (rawQuery !== null) return { kind: 'enclosed', text: enclosedText(part.at, part.fn.length) };
     const open = part.fn.indexOf('(');
     return { kind: 'enclosed', text: `${part.fn.slice(0, open)}(${collapse(part.fn.slice(open + 1, -1))})` };
   }
@@ -327,7 +334,7 @@ function inParens(part) {
   }
   const read = feature(inner);
   if (read !== null) return read;
-  const enclosed = rawQuery === null ? collapse(inner) : tokenText(rawQuery.slice(part.at, part.at + inner.length));
+  const enclosed = rawQuery === null ? collapse(inner) : enclosedText(part.at, inner.length);
   return { kind: 'enclosed', text: `(${enclosed})` };
 }
 
@@ -614,20 +621,26 @@ function serialize(node) {
 }
 
 // The query being read as written, its comments kept (null for a
-// container query's, read as written): general enclosed text is written
-// from its tokens, as jsdom 31 writes it (#366).
+// container query given without it): general enclosed text is taken from
+// it (enclosedText; #366).
 let rawQuery = null;
 // A query read: { node, scheme } (node null when it does not parse;
 // scheme: whether it uses prefers-color-scheme). Text nested too deep to
 // read here (thousands of parentheses; jsdom 31 drops a style sheet nested
-// over 128 deep, cssom.js) is general enclosed text.
-function read(text) {
+// over 128 deep, cssom.js) is general enclosed text. raw: the text as
+// written, when text is it with its comments blanked (a container
+// query's, serializeMedium31).
+function read(text, raw = null) {
   usesScheme = false;
-  let node;
+  let node = null;
   try {
-    if (asWritten) node = query(withoutComments(text));
-    else if (badUrlIn(text)) node = null;
-    else {
+    if (raw !== null) {
+      if (!badUrlIn(raw)) {
+        rawQuery = raw;
+        node = query(text);
+      }
+    } else if (asWritten) node = query(withoutComments(text));
+    else if (!badUrlIn(text)) {
       rawQuery = text;
       node = query(blankComments(text));
     }
@@ -641,10 +654,13 @@ function read(text) {
 }
 
 // One query as jsdom 31 writes it ("not all" when it does not parse).
-export function serializeMedium31(text, written = false) {
+// written: a container query's, general enclosed text as written; raw:
+// its text as written when text is that with its comments blanked
+// (blankComments, the same offsets).
+export function serializeMedium31(text, written = false, raw = null) {
   asWritten = written;
   try {
-    const { node } = read(String(text));
+    const { node } = read(String(text), raw);
     return node === null ? 'not all' : serialize(node);
   } finally {
     asWritten = false;
