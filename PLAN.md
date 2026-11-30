@@ -10153,22 +10153,30 @@ is `0`, `1e21` is `1e+21`, `1e400` is `Infinity`, `2147483648` is
   before). `tokenText` writes number, percentage and dimension tokens.
 - Cost (3,000 `@media` rules, 2 of every 10 queries general enclosed, 5
   interleaved runs, medians, Node 22.23.3, after the review): parsed
-  only, 10.66 ms on main and 11.41 ms here (+7%); parsed and every
-  cssText read, 11.48 ms and 12.11 ms (+5%). The cost is writing general enclosed text from its
+  only, 11.45 ms on main and 12.24 ms here (+7%); parsed and every
+  cssText read, 12.33 ms and 12.91 ms (+5%). The cost is writing general enclosed text from its
   tokens, which jsdom's output needs; with no general enclosed query the
   two are within noise (10.69 and 10.78 ms). `@supports` (the #368
   bench): within noise. Names without a backslash skip decoding and
   escaping (the first version cost +9%), and enclosed text is written
   only for a group that is no media feature (+24% before).
-- Review: a media feature is read from its text with its comments as
-  jsdom 31 reads them (commentsRead: `(min-width: 1/**/px)` is `1px` and
-  matches; blanking it gave `1    px`, which matched nothing); a hash
-  whose name is no identifier is written as its name reads, escapes and
-  their white space included (`#1\31 1E3` is `#111E3`, `#1\.a` is `#1.a`;
-  `1E3` was read as a number); an `@import`'s media are found in its
-  trimmed text and taken from it only when they read as the media do
-  without comments (`layer(a/**/.b) screen` gave `not all`, and a comment
-  at the end kept `(x:a b)`).
+- Review: a comment ends a token in a media feature, so one inside its
+  value makes general enclosed text that matches nothing, as jsdom 31's
+  `CSSMediaRule.matches` shows: `(min-width: 1/**/px)` is written
+  `(min-width: 1px)` and does not match (main read it as `1px` and
+  matched), `(min-width:1/**/00px)` is `(min-width:10px)`,
+  `(orient\61 /**/tion: landscape)` does not match; one between tokens
+  (`(min-width:/**/1px)`) leaves a feature. A first fix read comments
+  out of features (`1/**/px` as `1px`), which matched where jsdom does
+  not; replaced. Strings in token text are written at their token, so a
+  quote decoded in a hash's name starts none (`#1\"ab` is `#1"ab`). A
+  hash whose name is no identifier is written as its name reads
+  (`#1\31 1E3` is `#111E3`, `#1\.a` is `#1.a`). An `@import`'s media
+  start after the url, layer and supports() that the prelude read
+  without comments has, found in its comment-blanked text
+  (`layer(a/**/.b) (x:a/**/b)` and `(x:a/**/b u\72l(c))` are `(x:ab)`
+  and `(x:ab url(c))`). A prelude of only comments (`@media /**/`) has no
+  medium, as one of white space (it was `not all`).
 
 Still open in #366 after this: the jsdom 29/30 items;
 `@import url("a.css"x)`; and the `@supports (--x:(a])` sheet-level parse
@@ -10183,10 +10191,9 @@ kept as written, comments and white space included: `(x:a/**/b)`,
 separate tokens as before (`a/**/(x:a)` is `a (x:a)`, `(width/**/>/**/1px)`
 is `(width > 1px)`, `style(--x:/**/a)` is `style(--x: a)`). A bad url
 (`(x:url(a b))`) drops the rule; `(x:url(/*))` is kept (it was dropped).
-Unlike a media query (#369 review: `(min-width: 1/**/px)` is `1px`), a
-comment in a container query's feature ends a token, so
-`(min-width: 1/**/px)` is no length and is kept as written, as general
-enclosed text.
+As in a media query (#369 review), a comment in a feature's value ends a
+token, so `(min-width: 1/**/px)` is no length but general enclosed text,
+here kept as written.
 
 - Done: an `@container` rule's prelude comes from the rule's text with
   its comments (withComments31, also for `@media`: the prelude as read

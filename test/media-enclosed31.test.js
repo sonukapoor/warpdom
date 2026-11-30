@@ -59,6 +59,9 @@ const QUERIES = [
   L`(x:#1\20 a)`,
   L`(x:#1\e9 )`,
   L`(x:#-\31 a)`,
+  L`(x:#1\"ab)`,
+  L`(x:#1\'a)`,
+  '(x:#1 "a\tb")',
   '(x:#-1)',
   '(x:#--1)',
   '(x:1e)',
@@ -116,6 +119,9 @@ parity(
       'url(a.css) layer /**/ print/**/',
       '"a.css" supports(/**/color:red) (x:a/**/b)',
       '"a.css"/**/layer/**/(x:a/**/b)',
+      '"a.css" layer(a/**/.b) (x:a/**/b)',
+      L`"a.css" (x:a/**/b u\72l(c))`,
+      'url("a)b.css") (x:a/**/b)',
     ].map((p) => {
       d.head.innerHTML = '<style></style>';
       d.head.firstChild.textContent = `@import ${p};`;
@@ -125,21 +131,35 @@ parity(
   { jsdom: 31 },
 );
 
-// (a media feature read with its comments as jsdom 31 reads them, so it
-// still matches; #369 review)
-test('jsdom 31: a media feature with a comment in its value matches', () => {
-  const w = createWindow({ jsdom: '31.0.1' });
-  const d = w.document;
-  d.head.innerHTML =
-    '<style>@media (min-width: 1/**/px) { p { color: red } } @media ((min-width:/**/1px) and (orientation: landscape)) { q { color: red } }</style>';
-  d.body.innerHTML = '<p></p><q></q>';
-  assert.deepEqual(
-    [...d.styleSheets[0].cssRules].map((r) => r.media.mediaText),
-    ['(min-width: 1px)', '((min-width: 1px) and (orientation: landscape))'],
-  );
-  assert.equal(w.getComputedStyle(d.querySelector('p')).color, 'rgb(255, 0, 0)');
-  assert.equal(w.getComputedStyle(d.querySelector('q')).color, 'rgb(255, 0, 0)');
-});
+// (a comment ends a token: one inside a feature's value makes general
+// enclosed text, which matches nothing; one between tokens does not; #369
+// review)
+parity(
+  'jsdom 31: comments in media features, text and matches',
+  (w) => {
+    const d = w.document;
+    const queries = [
+      '(min-width: 1px)',
+      '(min-width: 1/**/px)',
+      '(min-width:1/**/px)',
+      '(min-width:/**/1px)',
+      '(min-width:1/**/00px)',
+      '(min-width:1/**/.5px)',
+      '(min-width:1/**/e3px)',
+      '(min-width:1.5/**/px)',
+      '(orientation: landscape)',
+      '(orientation: land/**/scape)',
+      L`(orient\61 tion: landscape)`,
+      L`(orient\61 /**/tion: landscape)`,
+      '((min-width:/**/1px) and (orientation: landscape))',
+      '/**/',
+      '/**/ , print',
+    ];
+    d.head.innerHTML = `<style>${queries.map((q) => `@media ${q} { p { color: red } }`).join('')}</style>`;
+    return [...d.styleSheets[0].cssRules].map((r, i) => [queries[i], r.media.mediaText, r.media.length, r.matches]);
+  },
+  { jsdom: 31 },
+);
 
 // (a container query's general enclosed text is kept as written, its
 // comments and white space too; comments elsewhere separate tokens)
