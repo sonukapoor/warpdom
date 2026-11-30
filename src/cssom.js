@@ -643,6 +643,7 @@ const CSS_SPACE = /[ \t\n\r\f]/;
 // escaped one, x\  is the name x and a space, jsdom 31; #364 review)
 const cssTrim = (text) => trimUnescaped(text);
 const cssTrimEnd = (text) => text.replace(/[ \t\n\r\f]+$/, '');
+const LEADING_SPACE = /^[ \t\n\r\f]*/;
 // The rule interfaces whose prototypes have a cssRules data property there.
 const OWN_RULE_LISTS = new Set(['CSSMediaRule', 'CSSSupportsRule', 'CSSContainerRule', 'CSSLayerBlockRule']);
 
@@ -811,7 +812,7 @@ function importRule(protos, prelude, sheet, parentRule, raw) {
   const css31 = RULES31.has(protos.CSSRule);
   const parts = importParts(css31 ? urlNamesRead(prelude) : prelude, css31);
   if (!parts) return null;
-  if (css31 && raw?.includes('/*')) parts.media = rawImportMedia(raw, parts.media);
+  if (css31 && raw?.includes('/*')) parts.media = rawImportMedia(raw, parts);
   return makeRule(protos, 'CSSImportRule', sheet, parentRule, {
     ...parts,
     media: mediaList(protos, parts.media),
@@ -821,22 +822,37 @@ function importRule(protos, prelude, sheet, parentRule, raw) {
 
 // jsdom 31: an @import's media with their comments, as written (raw: the
 // rule's text), so general enclosed text is written from its tokens:
-// (x:a/**/b) is (x:ab) (#366). The media are what is left after the url,
-// layer and supports(): found in the text with its comments blanked (the
-// same offsets; trimmed, so a comment at the end is no part of them), and
-// taken from raw when they read as media does without their comments
-// (layer(a/**/.b) is a layer, no media; #369 review); media otherwise.
-function rawImportMedia(raw, media) {
+// (x:a/**/b) is (x:ab) (#366). parts: the prelude as read without its
+// comments. The media start after the url, layer and supports() that
+// parts has, found in the text with its comments blanked (the same
+// offsets), and end where it does, trimmed; taken from raw when they
+// read as parts' media do without their comments (#369 review), parts'
+// media otherwise.
+function rawImportMedia(raw, parts) {
+  const { media } = parts;
   const keyword = RAW_AT.exec(raw);
   if (keyword === null || media === '') return media;
   const text = raw.slice(keyword[0].length);
   const blanked = blankComments(text);
-  const end = cssTrimEnd(blanked).length;
-  const length = cssTrim(blanked).length;
-  const read = importParts(urlNamesRead(blanked.slice(end - length, end)), true);
-  if (read === null || read.media === '') return media;
-  const written = text.slice(end - read.media.length, end);
-  return cssTrim(preludeWithoutComments31(written)) === media ? written : media;
+  const skipSpace = (i) => i + LEADING_SPACE.exec(blanked.slice(i))[0].length;
+  let i = skipSpace(0);
+  // (the url or string)
+  if (blanked[i] === '"' || blanked[i] === "'") i = stringEnd(blanked, i);
+  else {
+    const open = blanked.indexOf('(', i);
+    if (open < 0) return media;
+    i = groupEnd(blanked, open) + 1;
+    if (i === 0) return media;
+  }
+  i = skipSpace(i);
+  if (parts.layerName !== null) {
+    i += 5;
+    if (blanked[i] === '(') i = groupEnd(blanked, i) + 1;
+    i = skipSpace(i);
+  }
+  if (parts.supportsText !== null) i = skipSpace(groupEnd(blanked, i + 8) + 1);
+  const written = text.slice(i, cssTrimEnd(blanked).length);
+  return cssTrim(urlNamesRead(preludeWithoutComments31(written))) === media ? written : media;
 }
 
 // An @import rule given new text (jsdom before 29: its cssText setter
@@ -1925,7 +1941,8 @@ function setMediaText(list, text) {
   if (sources !== null) sources.length = 0;
   // (jsdom 31: CSS whitespace only, U+00A0 is part of a name: print\u00a0
   // is the type print\u00a0; #358)
-  if ((sources === null ? value.trim() : cssTrim(value)) === '') return;
+  // (one of only comments too: @media /**/ {} has no medium; #369 review)
+  if ((sources === null ? value.trim() : cssTrim(blankComments(value))) === '') return;
   for (const medium of splitMedia(value)) {
     if (sources === null) items.push(normalizeMedium(medium));
     else {

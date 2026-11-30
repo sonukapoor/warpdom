@@ -325,9 +325,11 @@ function inParens(part) {
       if (nested !== null) return { kind: 'parens', of: nested };
     }
   }
-  // (a feature read with its comments as jsdom 31 reads them: (min-width:
-  // 1/**/px) is 1px; #369 review)
-  const read = feature(rawQuery === null ? inner : commentsRead(rawQuery.slice(part.at, part.at + inner.length)));
+  // (read with its comments blanked: a comment ends a token, so
+  // (min-width: 1/**/px) is no feature, general enclosed text written
+  // (min-width: 1px) that matches nothing, as in jsdom 31 (CSSMediaRule
+  // matches; #369 review))
+  const read = feature(inner);
   if (read !== null) return read;
   const enclosed = rawQuery === null ? collapse(inner) : tokenText(rawQuery.slice(part.at, part.at + inner.length));
   return { kind: 'enclosed', text: `(${enclosed})` };
@@ -986,50 +988,6 @@ export function blankComments(text) {
   }
   return out + text.slice(from);
 }
-// text without its comments, as jsdom 31 reads them in a media feature: a
-// comment ends a token, so one between an identifier and what would
-// continue it is a space ((orient/**/ation) is two names); elsewhere it is
-// nothing (1/**/px is 1px, a/**/:b is a:b). Strings and unquoted urls
-// kept.
-const NAME_CHAR = /[\w\u0080-\uffff-]/;
-const NUMBER_RUN = /^[+-]?\.?\d/;
-function commentsRead(text) {
-  if (!text.includes('/*')) return text;
-  let out = '';
-  let from = 0;
-  // (the name characters at the end of out start at run; each piece is
-  // read once, so a long run of digits joined by comments is linear)
-  let run = 0;
-  for (let i = 0; i < text.length;) {
-    const c = text[i];
-    if (c === '"' || c === "'") i = stringEnd(text, i);
-    else if (c === '/' && text[i + 1] === '*') {
-      let stop = i;
-      while (text.startsWith('/*', stop)) {
-        const end = text.indexOf('*/', stop + 2);
-        stop = end < 0 ? text.length : end + 2;
-      }
-      const piece = text.slice(from, i);
-      let j = piece.length;
-      while (j > 0 && NAME_CHAR.test(piece[j - 1])) j--;
-      if (j > 0) run = out.length + j;
-      out += piece;
-      const name = run < out.length && (out[run - 1] === '\\' || !NUMBER_RUN.test(out.slice(run, run + 3)));
-      const next = text[stop];
-      if (name && next !== undefined && (next === '(' || next === '\\' || NAME_CHAR.test(next))) {
-        out += ' ';
-        run = out.length;
-      }
-      i = from = stop;
-    } else if (IDENT_START.test(c)) {
-      const word = identAt(text, i);
-      if (word === null) i += c === '\\' ? 2 : 1;
-      else i = word[1] ?? word[0];
-    } else i++;
-  }
-  return out + text.slice(from);
-}
-
 // A condition's text from its tokens, as jsdom 31 writes what it does not
 // read as a supported declaration: comments dropped ((foo/**/bar) is
 // (foobar)), white space runs as one space and trimmed, strings as jsdom
@@ -1049,6 +1007,7 @@ function numberEnd(text, i) {
   NUMBER_AT.lastIndex = i;
   return NUMBER_AT.test(text) ? NUMBER_AT.lastIndex : -1;
 }
+const NAME_CHAR = /[\w\u0080-\uffff-]/;
 // The index after the name characters and escapes from i (CSS Syntax: an
 // escape's hex digits and the white space after them; a backslash before
 // a newline ends it).
@@ -1085,7 +1044,9 @@ function tokenText(raw) {
     if (c === '"' || c === "'") {
       flush(i);
       const end = stringEnd(raw, i);
-      token(raw.slice(i, end), end);
+      // (as jsdom writes strings; at the token, so a quote decoded in a
+      // hash's name starts none: #1\"ab is #1"ab; #369 review)
+      token(collapse(raw.slice(i, end), true), end);
       i = end;
     } else if (c === '/' && raw[i + 1] === '*') {
       flush(i);
@@ -1147,8 +1108,7 @@ function tokenText(raw) {
   }
   flush(raw.length);
   out = out.slice(0, keep) + cssTrimEnd(out.slice(keep));
-  // (strings as jsdom writes them)
-  return collapse(out.replace(/^[ \t\n\r\f]+/, ''), true);
+  return out.replace(/^[ \t\n\r\f]+/, '');
 }
 
 // Whether a condition holds. declaration(name, value): whether a property
