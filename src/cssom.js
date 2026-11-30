@@ -642,6 +642,7 @@ const CSS_SPACE = /[ \t\n\r\f]/;
 // (only CSS whitespace: a U+00A0 stays, a type selector; and not an
 // escaped one, x\  is the name x and a space, jsdom 31; #364 review)
 const cssTrim = (text) => trimUnescaped(text);
+const cssTrimEnd = (text) => text.replace(/[ \t\n\r\f]+$/, '');
 // The rule interfaces whose prototypes have a cssRules data property there.
 const OWN_RULE_LISTS = new Set(['CSSMediaRule', 'CSSSupportsRule', 'CSSContainerRule', 'CSSLayerBlockRule']);
 
@@ -821,17 +822,21 @@ function importRule(protos, prelude, sheet, parentRule, raw) {
 // jsdom 31: an @import's media with their comments, as written (raw: the
 // rule's text), so general enclosed text is written from its tokens:
 // (x:a/**/b) is (x:ab) (#366). The media are what is left after the url,
-// layer and supports(): read from the text with its comments blanked
-// (the same offsets), and taken from raw when the two agree; media as
-// read (media) otherwise.
+// layer and supports(): found in the text with its comments blanked (the
+// same offsets; trimmed, so a comment at the end is no part of them), and
+// taken from raw when they read as media does without their comments
+// (layer(a/**/.b) is a layer, no media; #369 review); media otherwise.
 function rawImportMedia(raw, media) {
   const keyword = RAW_AT.exec(raw);
-  if (keyword === null) return media;
-  const text = cssTrim(raw.slice(keyword[0].length));
+  if (keyword === null || media === '') return media;
+  const text = raw.slice(keyword[0].length);
   const blanked = blankComments(text);
-  const read = importParts(urlNamesRead(blanked), true);
-  if (read === null || read.media === '' || !blanked.endsWith(read.media)) return media;
-  return text.slice(text.length - read.media.length);
+  const end = cssTrimEnd(blanked).length;
+  const length = cssTrim(blanked).length;
+  const read = importParts(urlNamesRead(blanked.slice(end - length, end)), true);
+  if (read === null || read.media === '') return media;
+  const written = text.slice(end - read.media.length, end);
+  return cssTrim(preludeWithoutComments31(written)) === media ? written : media;
 }
 
 // An @import rule given new text (jsdom before 29: its cssText setter
