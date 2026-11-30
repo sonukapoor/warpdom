@@ -310,6 +310,9 @@ function condition(parts, from, allowOr) {
 function inParens(part) {
   if (part === undefined) return null;
   if (part.fn !== undefined) {
+    // (an unquoted url is a url token, no function: url(a) and u\72l(a)
+    // do not parse, url("a") does; #369 review)
+    if (identAt(part.fn, 0)?.[1] !== undefined) return null;
     if (rawQuery !== null)
       return { kind: 'enclosed', text: tokenText(rawQuery.slice(part.at, part.at + part.fn.length)) };
     const open = part.fn.indexOf('(');

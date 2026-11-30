@@ -15,6 +15,13 @@ const QUERIES = [
   '(x:URL( a ))',
   L`(x:a\31 )`,
   '(x:url(/*))',
+  L`(x:u\72l(/*)), screen`,
+  L`(x:u\72l(/*)) , screen`,
+  'url(a), print',
+  L`u\72l(a), print`,
+  'URL(a)',
+  'not url(a)',
+  'url("a"), print',
   '(x:a/**/b)',
   '(x:a/*,*/b), print',
   'foo( a/**/b )',
@@ -121,6 +128,7 @@ parity(
       '"a.css"/**/layer/**/(x:a/**/b)',
       '"a.css" layer(a/**/.b) (x:a/**/b)',
       L`"a.css" (x:a/**/b u\72l(c))`,
+      L`"a.css" (x:u\72l(/*)), screen`,
       'url("a)b.css") (x:a/**/b)',
     ].map((p) => {
       d.head.innerHTML = '<style></style>';

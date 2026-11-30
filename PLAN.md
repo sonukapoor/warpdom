@@ -10177,6 +10177,12 @@ is `0`, `1e21` is `1e+21`, `1e400` is `Infinity`, `2147483648` is
   (`layer(a/**/.b) (x:a/**/b)` and `(x:a/**/b u\72l(c))` are `(x:ab)`
   and `(x:ab url(c))`). A prelude of only comments (`@media /**/`) has no
   medium, as one of white space (it was `not all`).
+- Review: a media list is split after its escaped url names are read
+  (urlNamesRead), so a `/*` in `u\72l(/*)` is no comment:
+  `(x:u\72l(/*)), screen` is two media, in `@media`, `@import` and
+  `mediaText` (it was one `not all`). An unquoted url at the top of a
+  query is a url token, no function: `url(a)`, `u\72l(a)` and `URL(a)`
+  are `not all`, `url("a")` stays (main kept `url(a)` too).
 
 Still open in #366: container queries keep general enclosed text as
 written in jsdom 31, comments and white space included

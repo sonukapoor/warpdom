@@ -1943,7 +1943,9 @@ function setMediaText(list, text) {
   // is the type print\u00a0; #358)
   // (one of only comments too: @media /**/ {} has no medium; #369 review)
   if ((sources === null ? value.trim() : cssTrim(blankComments(value))) === '') return;
-  for (const medium of splitMedia(value)) {
+  // (jsdom 31: an escaped url name read first, so the url is one token
+  // and a /* in it no comment: (x:u\72l(/*)), screen is two; #369 review)
+  for (const medium of splitMedia(sources === null ? value : urlNamesRead(value))) {
     if (sources === null) items.push(normalizeMedium(medium));
     else {
       items.push(serializeMedium31(cssTrim(medium)));
