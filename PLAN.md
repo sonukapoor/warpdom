@@ -10198,3 +10198,28 @@ while warpdom keeps it with the media `not all` (main too; `print )` is
 `not all` in both); a modifier function whose closer matches no opener
 (`url("a.css"x(]))`) fails the whole sheet in jsdom 31, as the
 `@supports (--x:(a])` case does.
+
+## 2026-11-30: closers in rule preludes, jsdom 31 profile (branch fix/366-prelude-closers31, part of #366)
+
+Black box, jsdom 31.0.1. In a rule's prelude, a `(`, `[` or `{` is
+closed only by its own closer, as CSS Syntax reads it; another closer is
+a token. A block left open takes in the rest of the sheet, so the rule
+and every rule after it are gone: `q {} p x(] { } s {}` is `q { }` only,
+as are `p[a) { }`, `p x({)} { }`, `@media (a] {...}`, `@import "a" x(];`
+and `@layer a(];`. warpdom paired any closer with any opener and read
+the rules after it. `p x(]) { }` and `@media (a]) {...}` still end where
+they did.
+
+- Done: `preludeEnd31`, used by `parseRules` in the jsdom 31 profile, keeps
+  the closers it waits for, innermost last; other profiles keep
+  `preludeEnd`.
+- Tests: `test/prelude-closers31.test.js`, values measured from jsdom (it
+  logs a parse error for most, so no parity test).
+- Cost: jsdom 31 sheet parse with 10,000 rules whose selectors and media
+  have `(` and `[` (5 interleaved runs, medians, Node 22): main 28.03 ms,
+  branch 28.21 ms, within noise.
+
+Found, not modeled here: jsdom 29 and 30 differ from warpdom for the same
+sheets in another way (an at-rule with no block at the end of a sheet is
+kept with an empty block: `@media print` is `@media print { }`), and 28
+drops only the rule itself (#375).
