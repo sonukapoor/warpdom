@@ -18,6 +18,7 @@ const SHEETS = [
   '@layer a,;',
   '@layer ,a;',
   '@layer a,,b;',
+  '@layer , ;',
   '@layer a . b;',
   '@layer a.b;',
   '@layer a.;',
@@ -64,6 +65,9 @@ for (const jsdom of [27, 28, 29, 30])
 // whose keyword a comment ends; jsdom 27 and 28 keep the rules inside
 // them, not modeled)
 const BLOCKS = [
+  '@layer a, { p { color: red } }',
+  '@layer , { p { color: red } }',
+  '@layer ,a { p { color: red } }',
   '@med/**/ia print { p { color: red } }',
   '@layer a b { p { color: red } }',
   '@layer 1a { p { color: red } }',

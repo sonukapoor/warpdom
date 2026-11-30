@@ -1283,7 +1283,9 @@ function createRule(protos, record, sheet, parentRule) {
       rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: prelude });
     } else {
       const names = layerNamesBefore31(protos, prelude, record.raw);
-      if (names === null || (body !== null && names.length > 1)) return null;
+      // (a block has one name and no comma: @layer a, {} is no rule in 29
+      // and 30, which leave out empty items only in a statement; #371 review)
+      if (names === null || (body !== null && (names.length > 1 || prelude.includes(',')))) return null;
       if (body === null && names.length === 0) return null;
       if (body === null) return makeRule(protos, 'CSSLayerStatementRule', sheet, parentRule, { nameList: names });
       rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: names[0] ?? '' });

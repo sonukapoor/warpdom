@@ -10147,6 +10147,9 @@ Black box, jsdom 20.0.3 to 30.1.2 (one release of each major).
   in 31. `@media/**/print`, `@supports/**/(...)`, `@keyframes/**/a` and
   `@font-face/**/{}` are read (warpdom dropped them), and `@med/**/ia` is
   no rule.
+- Review (#371): a block's prelude has no comma in 29 and 30 either:
+  `@layer a, {}` and `@layer , {}` are no rule (empty items are left out
+  only in a statement).
 - Done: `createRule` reads the at-keyword from the rule's text in those
   profiles when it has a comment; `layerNamesBefore31` reads layer names
   per profile.
