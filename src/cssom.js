@@ -348,6 +348,39 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
   return records;
 }
 
+// A layer prelude's names as jsdom 27.1 to 30 read them (black box,
+// 27.4.0 to 30.1.2; #366), or null when the rule is dropped: names of
+// dotted identifiers, comma-separated (@layer a b; and @layer 1a; are no
+// rule). 27.1 and 28 (@acemir/cssom): comments gone first (a/**/b is
+// ab), ASCII names, an empty item drops the rule. 29 and 30 (jsdom's own
+// CSSOM): a comment after the first name drops it (raw: the rule's text),
+// names may have non-ASCII characters and start with --, empty items are
+// left out (@layer a,,b; is a, b).
+const LEADING_COMMENTS = /^(?:[ \t\n\r\f]+|\/\*[\s\S]*?\*\/)*/;
+const LAYER_NAME28 = /^-?[A-Za-z_][\w-]*(?:\.-?[A-Za-z_][\w-]*)*$/;
+const LAYER_NAME30 =
+  /^(?:--|-?[A-Za-z_\u0080-\uffff])[\w\u0080-\uffff-]*(?:\.(?:--|-?[A-Za-z_\u0080-\uffff])[\w\u0080-\uffff-]*)*$/;
+function layerNamesBefore31(protos, prelude, raw) {
+  const own = OWN_CSSOM.has(protos.CSSRule);
+  if (own && raw?.includes('/*')) {
+    // (comments before the first name are none of it: @layer /**/a;)
+    const names = raw.slice(/^@[\w-]+/.exec(raw)[0].length).replace(LEADING_COMMENTS, '');
+    if (names.includes('/*')) return null;
+  }
+  if (prelude === '') return [];
+  const names = [];
+  for (const item of prelude.split(',')) {
+    const name = item.trim();
+    if (name === '') {
+      if (own) continue;
+      return null;
+    }
+    if (!(own ? LAYER_NAME30 : LAYER_NAME28).test(name)) return null;
+    names.push(name);
+  }
+  return names;
+}
+
 // The one rule in text (insertRule, appendRule), or null when there is
 // none, more than one, or something else after it. jsdom 26 ignored what
 // follows a rule (a{}; and a{} b{} inserted a), and so does its profile.
@@ -1255,7 +1288,17 @@ function createRule(protos, record, sheet, parentRule) {
     } else rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule);
     return rule;
   }
-  const { at, prelude, body } = record;
+  const { body } = record;
+  let { at, prelude } = record;
+  // (jsdom 27.1 to 30: a comment ends the at-keyword, as in 31, so
+  // @media/**/print is @media and @med/**/ia no rule; before 27.1 the
+  // comments are gone first, @med/**/ia is @media; #366)
+  if (record.raw?.includes('/*') && !legacyRules(protos) && !RULES31.has(protos.CSSRule)) {
+    const m = /^@([\w-]+)/.exec(record.raw);
+    if (m === null) return null;
+    at = m[1].toLowerCase();
+    prelude = stripComments(record.raw.slice(m[0].length)).trim();
+  }
   let rule;
   if (at === 'media' && body !== null) {
     rule = makeRule(protos, 'CSSMediaRule', sheet, parentRule, {});
@@ -1331,14 +1374,19 @@ function createRule(protos, record, sheet, parentRule) {
       const name = prelude === '' ? '' : layerName31(prelude);
       if (name === null) return null;
       rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name });
-    } else if (body === null)
-      return makeRule(protos, 'CSSLayerStatementRule', sheet, parentRule, {
-        nameList: prelude
-          .split(',')
-          .map((n) => n.trim())
-          .filter(Boolean),
-      });
-    else rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: prelude });
+    } else if (legacyRules(protos)) {
+      // (before 27.1: no layer statement, a block's name as written)
+      if (body === null) return null;
+      rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: prelude });
+    } else {
+      const names = layerNamesBefore31(protos, prelude, record.raw);
+      // (a block has one name and no comma: @layer a, {} is no rule in 29
+      // and 30, which leave out empty items only in a statement; #371 review)
+      if (names === null || (body !== null && (names.length > 1 || prelude.includes(',')))) return null;
+      if (body === null && names.length === 0) return null;
+      if (body === null) return makeRule(protos, 'CSSLayerStatementRule', sheet, parentRule, { nameList: names });
+      rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: names[0] ?? '' });
+    }
   } else if (at === 'import' && body === null) {
     return importRule(protos, prelude, sheet, parentRule, record.raw);
   } else if (at === 'font-face' && body !== null) {
