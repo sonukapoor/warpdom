@@ -10198,3 +10198,18 @@ while warpdom keeps it with the media `not all` (main too; `print )` is
 `not all` in both); a modifier function whose closer matches no opener
 (`url("a.css"x(]))`) fails the whole sheet in jsdom 31, as the
 `@supports (--x:(a])` case does.
+
+## 2026-11-30: @import media starting with a stray closer, jsdom 31 profile (branch fix/366-import-stray-closer, part of #366)
+
+Black box, jsdom 31.0.1. When the first token after an `@import`'s url,
+`layer` and `supports()` is a `)`, `]` or `}`, jsdom drops the rule
+(`@import "a.css" ) print`, `@import "a.css" layer(x)) print`, also after
+a comment). A closer later in the list makes only that query `not all`
+(`print )`, `,)`), and an escaped `\)` is no closer. warpdom kept the rule
+with `not all`.
+
+- Done: `importParts` returns no parts in the jsdom 31 profile when the
+  media starts with a closer (`STRAY_CLOSER`).
+- Tests: `test/import-stray-closer31.test.js`, values measured from jsdom
+  (it logs a parse error for each, so no parity test).
+- Cost: one anchored regular expression test per `@import`.

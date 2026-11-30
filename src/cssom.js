@@ -817,11 +817,15 @@ function importParts(prelude, css31 = false) {
     supportsText = supports.inner;
     rest = supports.after;
   }
+  // (jsdom 31: media that starts with a stray closer drops the rule, while
+  // one later in the list makes only that query not all; #366)
+  if (css31 && STRAY_CLOSER.test(rest)) return null;
   // (jsdom 31: a string's escapes read, "\\72" is r; #358)
   const href = css31 ? readEscapes(m[2] ?? m[3] ?? m[5]) : (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
   return { href, layerName, supportsText, media: rest };
 }
 
+const STRAY_CLOSER = /^[)\]}]/;
 const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\s*(.*)$/s;
 // (jsdom 31: an escaped ) or quote inside url() or a string does not end
 // it, #365. A url argument whose quote is group q: groups q and q + 1 are
