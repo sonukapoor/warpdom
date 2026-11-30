@@ -109,8 +109,34 @@ parity(
       const list = rules[1].media;
       list.mediaText = q;
       const set = list.mediaText;
-      list.appendMedium(`print, ${q}`);
+      // (appended to a list without it, so it is added: a list of two
+      // queries would append nothing; #369 review)
+      list.mediaText = 'tv';
+      list.appendMedium(q);
       return [q, rules.map((r) => r.cssText), set, list.mediaText];
+    });
+  },
+  { jsdom: 31 },
+);
+
+// (a quote in a comment starts no string, and an unquoted url() is one
+// token, where a url( with escapes in its name is read; #369 review)
+parity(
+  'jsdom 31: comments around url( in mediaText',
+  (w) => {
+    const d = w.document;
+    d.head.innerHTML = '<style>@media print { p {} }</style>';
+    const list = d.styleSheets[0].cssRules[0].media;
+    return [
+      L`/*"*/ (x:u\72l(/*)), screen`,
+      L`/* " */ (x:"U\52 L(a)")`,
+      L`/*'*/ (x:u\72l(a)), print`,
+      L`(x:url(/*)), (x:u\72l(a))`,
+      L`(x:url("/*")), (x:u\72l(a))`,
+      L`/*"*/ screen, print`,
+    ].map((t) => {
+      list.mediaText = t;
+      return [t, list.mediaText];
     });
   },
   { jsdom: 31 },

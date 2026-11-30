@@ -3267,8 +3267,9 @@ export const CSSOM_INTERFACES = [
         const list = state(this).list;
         required(arguments.length, 1, 'MediaList', 'appendMedium');
         const text = String(medium);
-        const queries = splitMedia(text);
         const sources = state(this).sources;
+        // (jsdom 31: split as the mediaText setter splits; #369 review)
+        const queries = splitMedia(sources === null ? text : urlNamesRead(text));
         if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
         const m = sources === null ? normalizeMedium(queries[0]) : serializeMedium31(cssTrim(queries[0]));
         // (jsdom 31 compares the queries as written)
@@ -3287,7 +3288,7 @@ export const CSSOM_INTERFACES = [
         // (jsdom 31: converted once; an argument of more than one query
         // removes nothing)
         if (sources !== null) medium = String(medium);
-        if (sources !== null && splitMedia(medium).length !== 1) return;
+        if (sources !== null && splitMedia(urlNamesRead(medium)).length !== 1) return;
         const key = sources === null ? mediumKey : same;
         const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(cssTrim(medium)));
         let removed = false;
