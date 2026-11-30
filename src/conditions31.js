@@ -1104,7 +1104,13 @@ function tokenText(raw) {
       // (one without escapes reads as itself)
       if (word[1] === undefined) {
         const name = raw.slice(i, word[0]);
-        token(name.includes('\\') ? escapeIdentifier(decodeEscapes(name)) : name, word[0]);
+        let written = name.includes('\\') ? escapeIdentifier(decodeEscapes(name)) : name;
+        // (a url( function, its argument a string, in lowercase: URL("a")
+        // is url("a"); other names as written; #369 review)
+        // (not a hash's or an at-keyword's name: #URL( stays)
+        if (raw[word[0]] === '(' && written.length === 3 && written.toLowerCase() === 'url' && urlStart(raw, i))
+          written = 'url';
+        token(written, word[0]);
       } else token(`url(${urlText31(word[2])})`, word[1]);
       i = from;
     } else i++;

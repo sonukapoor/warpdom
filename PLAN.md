@@ -10183,6 +10183,11 @@ is `0`, `1e21` is `1e+21`, `1e400` is `Infinity`, `2147483648` is
   `mediaText` (it was one `not all`). An unquoted url at the top of a
   query is a url token, no function: `url(a)`, `u\72l(a)` and `URL(a)`
   are `not all`, `url("a")` stays (main kept `url(a)` too).
+- Review: a `url(` function whose argument is a string is written in
+  lowercase, however its name is written (`URL("a")`, `Url( "a" )` and
+  `U\52 L("a")` are `url("a")` in jsdom 31; the setter and
+  `appendMedium` kept `URL("a")`). Other function names stay as written
+  (`FOO(a)`).
 
 Still open in #366: container queries keep general enclosed text as
 written in jsdom 31, comments and white space included
