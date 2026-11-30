@@ -10195,3 +10195,33 @@ written in jsdom 31, comments and white space included
 collapses comments and trims it (as before this branch); the jsdom 29/30
 items; `@import url("a.css"x)`; and the `@supports (--x:(a])` sheet-level
 parse error.
+
+## 2026-11-30: url() modifiers in @import and @namespace, jsdom 31 profile (branch fix/366-import-url-modifiers, part of #366)
+
+Black box, jsdom 31.0.1. After a `url()`'s string, jsdom 31 reads
+identifiers and functions and leaves them out (CSS Values:
+`url( <string> <url-modifier>* )`): `@import url("a.css"x) print` is
+`@import url("a.css") print`, as are `url("a.css" x y(z))` and
+`url("a.css"x(url(b)))`; `@namespace p url("a"x)` is `p url("a")`.
+warpdom (31 profile) dropped these rules. Anything else after the string
+(a number, a string, a block, `#x`, `url(b)`, a delimiter) still drops
+the rule. `url(` in any case is a url: `@import URL(a.css)` and
+`@namespace URL("a")` were dropped too (also without modifiers).
+
+- Done: `withoutUrlModifiers31` (cssom.js) leaves the modifiers out
+  before the `@import` and `@namespace` patterns read the prelude; a
+  function's arguments are balanced tokens, each closer matching the
+  last opener (`x([)` reads no modifier). The patterns take `url(` in
+  any case.
+- Review: an unquoted url in a modifier's arguments is one token, its
+  brackets none (`x(url(b[))` is a modifier, as in jsdom 31; it dropped
+  the rule).
+- Cost: none on hot paths; only `@import` and `@namespace` preludes are
+  read, with one regular expression test when there are no modifiers.
+
+Still open in #366: an `@import` whose media start with a stray closer
+(`@import url("a.css") ) print;`, `... ];`) is dropped by jsdom 31,
+while warpdom keeps it with the media `not all` (main too; `print )` is
+`not all` in both); a modifier function whose closer matches no opener
+(`url("a.css"x(]))`) fails the whole sheet in jsdom 31, as the
+`@supports (--x:(a])` case does.
