@@ -10052,3 +10052,77 @@ Still open in #366: comments inside `@supports` conditions (jsdom keeps
 them in a supported declaration and removes them elsewhere without a
 space: `(foo/**/bar)` is `(foobar)`), the jsdom 29/30 items, and
 `@import url("a.css"x)`.
+
+## 2026-11-29: comments and white space in @supports conditions, jsdom 31 profile (branch fix/366-supports-comments, part of #366)
+
+Measured black box against jsdom 31.0.1; tests in
+`test/supports-comments31.test.js`.
+
+- A supported declaration is written as it is, with its comments and white
+  space (`(color:/**/red)`, `(color: red /**/ )`, `(--x:a/**/b)`); its
+  strings as jsdom writes strings (a tab is `\9 `), except in a custom
+  property, kept entirely as written.
+- Anything else is written from its tokens: comments dropped with no space
+  (`(foo/**/bar)` is `(foobar)`, `func(a/**/b)` is `func(ab)`), white space
+  runs as one space, none just inside the parentheses (`(x:   y)` is
+  `(x: y)`, `func( a )` is `func(a)`), an unquoted url as `url(text)`
+  (`URL( a/**/b )` is `url(a/**/b)`).
+- A supported `selector()` is written as a style rule's selector
+  (`selector(a>b)` is `selector(a > b)`).
+- Read: a comment inside an unquoted url is part of the url, so
+  `(background:url(a/**/b))` holds (it did not); a comment in `selector()`
+  ends a token, so `selector(a/**/b)` is two type selectors and does not
+  hold (it did).
+- The condition is read from the rule's text as written (`record.raw`),
+  with comments blanked to spaces of the same length so the written text
+  can be cut at the same offsets.
+- Cost: writing the condition checks which declarations are supported, so
+  conditionText is written on first read (cssText or conditionText), not
+  when the sheet is parsed. A sheet of 3,000 `@supports` rules, 5
+  interleaved runs, medians (Node 22.23.3), after the review rounds: parsed only, 7.67 ms on main and 7.97 ms here (+4%, near noise); parsed and every cssText read, 9.16 ms and 11.66 ms (+27%: the support checks jsdom's output needs). Names are read whole in the bracket scans only where the text has `url(` or a backslash; reading them everywhere cost +5% on parsing. Reading the text of every `@supports` rule is rare in
+  tests.
+- Review: an unquoted url is one token where brackets are counted, so
+  `url(a]b)` and `url(a/*[*/b)` close and open nothing (in `@supports`, in
+  `CSS.supports()` values and in media queries, where `@media
+  (x:url(a]b))` was `not all`); `#url(` and `1url(` are a block after a
+  hash and a dimension, not a url; no white space just inside a block in
+  text written from tokens (`a( b )` is `a(b)`, `[ a ]` is `[a]`).
+- Review: in text written from tokens a name is written as it reads
+  (`a\31 ` is `a1`, `a\ ` keeps its escaped space, which trimming no
+  longer takes), and an escaped url name (`u\72l(`) is a url, also where
+  brackets are counted.
+- Review: those scans read each name from its start, so `foo\ url(` is a
+  function named `foo url`, not a url, and `(--x:foo\ url(a]b))` is
+  dropped; `CSS.supports()` with one argument closes nothing for a `[` in
+  a url (`(--x:url(a[b))` holds), and closes a url left open at the end.
+  An unquoted url in text written from tokens is written from what it
+  reads, escaped as jsdom writes it: `\`, a quote, a parenthesis and a
+  space with a backslash (`url(a\ )` keeps its space, it lost it), a
+  control character as a hex escape (`a\9 `), the rest decoded (`a\62 c`
+  is `abc`). A bad url (`url(a b)`, a control character, an escaped line
+  break) drops the rule, and `CSS.supports('--x', 'url(a b)')` is false.
+- Review: a `/*` inside an unquoted url is the url's where parentheses
+  are matched too, so `@supports (color:red) and (background:url(/*))` is
+  kept and `CSS.supports('(--x:url(/*))')` is true (both were wrong on
+  main).
+- Review: where strings are rewritten, a name is read whole, so a `/*` in
+  an unquoted url starts no comment (`(x:url(/*) "a<tab>b")` writes the
+  tab `\9 `). A supported custom property is kept entirely as written,
+  its strings too (`(--x:"a<tab>b")` keeps the tab; `(color:"a<tab>b")`
+  writes `\9 `); its name is read with its escapes (`\2d -x` is `--x`).
+  A NUL is looked for in each url only, in the pass that finds its `)`
+  (it was searched for in the rest of the condition per url, quadratic:
+  `CSS.supports()` on 8,000 urls, 67 to 198 ms in 3 runs before, 14 to
+  25 ms after; 2,000, 4,000 and 8,000 urls now scale about linearly).
+- Review: a CR LF after a hex escape in a name is one white space, the
+  name's (`u\72<CR><LF>l(` is a url, `a\31<CR><LF>;b` is written `a1;b`);
+  in a custom property's value a closer must match the last opener
+  (`CSS.supports('--x', '(a]')`, `'f(]'` and `'[a)'` are false, as in
+  jsdom; true on main).
+
+Still open in #366: in text written from tokens, jsdom writes `1E3` as
+`1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space; `@media (x:url(/*))` is `not all`, jsdom keeps it), the jsdom 29/30
+items, `@import url("a.css"x)`, and a closer that matches no opener in
+an `@supports` custom property at sheet level (`@supports (--x:(a])`):
+jsdom fails the whole sheet with a parse error, warpdom drops the rule
+only, and keeps `(--x:[(]))`.

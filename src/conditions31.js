@@ -27,7 +27,7 @@
 
 import { sixDigits, absoluteLength } from './lengths.js';
 import { simplifyMath, mathValue } from './calc31.js';
-import { escapeIdentifier, tokenizeValue } from './css-values.js';
+import { escapeIdentifier, tokenizeValue, readUrl } from './css-values.js';
 import { serializeString31 } from './parse31.js';
 
 const VIEWPORT = { width: 1024, height: 768 };
@@ -85,7 +85,7 @@ const OFF = new Set(['none', 'no-preference', '0']);
 // (escapes included: \73 creen is screen; a hex escape reads its digits
 // one way only, so a long run of them does not backtrack)
 const IDENT =
-  /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])*/;
+  /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|\\[^\n\r\f0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|\\[^\n\r\f0-9a-fA-F])*/;
 function components(text) {
   const out = [];
   let i = 0;
@@ -137,6 +137,7 @@ function closing(text, open) {
 // CSS whitespace only (U+00A0 is text: (width: 1024px\u00a0) is general
 // enclosed).
 const cssTrim = (text) => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '');
+const cssTrimEnd = (text) => text.replace(/[ \t\n\r\f]+$/, '');
 // Text with its comments as spaces (strings kept): a comment separates
 // components (screen /* x */ and (color) is screen and (color)).
 function withoutComments(text) {
@@ -165,6 +166,8 @@ function withoutComments(text) {
 // skipped): the query or condition does not parse (black box, 31.0.1:
 // @media (]) is not all, @supports not (]) drops its rule).
 function strayCloser(text, from, to) {
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
   let square = 0,
     curly = 0;
   for (let i = from; i < to; i++) {
@@ -172,8 +175,11 @@ function strayCloser(text, from, to) {
     if (c === '"' || c === "'") {
       i++;
       while (i < to && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-    } else if (c === '\\') i++;
-    else if (c === '[') square++;
+    } else if (names && IDENT_START.test(c)) {
+      // (a name read whole from its start, so an unquoted url, u\72l( too,
+      // is one token: url(a]b) closes nothing; foo\ url( is a function)
+      i = Math.min(nameEnd(text, i), to) - 1;
+    } else if (c === '[') square++;
     else if (c === '{') curly++;
     else if (c === ']' && --square < 0) return true;
     else if (c === '}' && --curly < 0) return true;
@@ -182,27 +188,54 @@ function strayCloser(text, from, to) {
   return square !== 0 || curly !== 0;
 }
 
+// Whether a url( at i starts an unquoted url (CSS Syntax): not where it
+// continues a name, a hash, an at-keyword or a number (#url( and 1url( are
+// a ( block after a hash and a dimension; #368 review).
+const URL_OR_ESCAPE = /url\(|\\/i;
+const urlStart = (text, i) => i === 0 || !/[\w\u0080-\uffff#@\\-]/.test(text[i - 1]);
+// The index after the name at i (an unquoted url with its text, identAt),
+// or after the character or escape there when no name starts there.
+function nameEnd(text, i) {
+  const word = identAt(text, i);
+  if (word === null) return i + (text[i] === '\\' ? 2 : 1);
+  return word[1] ?? word[0];
+}
+
 // Whitespace runs as one space outside strings; strings written as
 // jsdom 31 writes them ("a\tb" is "a\9 b"; #348 review). asWritten (a
 // container query's, serializeMedium31): the text as it is, trimmed.
 let asWritten = false;
 const WHITESPACE_RUN = /[ \t\n\r\f]+/g;
 const NEWLINE = new Set(['\n', '\r', '\f']);
-const collapse = (text) => {
-  const trimmed = cssTrim(text);
+// keepSpace (a supported @supports declaration's): only its strings
+// rewritten, its white space and comments kept.
+const collapse = (text, keepSpace = false) => {
+  const trimmed = keepSpace ? text : cssTrim(text);
   if (asWritten) return trimmed;
-  if (!/["'\\]/.test(trimmed)) return trimmed.replace(WHITESPACE_RUN, ' ');
+  const runs = keepSpace ? (t) => t : (t) => t.replace(WHITESPACE_RUN, ' ');
+  if (!/["'\\]/.test(trimmed)) return runs(trimmed);
   // An escape outside a string stays as written (foo(a\"b) is no string;
   // #348 review); in a string, a backslash before a newline is dropped.
   let out = '';
   let run = 0;
   for (let i = 0; i < trimmed.length;) {
     const c = trimmed[i];
-    if (c === '\\') {
-      out += trimmed.slice(run, i).replace(WHITESPACE_RUN, ' ') + trimmed.slice(i, i + 2);
+    // (a name as written, read whole: an unquoted url is one token, a /* in
+    // it no comment, url(/*) "a\tb"; #368 review)
+    const word = IDENT_START.test(c) ? identAt(trimmed, i) : null;
+    if (word !== null) {
+      const end = word[1] ?? word[0];
+      out += runs(trimmed.slice(run, i)) + trimmed.slice(i, end);
+      i = run = end;
+    } else if (c === '\\') {
+      out += runs(trimmed.slice(run, i)) + trimmed.slice(i, i + 2);
       i = run = i + 2;
+    } else if (c === '/' && trimmed[i + 1] === '*') {
+      // (a quote in a comment starts no string)
+      const end = trimmed.indexOf('*/', i + 2);
+      i = end < 0 ? trimmed.length : end + 2;
     } else if (c === '"' || c === "'") {
-      out += trimmed.slice(run, i).replace(WHITESPACE_RUN, ' ');
+      out += runs(trimmed.slice(run, i));
       let value = '';
       let from = i + 1;
       let j = from;
@@ -219,7 +252,7 @@ const collapse = (text) => {
       i = run = j;
     } else i++;
   }
-  return out + trimmed.slice(run).replace(WHITESPACE_RUN, ' ');
+  return out + runs(trimmed.slice(run));
 };
 
 // --- the grammar -------------------------------------------------------------------------
@@ -696,8 +729,10 @@ const AT_RULES = new Set([
 
 const isSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
 
-// Top-level components: { ident }, { group: inner }, { fn: name, inner }.
-function supportsComponents(text) {
+// Top-level components: { ident }, { group: inner, raw }, { fn: name,
+// inner, rawInner }. text: raw with its comments blanked (blankComments),
+// so the two have the same offsets; raw: as written.
+function supportsComponents(text, raw) {
   const out = [];
   let i = 0;
   while (i < text.length) {
@@ -708,7 +743,7 @@ function supportsComponents(text) {
     if (text[i] === '(') {
       const end = supportsClosing(text, i);
       if (end < 0) return null;
-      out.push({ group: text.slice(i + 1, end) });
+      out.push({ group: text.slice(i + 1, end), raw: raw.slice(i + 1, end) });
       i = end + 1;
       continue;
     }
@@ -718,7 +753,7 @@ function supportsComponents(text) {
     if (text[after] === '(') {
       const end = supportsClosing(text, after);
       if (end < 0 || strayCloser(text, after + 1, end)) return null;
-      out.push({ fn: decodeEscapes(ident[0]), inner: text.slice(after + 1, end) });
+      out.push({ fn: decodeEscapes(ident[0]), inner: text.slice(after + 1, end), rawInner: raw.slice(after + 1, end) });
       i = end + 1;
       continue;
     }
@@ -728,8 +763,9 @@ function supportsComponents(text) {
   return out;
 }
 
-// The index of the parenthesis closing the one at open (strings, escapes
-// and comments skipped), or -1.
+// The index of the parenthesis closing the one at open (strings and
+// escapes skipped), or -1. Read with comments blanked (blankComments), so
+// a /* left is an unquoted url's: (--x:url(/*)) closes (#368 review).
 function supportsClosing(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -738,11 +774,7 @@ function supportsClosing(text, open) {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
     } else if (c === '\\') i++;
-    else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      if (end < 0) return -1;
-      i = end + 1;
-    } else if (c === '(') depth++;
+    else if (c === '(') depth++;
     else if (c === ')' && --depth === 0) return i;
   }
   return -1;
@@ -776,9 +808,10 @@ function supportsCondition(parts) {
 
 function supportsInParens(part) {
   if (part === undefined || part.ident !== undefined) return null;
-  if (part.fn !== undefined) return { kind: 'fn', name: part.fn.toLowerCase(), fn: part.fn, arg: part.inner };
+  if (part.fn !== undefined)
+    return { kind: 'fn', name: part.fn.toLowerCase(), fn: part.fn, arg: part.inner, rawArg: part.rawInner };
   if (strayCloser(part.group, 0, part.group.length)) return null;
-  const nested = supportsComponents(part.group);
+  const nested = supportsComponents(part.group, part.raw);
   // (a condition in parentheses: one that starts with a group, not or a
   // function, (selector(div)) too)
   if (
@@ -789,33 +822,216 @@ function supportsInParens(part) {
     const of = supportsCondition(nested);
     if (of !== null) return { kind: 'parens', of };
   }
-  return { kind: 'decl', text: part.group };
+  return { kind: 'decl', text: part.group, raw: part.raw };
 }
 
-// A prelude's condition, or null when the rule is dropped.
+// A prelude's condition, or null when the rule is dropped. Read with its
+// comments as white space; the text as written kept for writing it.
 export function parseSupports31(text) {
-  return supportsCondition(supportsComponents(withoutComments(String(text))));
+  const raw = String(text);
+  if (badUrlIn(raw)) return null;
+  return supportsCondition(supportsComponents(blankComments(raw), raw));
 }
 
-export function serializeSupports31(node) {
+// A condition as jsdom 31 writes it (black box, 31.0.1; #366): a supported
+// declaration as written, comments and white space too ((color:/**/red));
+// anything else from its tokens (tokenText: (foo/**/bar) is (foobar)). A
+// supported selector() is written as a style rule's selector
+// (writeSelector: selector(a>b) is selector(a > b)). declaration and
+// selector as supportsHold31 takes them.
+export function serializeSupports31(node, declaration, selector, writeSelector) {
+  const write = (n) => serializeSupports31(n, declaration, selector, writeSelector);
   switch (node.kind) {
     case 'not':
-      return `not ${serializeSupports31(node.of)}`;
+      return `not ${write(node.of)}`;
     case 'and':
     case 'or':
-      return node.of.map(serializeSupports31).join(` ${node.kind} `);
+      return node.of.map(write).join(` ${node.kind} `);
     case 'parens':
-      return `(${serializeSupports31(node.of)})`;
+      return `(${write(node.of)})`;
     case 'decl':
-      return `(${node.text})`;
+      if (!supportsHold31(node, declaration, selector)) return `(${tokenText(node.raw)})`;
+      // (a custom property's as written, its strings too: (--x:"a\tb"),
+      // (\2d -x:"a\tb"))
+      return customProperty(node.text) ? `(${node.raw})` : `(${collapse(node.raw, true)})`;
     default: {
-      const arg = node.arg.trim();
+      const arg = tokenText(node.rawArg);
       if (node.name === 'font-tech' || node.name === 'font-format' || node.name === 'env')
         return `${node.name}(${arg.toLowerCase()})`;
-      if (node.name === 'selector' || node.name === 'at-rule') return `${node.name}(${arg})`;
-      return `${node.fn}(${node.arg})`;
+      if (node.name === 'selector') {
+        const written = supportsHold31(node, declaration, selector) ? writeSelector(cssTrim(node.rawArg)) : null;
+        return `selector(${written ?? arg})`;
+      }
+      if (node.name === 'at-rule') return `at-rule(${arg})`;
+      return `${node.fn}(${arg})`;
     }
   }
+}
+
+// Comments and unquoted urls, for reading a condition as jsdom 31 does: a
+// comment is white space between tokens and nothing inside an unquoted url
+// (url(a/**/b) is the url a/**/b) or a string.
+const IDENT_AT = new RegExp(IDENT.source.slice(1), 'y');
+const IDENT_START = /[A-Za-z_\u0080-\uffff\\-]/;
+// The index after the string that starts at i (or the text's end).
+function stringEnd(text, i) {
+  const q = text[i];
+  let j = i + 1;
+  while (j < text.length && text[j] !== q) j += text[j] === '\\' ? 2 : 1;
+  return j + 1;
+}
+// For an identifier at i: [its end], or [its end, the end of the unquoted
+// url it starts (after its ")", or the text's end), the url as it reads
+// (escapes decoded; null for a bad url: url(a b)), whether its ")" is
+// there]; null when no identifier starts at i.
+function identAt(text, i) {
+  IDENT_AT.lastIndex = i;
+  const m = IDENT_AT.exec(text);
+  if (m === null) return null;
+  const end = i + m[0].length;
+  if (text[end] !== '(' || !urlStart(text, i) || decodeEscapes(m[0]).toLowerCase() !== 'url') return [end];
+  let from = end + 1;
+  while (isSpace(text[from])) from++;
+  if (text[from] === '"' || text[from] === "'") return [end];
+  let close = from;
+  // (a NUL reads as U+FFFD, as CSS Syntax's input; looked for in this url
+  // only, in the same pass, so many urls are no quadratic scan)
+  let nul = false;
+  while (close < text.length && text[close] !== ')') {
+    if (text[close] === '\0' || text[close + 1] === '\0') nul = true;
+    close += text[close] === '\\' ? 2 : 1;
+  }
+  const read = nul ? readUrl(text.slice(end + 1, close + 1).replace(/\0/g, '\uFFFD'), 0) : readUrl(text, end + 1);
+  return [end, Math.min(close + 1, text.length), read === null ? null : read.url, close < text.length];
+}
+// A url's text as jsdom 31 writes an unquoted url (black box, 31.0.1):
+// \, a quote, a parenthesis and a space escaped with a backslash (a\ ), a
+// control character as a hex escape (a\9 ), the rest as it is (a\62  is
+// ab).
+function urlText31(url) {
+  let out = '';
+  for (let i = 0; i < url.length; i++) {
+    const c = url[i];
+    const code = url.charCodeAt(i);
+    if (code < 32 || code === 127) out += `\\${code.toString(16)} `;
+    else if (c === '\\' || c === '"' || c === "'" || c === '(' || c === ')' || c === ' ') out += `\\${c}`;
+    else out += c;
+  }
+  return out;
+}
+// Whether text has a bad url (url(a b)): jsdom 31 drops a rule whose
+// condition has one, and does not support such a condition.
+function badUrlIn(text) {
+  if (!URL_OR_ESCAPE.test(text)) return false;
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (c === '"' || c === "'") i = stringEnd(text, i);
+    else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 2;
+    } else if (IDENT_START.test(c)) {
+      const word = identAt(text, i);
+      if (word === null) i += c === '\\' ? 2 : 1;
+      else if (word[1] !== undefined && word[2] === null) return true;
+      else i = word[1] ?? word[0];
+    } else i++;
+  }
+  return false;
+}
+// Whether a declaration's text (comments blanked) names a custom property,
+// its name read with its escapes (\2d -x is --x).
+function customProperty(text) {
+  const colon = text.indexOf(':');
+  const name = text.slice(0, colon).trim();
+  return name.includes('\\') ? decodeEscapes(name).startsWith('--') : name.startsWith('--');
+}
+// text with each comment as spaces of its length (the offsets kept).
+function blankComments(text) {
+  if (!text.includes('/*')) return text;
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (c === '"' || c === "'") i = stringEnd(text, i);
+    else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += text.slice(from, i) + ' '.repeat(stop - i);
+      i = from = stop;
+    } else if (IDENT_START.test(c)) {
+      const word = identAt(text, i);
+      if (word === null) i += c === '\\' ? 2 : 1;
+      else i = word[1] ?? word[0];
+    } else i++;
+  }
+  return out + text.slice(from);
+}
+// A condition's text from its tokens, as jsdom 31 writes what it does not
+// read as a supported declaration: comments dropped ((foo/**/bar) is
+// (foobar)), white space runs as one space and trimmed, strings as jsdom
+// writes them, an unquoted url as url(text) (URL( a ) is url(a)), no white
+// space just inside a block (a( b ) is a(b), [ a ] is [a]), a name as it
+// reads (a\31  is a1, u\72l( a url; #368 review).
+function tokenText(raw) {
+  let out = '';
+  // (out up to keep ends in a token, whose white space is its own: a\ )
+  let keep = 0;
+  let from = 0;
+  // (white space between tokens as one space; none after a run of it)
+  const flush = (to) => {
+    let piece = raw.slice(from, to).replace(WHITESPACE_RUN, ' ');
+    if (piece[0] === ' ' && out.length > keep && out[out.length - 1] === ' ') piece = piece.slice(1);
+    out += piece;
+  };
+  const token = (text, end) => {
+    out += text;
+    keep = out.length;
+    from = end;
+  };
+  for (let i = 0; i < raw.length;) {
+    const c = raw[i];
+    if (c === '"' || c === "'") {
+      flush(i);
+      const end = stringEnd(raw, i);
+      token(raw.slice(i, end), end);
+      i = end;
+    } else if (c === '/' && raw[i + 1] === '*') {
+      flush(i);
+      const end = raw.indexOf('*/', i + 2);
+      i = from = end < 0 ? raw.length : end + 2;
+    } else if (c === '(' || c === '[' || c === '{') {
+      flush(i);
+      i++;
+      // (white space and comments after the opener dropped)
+      while (i < raw.length && (isSpace(raw[i]) || (raw[i] === '/' && raw[i + 1] === '*'))) {
+        if (raw[i] === '/') {
+          const end = raw.indexOf('*/', i + 2);
+          i = end < 0 ? raw.length : end + 2;
+        } else i++;
+      }
+      token(c, i);
+    } else if (c === ')' || c === ']' || c === '}') {
+      flush(i);
+      out = out.slice(0, keep) + cssTrimEnd(out.slice(keep));
+      i++;
+      token(c, i);
+    } else if (IDENT_START.test(c)) {
+      const word = identAt(raw, i);
+      if (word === null) {
+        i += c === '\\' ? 2 : 1;
+        continue;
+      }
+      flush(i);
+      // (a name written from what it reads: a\31 is a1, a\  stays)
+      if (word[1] === undefined) token(escapeIdentifier(decodeEscapes(raw.slice(i, word[0]))), word[0]);
+      else token(`url(${urlText31(word[2])})`, word[1]);
+      i = from;
+    } else i++;
+  }
+  flush(raw.length);
+  out = out.slice(0, keep) + cssTrimEnd(out.slice(keep));
+  // (strings as jsdom writes them)
+  return collapse(out.replace(/^[ \t\n\r\f]+/, ''), true);
 }
 
 // Whether a condition holds. declaration(name, value): whether a property
@@ -847,7 +1063,9 @@ export function supportsHold31(node, declaration, selector) {
       const arg = node.arg.trim();
       switch (node.name) {
         case 'selector':
-          return arg !== '' && !hasTopLevelComma(arg) && knownPseudoElements(arg) && selector(arg);
+          // (the selector read as written: a comment ends a token, so
+          // selector(a/**/b) is two type selectors, not a b; #366)
+          return arg !== '' && !hasTopLevelComma(arg) && knownPseudoElements(arg) && selector(cssTrim(node.rawArg));
         case 'env':
           return ENV.has(arg.toLowerCase());
         case 'font-tech':
@@ -867,10 +1085,11 @@ export function supportsHold31(node, declaration, selector) {
 // with no ; in its value, another property with a valid value (!important
 // allowed where it is a condition's).
 export function supportedDeclaration31(name, value, declaration, important) {
-  // (-- alone is no property name)
-  if (name === '--') return false;
-  // (comments are not the value's: --x: /* ; */ is fine)
-  value = withoutComments(value);
+  // (-- alone is no property name; a bad url is no value: url(a b))
+  if (name === '--' || badUrlIn(value)) return false;
+  // (comments are not the value's: --x: /* ; */ is fine; one in an
+  // unquoted url is: url(a/**/b); #366)
+  value = blankComments(value);
   // (no ! at its top level but a priority where a condition has the
   // declaration, and no closer of nothing: --x, a !important, --x, a)b
   // and (--x: a!b) are unsupported, (--x: a !important) is)
@@ -883,20 +1102,30 @@ export function supportedDeclaration31(name, value, declaration, important) {
   return text !== '' && !topLevelSemicolon(text) && declaration(name, text);
 }
 
-// Whether a value has a ; outside strings and blocks ("a;b" is one
-// string).
+// Whether a custom property's value has a ! outside blocks, or a closer
+// that closes nothing or not the last opener ((a] and a) are unsupported;
+// strings and unquoted urls skipped: "a]", url(a]b)).
 function strayTopLevel(text) {
-  let depth = 0;
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
+  const open = [];
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '"' || c === "'") {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-    } else if (c === '\\') i++;
-    else if (c === '(' || c === '[' || c === '{') depth++;
+    } else if (names && IDENT_START.test(c)) {
+      // (a name read whole from its start: an unquoted url is one token,
+      // url(a]b); foo\ url( is a function)
+      i = nameEnd(text, i) - 1;
+    } else if (c === '(') open.push(')');
+    else if (c === '[') open.push(']');
+    else if (c === '{') open.push('}');
     else if (c === ')' || c === ']' || c === '}') {
-      if (--depth < 0) return true;
-    } else if (c === '!' && depth === 0) return true;
+      // (a closer that matches no opener, or not the last one: (a] and
+      // f(] are unsupported, black box 31.0.1)
+      if (open.pop() !== c) return true;
+    } else if (c === '!' && open.length === 0) return true;
   }
   return false;
 }
@@ -905,6 +1134,8 @@ function strayTopLevel(text) {
 // block, a function) closed there, as CSS Syntax reads input (black box,
 // 31.0.1: (display: grid is supported).
 export function closedAtEnd31(text) {
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
   const open = [];
   let quote = '';
   for (let i = 0; i < text.length; i++) {
@@ -917,8 +1148,18 @@ export function closedAtEnd31(text) {
         break;
       }
       i = j;
-    } else if (c === '\\') i++;
-    else if (c === '/' && text[i + 1] === '*') {
+    } else if (names && IDENT_START.test(c)) {
+      // (an unquoted url is one token: (--x:url(a[b)) has nothing open;
+      // one open at the end is closed there)
+      const word = identAt(text, i);
+      if (word === null) i += c === '\\' ? 1 : 0;
+      else if (word[1] === undefined) i = word[0] - 1;
+      else if (word[3]) i = word[1] - 1;
+      else {
+        open.push(')');
+        break;
+      }
+    } else if (c === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) break;
       i = end + 1;
@@ -932,14 +1173,19 @@ export function closedAtEnd31(text) {
 }
 
 function topLevelSemicolon(text) {
+  // (names read only where one can be a url: url( or an escape there)
+  const names = URL_OR_ESCAPE.test(text);
   let depth = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '"' || c === "'") {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-    } else if (c === '\\') i++;
-    else if (c === '(' || c === '[' || c === '{') depth++;
+    } else if (names && IDENT_START.test(c)) {
+      // (a name read whole from its start: an unquoted url is one token,
+      // url(a]b); foo\ url( is a function)
+      i = nameEnd(text, i) - 1;
+    } else if (c === '(' || c === '[' || c === '{') depth++;
     else if (c === ')' || c === ']' || c === '}') depth--;
     else if (c === ';' && depth <= 0) return true;
   }

@@ -1169,11 +1169,16 @@ function createRule(protos, record, sheet, parentRule) {
   } else if (at === 'supports' && body !== null) {
     // jsdom 31: a condition that does not parse drops the rule, one that
     // does is written as it has it (conditions31.js).
-    const node = MEDIA31.has(protos.MediaList) ? parseSupports31(prelude) : null;
-    if (node === null && MEDIA31.has(protos.MediaList)) return null;
-    rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, {
-      conditionText: node === null ? prelude : serializeSupports31(node),
-    });
+    // (from the text as written: a supported declaration keeps its
+    // comments, (color:/**/red); #366)
+    const css31 = MEDIA31.has(protos.MediaList);
+    const keyword = css31 && record.raw !== undefined ? RAW_AT.exec(record.raw) : null;
+    const text = keyword === null ? prelude : cssTrim(record.raw.slice(keyword[0].length));
+    const node = css31 ? parseSupports31(text) : null;
+    if (node === null && css31) return null;
+    // (jsdom 31: written on first read, supportsConditionText; writing it
+    // checks which declarations are supported)
+    rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, { conditionText: node === null ? prelude : null });
     rule[S].supports31 = node;
   } else if (at === 'container' && body !== null) {
     const parts = MEDIA31.has(protos.MediaList) ? containerParts31(prelude) : containerParts(prelude);
@@ -1541,7 +1546,7 @@ function ruleText(rule) {
       return `@media ${s.media[S].list.join(', ')} ${nested(ruleArray(rule))}`;
     // (before jsdom 27.1.0 its own conditionText, which can be assigned)
     case s.protos.CSSSupportsRule:
-      return `@supports ${legacyRules(s.protos) ? rule.conditionText : s.conditionText} ${nested(ruleArray(rule))}`;
+      return `@supports ${legacyRules(s.protos) ? rule.conditionText : supportsConditionText(s)} ${nested(ruleArray(rule))}`;
     case s.protos.CSSContainerRule:
       return `@container ${s.conditionText} ${nested(ruleArray(rule))}`;
     case s.protos.CSSScopeRule:
@@ -1902,6 +1907,19 @@ function setMediaText(list, text) {
       sources.push(cssTrim(medium));
     }
   }
+}
+
+// A condition rule's conditionText; jsdom 31's @supports condition written
+// on first read (null until then).
+function supportsConditionText(s) {
+  if (s.conditionText === null)
+    s.conditionText = serializeSupports31(
+      s.supports31,
+      supportsDeclarationOf(s.protos),
+      supportsSelector31,
+      ruleSelector31,
+    );
+  return s.conditionText;
 }
 
 // Whether a supports rule's condition holds (jsdom 31: conditions31.js).
@@ -2403,7 +2421,7 @@ function cssTextOf() {
 }
 function conditionTextOf() {
   const s = state(this);
-  return s.media ? s.media[S].list.join(', ') : s.conditionText;
+  return s.media ? s.media[S].list.join(', ') : supportsConditionText(s);
 }
 const NO_RULES = Object.freeze([]);
 // Anonymous functions, as jsdom's (their name is ''): CSSStyleSheet's
