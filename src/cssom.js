@@ -155,7 +155,8 @@ function blockEnd(text, open, nested = false, escapedName = false) {
 }
 
 // Text without its comments; comment markers in strings are kept.
-function stripComments(text) {
+// replacement: what a comment becomes (' ' where it separates tokens).
+function stripComments(text, replacement = '') {
   if (!text.includes('/*')) return text;
   // Text up to each comment is copied at once (from: where it starts).
   let out = '';
@@ -170,7 +171,7 @@ function stripComments(text) {
     if (next === i) i++;
     else {
       if (c === '/') {
-        out += text.slice(from, i);
+        out += text.slice(from, i) + replacement;
         from = next;
       }
       i = next;
@@ -355,6 +356,18 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
 // CSSOM): a comment after the first name drops it (raw: the rule's text),
 // names may have non-ASCII characters and start with --, empty items are
 // left out (@layer a,,b; is a, b).
+// The at-rules whose prelude keeps its comments in jsdom 29 and 30 (true),
+// or has them as spaces (false). (@page and @counter-style keep theirs
+// too, but jsdom 29 and 30 do not validate those preludes as warpdom does;
+// not modeled.)
+const COMMENTS_KEPT30 = {
+  __proto__: null,
+  media: true,
+  supports: true,
+  container: true,
+  keyframes: true,
+  scope: false,
+};
 const LEADING_COMMENTS = /^(?:[ \t\n\r\f]+|\/\*[\s\S]*?\*\/)*/;
 const LAYER_NAME28 = /^-?[A-Za-z_][\w-]*(?:\.-?[A-Za-z_][\w-]*)*$/;
 const LAYER_NAME30 =
@@ -573,6 +586,11 @@ const same = (query) => query;
 
 function normalizeMedium(text) {
   const query = String(text).trim().replace(/\s+/g, ' ').toLowerCase();
+  // (jsdom 29 and 30: one with comments is read with them as spaces and
+  // written with them, print/**/ is print/**/ and matches nothing,
+  // foo/**/bar is not all; #366)
+  if (query.includes('/*'))
+    return validMediaQuery(stripComments(query, ' ').trim().replace(/\s+/g, ' ')) ? query : 'not all';
   return validMediaQuery(query) ? query : 'not all';
 }
 
@@ -1027,7 +1045,15 @@ function pageRule(protos, selector, body, sheet, parentRule) {
 function containerParts(prelude) {
   const m = /^(-?[A-Za-z_][\w-]*)?\s*(.*)$/s.exec(prelude);
   const named = m[1] && !/^(not|and|or)$/i.test(m[1]) && m[2] !== '';
-  return { conditionText: prelude, containerName: named ? m[1] : '', containerQuery: named ? m[2] : prelude };
+  // (jsdom 29 and 30: a query of only comments is none, @container a/**/
+  // is no rule; a name and its query one space apart, a/**/(x) is
+  // a /**/(x); #366)
+  if (named && m[2].includes('/*') && stripComments(m[2]).trim() === '') return null;
+  return {
+    conditionText: named && m[2].startsWith('/*') ? `${m[1]} ${m[2]}` : prelude,
+    containerName: named ? m[1] : '',
+    containerQuery: named ? m[2] : prelude,
+  };
 }
 
 // jsdom 31's (black box, 31.0.1): a comma-separated list of conditions,
@@ -1204,6 +1230,13 @@ function createRule(protos, record, sheet, parentRule) {
     if (m === null) return null;
     at = m[1].toLowerCase();
     prelude = stripComments(record.raw.slice(m[0].length)).trim();
+    // (jsdom 29 and 30 keep these preludes' comments as written, those
+    // before the first token left out: @media print/**/ is print/**/;
+    // in @scope a comment is a space, (.a)/**/to is (.a) to; #366)
+    if (OWN_CSSOM.has(protos.CSSRule) && Object.hasOwn(COMMENTS_KEPT30, at)) {
+      const text = record.raw.slice(m[0].length).replace(LEADING_COMMENTS, '');
+      prelude = (COMMENTS_KEPT30[at] ? text : stripComments(text, ' ')).trim();
+    }
   }
   let rule;
   if (at === 'media' && body !== null) {
@@ -1973,7 +2006,10 @@ function supportsConditionText(s) {
 // Whether a supports rule's condition holds (jsdom 31: conditions31.js).
 export function supportsMatches(rule) {
   const s = rule[S];
-  if (s.supports31 === null || s.supports31 === undefined) return supportsRuleMatches(s.conditionText);
+  // (jsdom 29 and 30 keep a condition's comments, and read each as a
+  // space: (color:/**/red) holds, (color:re/**/d) does not; #366)
+  if (s.supports31 === null || s.supports31 === undefined)
+    return supportsRuleMatches(stripComments(s.conditionText, ' '));
   // (jsdom 31's selector(): selectors.js supportsSelector31)
   return supportsHold31(s.supports31, supportsDeclarationOf(s.protos), supportsSelector31);
 }

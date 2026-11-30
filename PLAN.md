@@ -10168,3 +10168,43 @@ Not modeled:
   `@layera`.
 - In 29 and 30, comments in other preludes are kept as written
   (`@media print/**/`). This is a separate #366 item.
+
+## 2026-11-30: comments in at-rule preludes, jsdom 29 and 30 profiles (branch fix/366-prelude-comments-30, part of #366)
+
+Black box, jsdom 29.1.1 and 30.1.2.
+
+- **Comments kept as written:** jsdom 29 and 30 keep comments in the
+  preludes of `@media`, `@supports`, `@container` and `@keyframes`; those
+  before the first token are left out. warpdom removed them.
+  - `@media print/**/and/**/(color)` is `print/**/and/**/(color)`.
+  - `@supports (color:/**/red)` is kept as written.
+  - `@keyframes a/**/b` is named `a/**/b`.
+  - `@container a/**/(x)` is `a /**/(x)`, its name and query one space
+    apart.
+- **`@scope`:** a comment is a space, so `(.a)/**/to/**/(.b)` is
+  `(.a) to (.b)` (warpdom wrote `(.a)to(.b)`).
+- **Media with comments:** a medium is validated with its comments read
+  as spaces (`foo/**/bar` and `print/**/and` are `not all`). A valid one
+  is written lowercased with its comments (`PRINT/**/` is `print/**/`)
+  and matches nothing: `getComputedStyle` and `CSSMediaRule.matches`
+  agree with jsdom (warpdom matched `screen/**/`). The same applies to
+  the `mediaText` setter (`foo/**/bar` is `not all`, `PRINT/* X */` is
+  `print/* x */`).
+- **`@container`:** a query of only comments is none, so
+  `@container a/**/` is no rule.
+- **`@supports` matching:** a condition is evaluated with its comments
+  read as spaces. `(color:/**/red)` and `(font-family: a /* ) */)` hold,
+  while `(co/**/lor:red)` and `(color:re/**/d)` do not, as in jsdom's
+  `matches`.
+- Done: `createRule` takes these preludes from the rule's text in the 29
+  and 30 profiles (`COMMENTS_KEPT30`); `normalizeMedium` validates a
+  medium with comments read as spaces; `containerParts` writes a name and
+  a commented query one space apart.
+- Cost: none on hot paths; a rule's text is read again only when it has a
+  comment.
+
+Found, not modeled here (#372): jsdom 29 and 30 validate `@page`,
+`@counter-style`, `@container` and `@keyframes` preludes differently from
+warpdom even without comments (`@page a:foo` kept, `@counter-style none`
+written `"none"`, `@container a {}` dropped), and keep `@page` and
+`@counter-style` preludes with comments as written, unvalidated.
