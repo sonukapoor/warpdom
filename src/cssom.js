@@ -768,7 +768,7 @@ function functionAt(text, name, trim = (t) => t.trim()) {
 // css31: jsdom 31's, where only CSS whitespace separates the parts and a
 // layer name may have any non-ASCII character (layer(a\u00a0); #358).
 function importParts(prelude, css31 = false) {
-  const m = (css31 ? IMPORT31 : IMPORT).exec(prelude);
+  const m = css31 ? IMPORT31.exec(withoutUrlModifiers31(prelude)) : IMPORT.exec(prelude);
   if (!m) return null;
   const trim = css31 ? cssTrim : (t) => t.trim();
   let rest = trim(css31 ? m[6] : m[5]);
@@ -800,11 +800,66 @@ const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\
 const ref = (q) => `\\${q}`;
 const string31 = (q) => String.raw`(["'])((?:\\[\s\S]|(?!${ref(q)})[^\\])*)${ref(q)}`;
 const urlArg31 = (q) =>
-  String.raw`url\([ \t\n\r\f]*(?:${string31(q)}|((?:${ESCAPE31}|[^\\)"' \t\n\r\f])*))[ \t\n\r\f]*\)`;
+  String.raw`[uU][rR][lL]\([ \t\n\r\f]*(?:${string31(q)}|((?:${ESCAPE31}|[^\\)"' \t\n\r\f])*))[ \t\n\r\f]*\)`;
+// (url( in any case: URL(a.css) as jsdom 31 reads it; #366)
 // (groups: 1 to 3 the url, 4 and 5 a string, 6 the rest)
 const IMPORT31 = new RegExp(String.raw`^(?:${urlArg31(1)}|${string31(4)})[ \t\n\r\f]*([\s\S]*)$`);
 // (groups: 1 the prefix, 2 to 4 the url, 5 and 6 a string)
 const NAMESPACE31 = new RegExp(String.raw`^(?:([\w\u0080-\uffff-]+)[ \t\n\r\f]+)?(?:${urlArg31(2)}|${string31(5)})$`);
+// jsdom 31 (black box, 31.0.1; #366): a url()'s string may be followed by
+// identifiers and functions (CSS Values: url( <string> <url-modifier>* )),
+// which are read and left out: url("a.css"x y(z)) is url("a.css").
+// text with them left out; as it is when there are none, or when
+// something else follows the string (the rule is then dropped). An
+// optional prefix before url( (@namespace p url("a"x)).
+const URL_STRING31 = /^((?:[\w\u0080-\uffff-]+[ \t\n\r\f]+)?url\([ \t\n\r\f]*)(["'])/i;
+const IDENT31_AT = new RegExp(IDENT31, 'y');
+function withoutUrlModifiers31(text) {
+  const m = URL_STRING31.exec(text);
+  if (m === null) return text;
+  let end = m[0].length;
+  while (end < text.length && text[end] !== m[2]) end += text[end] === '\\' ? 2 : 1;
+  if (end >= text.length) return text;
+  end++;
+  let i = end;
+  for (;;) {
+    while (isCssSpace(text[i])) i++;
+    if (text[i] === ')') return i === end ? text : text.slice(0, end) + text.slice(i);
+    IDENT31_AT.lastIndex = i;
+    if (!IDENT31_AT.test(text)) return text;
+    const name = text.slice(IDENT31_AT.lastIndex - (IDENT31_AT.lastIndex - i), IDENT31_AT.lastIndex);
+    i = IDENT31_AT.lastIndex;
+    if (text[i] === '(') {
+      // (url( with no string after it is a url, no function: url(b))
+      if (readEscapes(name).toLowerCase() === 'url' && !/^\([ \t\n\r\f]*["']/.test(text.slice(i))) return text;
+      const close = matchedEnd31(text, i);
+      if (close < 0) return text;
+      i = close + 1;
+    }
+  }
+}
+// The index of the closer of the (, [ or { at open, each closer matching
+// the last opener (strings, escapes and unquoted urls skipped: x(url(b[))
+// is one function; #370 review), or -1.
+const CLOSER31 = { '(': ')', '[': ']', '{': '}' };
+function matchedEnd31(text, open) {
+  const expected = [];
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") {
+      i++;
+      while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
+    } else if (c === '(' && i > open && urlTokenEnd(text, i, true) !== -1) i = urlTokenEnd(text, i, true) - 1;
+    else if (CLOSER31[c] !== undefined) expected.push(CLOSER31[c]);
+    else if (c === ')' || c === ']' || c === '}') {
+      if (expected.pop() !== c) return -1;
+      if (expected.length === 0) return i;
+    }
+  }
+  return -1;
+}
+const isCssSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
 const IMPORT_LAYER = /^-?[A-Za-z_][\w-]*(\.-?[A-Za-z_][\w-]*)*$/;
 const IMPORT_LAYER31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*(\.-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)*$/;
 
@@ -1320,7 +1375,7 @@ function createRule(protos, record, sheet, parentRule) {
     return rule;
   } else if (at === 'namespace' && body === null) {
     if (RULES31.has(protos.CSSRule)) {
-      const n = NAMESPACE31.exec(urlNamesRead(prelude));
+      const n = NAMESPACE31.exec(withoutUrlModifiers31(urlNamesRead(prelude)));
       if (!n) return null;
       const namespaceURI = readEscapes(n[3] ?? n[4] ?? n[6]);
       return makeRule(protos, 'CSSNamespaceRule', sheet, parentRule, { prefix: n[1] ?? '', namespaceURI });
