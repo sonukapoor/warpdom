@@ -10127,6 +10127,48 @@ an `@supports` custom property at sheet level (`@supports (--x:(a])`):
 jsdom fails the whole sheet with a parse error, warpdom drops the rule
 only, and keeps `(--x:[(]))`.
 
+## 2026-11-30: @layer rules and comments after an at-keyword before jsdom 31 (branch fix/366-layer-before31, part of #366)
+
+Black box, jsdom 20.0.3 to 30.1.2 (one release of each major).
+
+- **Layer statements before 27.1 (the cssom-shaped profiles):** none.
+  `@layer a;` and `@layer theme, base, components, utilities;` (as
+  Tailwind v4 writes) are no rule; warpdom kept them. A block is kept as
+  written, as before.
+- **Layer names from 27.1 to 30:** a name is identifiers joined by dots.
+  `@layer 1a;`, `a b`, `a . b`, `"a"`, `a\ b` and `@layer a b {}` are no
+  rule, nor is `@layer a, b {}`. warpdom kept all of them.
+  - 27.1 and 28 (@acemir/cssom): comments are gone first (`a/**/b` is
+    `ab`), names are ASCII, and an empty item drops the rule (`a,;`).
+  - 29 and 30 (jsdom's own CSSOM): a comment after the first name drops
+    the rule, names may be non-ASCII or start with `--`, and empty items
+    are left out (`a,,b` is `a, b`).
+- **A comment after an at-keyword, 27.1 to 30:** it ends the keyword, as
+  in 31. `@media/**/print`, `@supports/**/(...)`, `@keyframes/**/a` and
+  `@font-face/**/{}` are read (warpdom dropped them), and `@med/**/ia` is
+  no rule.
+- Review (#371): a block's prelude has no comma in 29 and 30 either:
+  `@layer a, {}` and `@layer , {}` are no rule (empty items are left out
+  only in a statement).
+- Done: `createRule` reads the at-keyword from the rule's text in those
+  profiles when it has a comment; `layerNamesBefore31` reads layer names
+  per profile.
+- Cost: none on hot paths. A rule's text is read again only when it has
+  a comment, and layer preludes are rare.
+
+Not modeled:
+- In 20 to 26, a layer statement followed by a style rule becomes part of
+  it. `@layer a; q {}` is one style rule with the selector `@layer a; q`
+  (20 to 23), or a layer block named `a; q` (26). Neither matches
+  anything; warpdom drops the statement.
+- In 27.1 and 28, a dropped layer block or an at-rule whose keyword a
+  comment ends keeps the rules inside it.
+- In 20 to 26, at-keywords are read as prefixes after comments are gone:
+  `@mediaprint` and `@media/**/print` are `@media print`, `@layera` is
+  `@layera`.
+- In 29 and 30, comments in other preludes are kept as written
+  (`@media print/**/`). This is a separate #366 item.
+
 ## 2026-11-30: url() modifiers in @import and @namespace, jsdom 31 profile (branch fix/366-import-url-modifiers, part of #366)
 
 Black box, jsdom 31.0.1. After a `url()`'s string, jsdom 31 reads
