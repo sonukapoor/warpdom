@@ -21,6 +21,10 @@ const KEPT = [
   'url("a.css"x("a")) print',
   'url("a.css"x((b))) print',
   'url("a.css"x(url(b))) print',
+  'url("a.css"x(url(b[))) print',
+  'url("a.css"x(url(b]))) print',
+  L`url("a.css"x(u\72l(b[))) print`,
+  'url("a.css"x(URL(b{))) print',
   'url("a.css"x(")")) print',
   'url("a.css"x(;)) print',
   'url("a.css"x({})) print',
@@ -51,10 +55,15 @@ parity(
     };
     return [
       ...KEPT.map((p) => [p, read(`@import ${p}; p {}`)]),
-      ...['url("a"x)', 'URL("a")', 'uRl(a)', 'url("a"x(1))', 'p url("a"x)', 'p url("a" x y(z))'].map((p) => [
-        p,
-        read(`@namespace ${p}; p {}`),
-      ]),
+      ...[
+        'url("a"x)',
+        'URL("a")',
+        'uRl(a)',
+        'url("a"x(1))',
+        'p url("a"x)',
+        'p url("a" x y(z))',
+        'url("a"x(url(b[)))',
+      ].map((p) => [p, read(`@namespace ${p}; p {}`)]),
     ];
   },
   { jsdom: 31 },

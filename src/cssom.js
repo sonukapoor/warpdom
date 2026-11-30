@@ -836,7 +836,8 @@ function withoutUrlModifiers31(text) {
   }
 }
 // The index of the closer of the (, [ or { at open, each closer matching
-// the last opener (strings and escapes skipped), or -1.
+// the last opener (strings, escapes and unquoted urls skipped: x(url(b[))
+// is one function; #370 review), or -1.
 const CLOSER31 = { '(': ')', '[': ']', '{': '}' };
 function matchedEnd31(text, open) {
   const expected = [];
@@ -846,7 +847,8 @@ function matchedEnd31(text, open) {
     else if (c === '"' || c === "'") {
       i++;
       while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-    } else if (CLOSER31[c] !== undefined) expected.push(CLOSER31[c]);
+    } else if (c === '(' && i > open && urlTokenEnd(text, i, true) !== -1) i = urlTokenEnd(text, i, true) - 1;
+    else if (CLOSER31[c] !== undefined) expected.push(CLOSER31[c]);
     else if (c === ')' || c === ']' || c === '}') {
       if (expected.pop() !== c) return -1;
       if (expected.length === 0) return i;

@@ -10144,6 +10144,9 @@ the rule. `url(` in any case is a url: `@import URL(a.css)` and
   function's arguments are balanced tokens, each closer matching the
   last opener (`x([)` reads no modifier). The patterns take `url(` in
   any case.
+- Review: an unquoted url in a modifier's arguments is one token, its
+  brackets none (`x(url(b[))` is a modifier, as in jsdom 31; it dropped
+  the rule).
 - Cost: none on hot paths; only `@import` and `@namespace` preludes are
   read, with one regular expression test when there are no modifiers.
 
