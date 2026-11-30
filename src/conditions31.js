@@ -80,13 +80,15 @@ const OFF = new Set(['none', 'no-preference', '0']);
 
 // --- components ------------------------------------------------------------------------
 
-// A query's top-level components: { ident }, { group: inner text } for
-// (...), { fn: text } for name(...); null when something else is there.
+// A query's top-level components: { ident }, { group: inner text, at } for
+// (...), { fn: text, at } for name(...) (at: where the inner text or the
+// name starts in the query, base: where text starts); null when something
+// else is there.
 // (escapes included: \73 creen is screen; a hex escape reads its digits
 // one way only, so a long run of them does not backtrack)
 const IDENT =
   /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|\\[^\n\r\f0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|\\[^\n\r\f0-9a-fA-F])*/;
-function components(text) {
+function components(text, base = 0) {
   const out = [];
   let i = 0;
   while (i < text.length) {
@@ -98,7 +100,7 @@ function components(text) {
     if (c === '(') {
       const end = closing(text, i);
       if (end < 0 || strayCloser(text, i + 1, end)) return null;
-      out.push({ group: text.slice(i + 1, end) });
+      out.push({ group: text.slice(i + 1, end), at: base + i + 1 });
       i = end + 1;
       continue;
     }
@@ -108,7 +110,7 @@ function components(text) {
     if (text[after] === '(') {
       const end = closing(text, after);
       if (end < 0 || strayCloser(text, after + 1, end)) return null;
-      out.push({ fn: text.slice(i, end + 1) });
+      out.push({ fn: text.slice(i, end + 1), at: base + i });
       i = end + 1;
       continue;
     }
@@ -308,12 +310,14 @@ function condition(parts, from, allowOr) {
 function inParens(part) {
   if (part === undefined) return null;
   if (part.fn !== undefined) {
+    if (rawQuery !== null)
+      return { kind: 'enclosed', text: tokenText(rawQuery.slice(part.at, part.at + part.fn.length)) };
     const open = part.fn.indexOf('(');
     return { kind: 'enclosed', text: `${part.fn.slice(0, open)}(${collapse(part.fn.slice(open + 1, -1))})` };
   }
   if (part.group === undefined) return null;
   const inner = part.group;
-  const parts = components(inner);
+  const parts = components(inner, part.at);
   if (parts !== null && parts.length > 0) {
     const first = parts[0];
     if (first.group !== undefined || first.fn !== undefined || first.ident?.toLowerCase() === 'not') {
@@ -321,7 +325,10 @@ function inParens(part) {
       if (nested !== null) return { kind: 'parens', of: nested };
     }
   }
-  return feature(inner) ?? { kind: 'enclosed', text: `(${collapse(inner)})` };
+  const read = feature(inner);
+  if (read !== null) return read;
+  const enclosed = rawQuery === null ? collapse(inner) : tokenText(rawQuery.slice(part.at, part.at + inner.length));
+  return { kind: 'enclosed', text: `(${enclosed})` };
 }
 
 // --- features ------------------------------------------------------------------------------
@@ -606,6 +613,10 @@ function serialize(node) {
   }
 }
 
+// The query being read as written, its comments kept (null for a
+// container query's, read as written): general enclosed text is written
+// from its tokens, as jsdom 31 writes it (#366).
+let rawQuery = null;
 // A query read: { node, scheme } (node null when it does not parse;
 // scheme: whether it uses prefers-color-scheme). Text nested too deep to
 // read here (thousands of parentheses; jsdom 31 drops a style sheet nested
@@ -614,10 +625,17 @@ function read(text) {
   usesScheme = false;
   let node;
   try {
-    node = query(withoutComments(text));
+    if (asWritten) node = query(withoutComments(text));
+    else if (badUrlIn(text)) node = null;
+    else {
+      rawQuery = text;
+      node = query(blankComments(text));
+    }
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     node = { kind: 'enclosed', text: collapse(text) };
+  } finally {
+    rawQuery = null;
   }
   return { node, scheme: usesScheme };
 }
@@ -946,7 +964,7 @@ function customProperty(text) {
   return name.includes('\\') ? decodeEscapes(name).startsWith('--') : name.startsWith('--');
 }
 // text with each comment as spaces of its length (the offsets kept).
-function blankComments(text) {
+export function blankComments(text) {
   if (!text.includes('/*')) return text;
   let out = '';
   let from = 0;
@@ -972,6 +990,21 @@ function blankComments(text) {
 // writes them, an unquoted url as url(text) (URL( a ) is url(a)), no white
 // space just inside a block (a( b ) is a(b), [ a ] is [a]), a name as it
 // reads (a\31  is a1, u\72l( a url; #368 review).
+// A number as jsdom 31 writes one from its token: a JavaScript number of
+// six significant digits (1E3 is 1000, 1.23456789 is 1.23457, 1e21 is
+// 1e+21, 1e400 is Infinity, +1 is 1, -0 is 0; black box, 31.0.1; #366).
+const numberText31 = (text) => String(Number(Number(text).toPrecision(6)));
+const NUMBER_START = /[\d+.-]/;
+// (CSS Syntax: a sign, digits with a fraction, an exponent with digits)
+const NUMBER_AT = /[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/y;
+// The index after the number at i, or -1.
+function numberEnd(text, i) {
+  if (!NUMBER_START.test(text[i])) return -1;
+  NUMBER_AT.lastIndex = i;
+  return NUMBER_AT.test(text) ? NUMBER_AT.lastIndex : -1;
+}
+const HASH_AT = /[\w\u0080-\uffff-]/;
+const HASH_DIGIT = /[\d-]/;
 function tokenText(raw) {
   let out = '';
   // (out up to keep ends in a token, whose white space is its own: a\ )
@@ -1015,6 +1048,25 @@ function tokenText(raw) {
       out = out.slice(0, keep) + cssTrimEnd(out.slice(keep));
       i++;
       token(c, i);
+    } else if (c === '#' && HASH_DIGIT.test(raw[i + 1] ?? '')) {
+      // (a hash's name is no number: #1E3; one that starts as a name is
+      // read as one, #a\31  is #a1)
+      i += 2;
+      while (i < raw.length && (HASH_AT.test(raw[i]) || raw[i] === '\\')) i += raw[i] === '\\' ? 2 : 1;
+    } else if (numberEnd(raw, i) !== -1) {
+      flush(i);
+      const end = numberEnd(raw, i);
+      // (a unit: a name right after it, lowercased: 1PX is 1px, 1URL( is
+      // 1url( and a ( block)
+      const unit = raw[end] === '%' ? null : identAt(raw, end);
+      if (raw[end] === '%') token(`${numberText31(raw.slice(i, end))}%`, end + 1);
+      else if (unit === null) token(numberText31(raw.slice(i, end)), end);
+      else
+        token(
+          numberText31(raw.slice(i, end)) + escapeIdentifier(decodeEscapes(raw.slice(end, unit[0])).toLowerCase()),
+          unit[0],
+        );
+      i = from;
     } else if (IDENT_START.test(c)) {
       const word = identAt(raw, i);
       if (word === null) {
@@ -1023,8 +1075,11 @@ function tokenText(raw) {
       }
       flush(i);
       // (a name written from what it reads: a\31 is a1, a\  stays)
-      if (word[1] === undefined) token(escapeIdentifier(decodeEscapes(raw.slice(i, word[0]))), word[0]);
-      else token(`url(${urlText31(word[2])})`, word[1]);
+      // (one without escapes reads as itself)
+      if (word[1] === undefined) {
+        const name = raw.slice(i, word[0]);
+        token(name.includes('\\') ? escapeIdentifier(decodeEscapes(name)) : name, word[0]);
+      } else token(`url(${urlText31(word[2])})`, word[1]);
       i = from;
     } else i++;
   }

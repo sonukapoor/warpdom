@@ -65,6 +65,7 @@ import {
   parseSupports31,
   serializeSupports31,
   supportsHold31,
+  blankComments,
 } from './conditions31.js';
 
 // WebIDL: an operation called with fewer arguments than it requires throws.
@@ -805,15 +806,32 @@ const NAMESPACE31 = new RegExp(String.raw`^(?:([\w\u0080-\uffff-]+)[ \t\n\r\f]+)
 const IMPORT_LAYER = /^-?[A-Za-z_][\w-]*(\.-?[A-Za-z_][\w-]*)*$/;
 const IMPORT_LAYER31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*(\.-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)*$/;
 
-function importRule(protos, prelude, sheet, parentRule) {
+function importRule(protos, prelude, sheet, parentRule, raw) {
   const css31 = RULES31.has(protos.CSSRule);
   const parts = importParts(css31 ? urlNamesRead(prelude) : prelude, css31);
   if (!parts) return null;
+  if (css31 && raw?.includes('/*')) parts.media = rawImportMedia(raw, parts.media);
   return makeRule(protos, 'CSSImportRule', sheet, parentRule, {
     ...parts,
     media: mediaList(protos, parts.media),
     styleSheet: null,
   });
+}
+
+// jsdom 31: an @import's media with their comments, as written (raw: the
+// rule's text), so general enclosed text is written from its tokens:
+// (x:a/**/b) is (x:ab) (#366). The media are what is left after the url,
+// layer and supports(): read from the text with its comments blanked
+// (the same offsets), and taken from raw when the two agree; media as
+// read (media) otherwise.
+function rawImportMedia(raw, media) {
+  const keyword = RAW_AT.exec(raw);
+  if (keyword === null) return media;
+  const text = cssTrim(raw.slice(keyword[0].length));
+  const blanked = blankComments(text);
+  const read = importParts(urlNamesRead(blanked), true);
+  if (read === null || read.media === '' || !blanked.endsWith(read.media)) return media;
+  return text.slice(text.length - read.media.length);
 }
 
 // An @import rule given new text (jsdom before 29: its cssText setter
@@ -1165,7 +1183,10 @@ function createRule(protos, record, sheet, parentRule) {
   let rule;
   if (at === 'media' && body !== null) {
     rule = makeRule(protos, 'CSSMediaRule', sheet, parentRule, {});
-    rule[S].media = mediaList(protos, prelude);
+    // (jsdom 31: from the text as written, general enclosed text written
+    // from its tokens: (x:a/**/b) is (x:ab); #366)
+    const keyword = MEDIA31.has(protos.MediaList) && record.raw !== undefined ? RAW_AT.exec(record.raw) : null;
+    rule[S].media = mediaList(protos, keyword === null ? prelude : cssTrim(record.raw.slice(keyword[0].length)));
   } else if (at === 'supports' && body !== null) {
     // jsdom 31: a condition that does not parse drops the rule, one that
     // does is written as it has it (conditions31.js).
@@ -1243,7 +1264,7 @@ function createRule(protos, record, sheet, parentRule) {
       });
     else rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: prelude });
   } else if (at === 'import' && body === null) {
-    return importRule(protos, prelude, sheet, parentRule);
+    return importRule(protos, prelude, sheet, parentRule, record.raw);
   } else if (at === 'font-face' && body !== null) {
     rule = makeRule(protos, 'CSSFontFaceRule', sheet, parentRule, {});
     // (jsdom 31: CSSFontFaceDescriptors, css.js setDescriptorsMode)
