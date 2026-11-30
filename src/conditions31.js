@@ -318,6 +318,9 @@ function enclosedText(at, length) {
 function inParens(part) {
   if (part === undefined) return null;
   if (part.fn !== undefined) {
+    // (an unquoted url is a url token, no function: url(a) and u\72l(a)
+    // do not parse, url("a") does; #369 review)
+    if (identAt(part.fn, 0)?.[1] !== undefined) return null;
     if (rawQuery !== null) return { kind: 'enclosed', text: enclosedText(part.at, part.fn.length) };
     const open = part.fn.indexOf('(');
     return { kind: 'enclosed', text: `${part.fn.slice(0, open)}(${collapse(part.fn.slice(open + 1, -1))})` };
@@ -1117,7 +1120,13 @@ function tokenText(raw) {
       // (one without escapes reads as itself)
       if (word[1] === undefined) {
         const name = raw.slice(i, word[0]);
-        token(name.includes('\\') ? escapeIdentifier(decodeEscapes(name)) : name, word[0]);
+        let written = name.includes('\\') ? escapeIdentifier(decodeEscapes(name)) : name;
+        // (a url( function, its argument a string, in lowercase: URL("a")
+        // is url("a"); other names as written; #369 review)
+        // (not a hash's or an at-keyword's name: #URL( stays)
+        if (raw[word[0]] === '(' && written.length === 3 && written.toLowerCase() === 'url' && urlStart(raw, i))
+          written = 'url';
+        token(written, word[0]);
       } else token(`url(${urlText31(word[2])})`, word[1]);
       i = from;
     } else i++;
