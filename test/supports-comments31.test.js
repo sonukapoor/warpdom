@@ -169,6 +169,11 @@ const CONDITIONS = [
   // (a NUL in a url reads as U+FFFD)
   '(x:url(a\u0000b))',
   '(x:url(a) url(b\u0000c))',
+  // (a CR LF after a hex escape is one white space, the name's)
+  '(--x:a\\31\r\n;b)',
+  '(--x:a\\31\r\n!b)',
+  '(--x:u\\72\r\nl(a]b))',
+  '(x:a\\31\r\n b)',
 ];
 
 // (#368 review: a bad url drops the rule, and so does a ] after a name
@@ -278,6 +283,7 @@ parity(
         L`(x:url(a b))`,
         L`(--x:url(a/*b)`,
         L`(--x:url(/*`,
+        '(--x:u\\72\r\nl(a]b))',
       ].map((c) => w.CSS.supports(c)),
       [
         L`foo\ url(a]b)`,
@@ -287,6 +293,17 @@ parity(
         L`\ url(a]b)`,
         'url(a b)',
         'url(a\u0001b)',
+        // (a CR LF after a hex escape is one white space; a closer that
+        // matches no opener: (a] is unsupported)
+        'u\\72\r\nl(a]b)',
+        'f(a]',
+        '(a]',
+        '[a)',
+        'f(]',
+        '{a)',
+        '(a}',
+        '(a[b]c)',
+        'f([a])',
       ].map((v) => w.CSS.supports('--x', v)),
     ];
   },

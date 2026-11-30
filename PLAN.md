@@ -10079,7 +10079,7 @@ Measured black box against jsdom 31.0.1; tests in
 - Cost: writing the condition checks which declarations are supported, so
   conditionText is written on first read (cssText or conditionText), not
   when the sheet is parsed. A sheet of 3,000 `@supports` rules, 5
-  interleaved runs, medians (Node 22.23.3), after the review rounds: parsed only, 7.72 ms on main and 7.54 ms here (within noise); parsed and every cssText read, 8.21 ms and 10.35 ms (+26%: the support checks jsdom's output needs). Names are read whole in the bracket scans only where the text has `url(` or a backslash; reading them everywhere cost +5% on parsing. Reading the text of every `@supports` rule is rare in
+  interleaved runs, medians (Node 22.23.3), after the review rounds: parsed only, 7.67 ms on main and 7.97 ms here (+4%, near noise); parsed and every cssText read, 9.16 ms and 11.66 ms (+27%: the support checks jsdom's output needs). Names are read whole in the bracket scans only where the text has `url(` or a backslash; reading them everywhere cost +5% on parsing. Reading the text of every `@supports` rule is rare in
   tests.
 - Review: an unquoted url is one token where brackets are counted, so
   `url(a]b)` and `url(a/*[*/b)` close and open nothing (in `@supports`, in
@@ -10114,7 +10114,15 @@ Measured black box against jsdom 31.0.1; tests in
   (it was searched for in the rest of the condition per url, quadratic:
   `CSS.supports()` on 8,000 urls, 67 to 198 ms in 3 runs before, 14 to
   25 ms after; 2,000, 4,000 and 8,000 urls now scale about linearly).
+- Review: a CR LF after a hex escape in a name is one white space, the
+  name's (`u\72<CR><LF>l(` is a url, `a\31<CR><LF>;b` is written `a1;b`);
+  in a custom property's value a closer must match the last opener
+  (`CSS.supports('--x', '(a]')`, `'f(]'` and `'[a)'` are false, as in
+  jsdom; true on main).
 
 Still open in #366: in text written from tokens, jsdom writes `1E3` as
 `1000` and `1URL(` as `1url(` (warpdom keeps both as written); media queries write general enclosed text from its tokens too (`(x:URL( a ))` is `(x:url(a))`, `(x:a\31 )` is `(x:a1)`; warpdom collapses white space only, and `a\31 ` loses its space; `@media (x:url(/*))` is `not all`, jsdom keeps it), the jsdom 29/30
-items, and `@import url("a.css"x)`.
+items, `@import url("a.css"x)`, and a closer that matches no opener in
+an `@supports` custom property at sheet level (`@supports (--x:(a])`):
+jsdom fails the whole sheet with a parse error, warpdom drops the rule
+only, and keeps `(--x:[(]))`.

@@ -85,7 +85,7 @@ const OFF = new Set(['none', 'no-preference', '0']);
 // (escapes included: \73 creen is screen; a hex escape reads its digits
 // one way only, so a long run of them does not backtrack)
 const IDENT =
-  /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])*/;
+  /^(?:--|-?(?:[a-zA-Z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|\\[^\n\r\f0-9a-fA-F]))(?:[a-zA-Z0-9_\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[ \t\n\r\f])?|\\[^\n\r\f0-9a-fA-F])*/;
 function components(text) {
   const out = [];
   let i = 0;
@@ -1102,12 +1102,13 @@ export function supportedDeclaration31(name, value, declaration, important) {
   return text !== '' && !topLevelSemicolon(text) && declaration(name, text);
 }
 
-// Whether a value has a ; outside strings and blocks ("a;b" is one
-// string).
+// Whether a custom property's value has a ! outside blocks, or a closer
+// that closes nothing or not the last opener ((a] and a) are unsupported;
+// strings and unquoted urls skipped: "a]", url(a]b)).
 function strayTopLevel(text) {
   // (names read only where one can be a url: url( or an escape there)
   const names = URL_OR_ESCAPE.test(text);
-  let depth = 0;
+  const open = [];
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '"' || c === "'") {
@@ -1117,10 +1118,14 @@ function strayTopLevel(text) {
       // (a name read whole from its start: an unquoted url is one token,
       // url(a]b); foo\ url( is a function)
       i = nameEnd(text, i) - 1;
-    } else if (c === '(' || c === '[' || c === '{') depth++;
+    } else if (c === '(') open.push(')');
+    else if (c === '[') open.push(']');
+    else if (c === '{') open.push('}');
     else if (c === ')' || c === ']' || c === '}') {
-      if (--depth < 0) return true;
-    } else if (c === '!' && depth === 0) return true;
+      // (a closer that matches no opener, or not the last one: (a] and
+      // f(] are unsupported, black box 31.0.1)
+      if (open.pop() !== c) return true;
+    } else if (c === '!' && open.length === 0) return true;
   }
   return false;
 }
