@@ -1309,12 +1309,15 @@ function styleQueries31(text, raw, proto) {
         const value = text.slice(vs, ve);
         const rawValue = raw.slice(vs, ve);
         if (declaration.startsWith('--')) {
-          // (!important one space after the value: --x: a !important)
-          const important = IMPORTANT_END.exec(value);
-          const end = important === null ? value.length : important.index;
-          const priority = important === null ? '' : ' !important';
-          declaration += `: ${cssTrim(value.slice(0, end))}${priority}`;
-          written += `: ${cssTrim(rawValue.slice(0, end))}${priority}`;
+          // (!important one space after the value, and the comments
+          // before it left out: --x: a/**/!important is --x: a
+          // !important; an escaped ! is none, --x: A\!important; both
+          // strings cut at the same offsets; #387 review)
+          const important = importantStart(value);
+          const priority = important < 0 ? '' : ' !important';
+          const [vs, ve] = important < 0 ? [0, value.length] : cssSpan(value, 0, important);
+          declaration += `: ${value.slice(vs, ve)}${priority}`;
+          written += `: ${rawValue.slice(vs, ve)}${priority}`;
         } else {
           // (a property of the standard: its value as a style rule reads
           // it, the name in lowercase; as written where it is none, no
@@ -1352,6 +1355,14 @@ function styleQueries31(text, raw, proto) {
   return [out, raw === text ? out : outRaw + raw.slice(from)];
 }
 const IMPORTANT_END = /!\s*important\s*$/i;
+// Where a value's !important starts (its ! not escaped), or -1.
+function importantStart(value) {
+  const m = IMPORTANT_END.exec(value);
+  if (m === null) return -1;
+  let slashes = 0;
+  while (value[m.index - 1 - slashes] === '\\') slashes++;
+  return slashes % 2 === 0 ? m.index : -1;
+}
 // Whether a value has a ; { or } outside strings (no one declaration).
 function declarationEnd(value) {
   for (let k = 0; k < value.length; k++) {
