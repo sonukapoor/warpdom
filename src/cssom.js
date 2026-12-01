@@ -1436,9 +1436,11 @@ function styleQueries31(text, raw, proto) {
   return [out, raw === text ? out : outRaw + raw.slice(from)];
 }
 const IMPORTANT_END = /!\s*important\s*$/i;
-// One identifier (escapes in it), as a style() query's name alone.
+// One identifier (escapes in it), as a style() query's name alone. (A hex
+// escape takes all its digits, up to six: read one way only, so a name
+// rejected is rejected in bounded time; #387 review)
 const STYLE_NAME =
-  /^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\[^\n\r\f0-9a-fA-F]))(?:[\w\u0080-\uffff-]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\[^\n\r\f0-9a-fA-F])*$/;
+  /^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n]?|\\[^\n\r\f0-9a-fA-F]))(?:[\w\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n]?|\\[^\n\r\f0-9a-fA-F])*$/;
 // Where a value's !important starts (its ! not escaped), or -1.
 function importantStart(value) {
   const m = IMPORTANT_END.exec(value);
