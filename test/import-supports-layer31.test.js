@@ -26,6 +26,11 @@ parity(
       '"a.css" supports(display:block) layer(1x) print',
       '"a.css" supports(a:b) layer() print',
       '"a.css" supports(a:b) layerx',
+      // (media with comments after them, as written; #379 review)
+      '"a.css" supports(display:block) layer(x) (x:a/**/b)',
+      '"a.css" supports(display:block) layer (x:a/**/b)',
+      '"a.css" supports(display:block)/**/layer(x)/**/(x:a/**/b), print',
+      '"a.css" layer(x) supports(display:block) (x:a/**/b)',
     ].map((prelude) => {
       d.head.innerHTML = `<style>@import ${prelude}; q {}</style>`;
       return [...d.styleSheets[0].cssRules].map((r) => [r.cssText, r.layerName, r.supportsText, r.media?.mediaText]);

@@ -1014,12 +1014,21 @@ function rawImportMedia(raw, parts) {
     if (i === 0) return media;
   }
   i = skipSpace(i);
-  if (parts.layerName !== null) {
-    i += 5;
-    if (blanked[i] === '(') i = groupEnd(blanked, i) + 1;
+  // (in the order written: supports() may come before the layer; #379
+  // review)
+  let layer = parts.layerName !== null;
+  let supports = parts.supportsText !== null;
+  while (layer || supports) {
+    if (layer && /^layer\b/i.test(blanked.slice(i, i + 6))) {
+      layer = false;
+      i += 5;
+      if (blanked[i] === '(') i = groupEnd(blanked, i) + 1;
+    } else if (supports && /^supports\(/i.test(blanked.slice(i, i + 9))) {
+      supports = false;
+      i = groupEnd(blanked, i + 8) + 1;
+    } else return media;
     i = skipSpace(i);
   }
-  if (parts.supportsText !== null) i = skipSpace(groupEnd(blanked, i + 8) + 1);
   const written = text.slice(i, cssTrimEnd(blanked).length);
   return cssTrim(urlNamesRead(preludeWithoutComments31(written))) === media ? written : media;
 }
