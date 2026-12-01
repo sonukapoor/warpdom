@@ -313,7 +313,9 @@ function escapedUrlStart(text, open, quoted = false) {
 }
 // Text with each url( whose name has escapes written url(, as jsdom 31
 // reads @import u\72l(x.css), u\72l("x.css") and @namespace u\72l(x)
-// (#358); strings and their contents as they are.
+// (#358); strings, comments and their contents as they are. (A quote in a
+// comment starts no string, and an unquoted url() is one token whatever
+// its name: url(/*) has no comment; #369 review.)
 export function urlNamesRead(text) {
   if (!text.includes('\\')) return text;
   let out = '';
@@ -324,11 +326,15 @@ export function urlNamesRead(text) {
       i++;
       while (i < text.length && text.charCodeAt(i) !== c) i += text.charCodeAt(i) === 92 ? 2 : 1;
     } else if (c === 92) i++;
-    else if (c === 40) {
+    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+    } else if (c === 40) {
       const start = escapedUrlStart(text, i, true);
-      if (start === -1) continue;
-      out += `${text.slice(from, start)}url`;
-      from = i;
+      if (start !== -1) {
+        out += `${text.slice(from, start)}url`;
+        from = i;
+      }
       // (an unquoted one is one token: its contents are no strings)
       const end = urlTokenEnd(text, i, true);
       if (end !== -1) i = end - 1;
