@@ -103,7 +103,7 @@ for (const jsdom of [29, 30]) {
   );
 
   parity(
-    `jsdom ${jsdom}: a media query with a mismatched closer, set and appended`,
+    `jsdom ${jsdom}: a media query with a mismatched closer, set, appended and deleted`,
     (w) => {
       const d = w.document;
       d.head.innerHTML = '<style>@media print { }</style>';
@@ -114,6 +114,15 @@ for (const jsdom of [29, 30]) {
       list.appendMedium('[b)');
       list.appendMedium('(c])');
       out.push(list.mediaText);
+      for (const medium of ['(a])', 'tv']) {
+        list.mediaText = '(a]), tv';
+        try {
+          list.deleteMedium(medium);
+          out.push(list.mediaText);
+        } catch (e) {
+          out.push(e.name);
+        }
+      }
       return out;
     },
     { jsdom },

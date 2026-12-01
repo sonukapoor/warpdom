@@ -3498,7 +3498,11 @@ export const CSSOM_INTERFACES = [
         if (sources !== null) medium = String(medium);
         if (sources !== null && splitMedia(urlNamesRead(medium)).length !== 1) return;
         const key = mediumKeyOf(this, sources);
-        const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(cssTrim(medium)));
+        const m = key(
+          sources === null
+            ? normalizeMedium(medium, MEDIA30.has(Object.getPrototypeOf(this)))
+            : serializeMedium31(cssTrim(medium)),
+        );
         let removed = false;
         for (let i = list.length - 1; i >= 0; i--)
           if (key(list[i]) === m) {
