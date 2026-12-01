@@ -339,7 +339,8 @@ Not modeled:
 - keyframes rules before jsdom 29
   ([#208](https://github.com/sonukapoor/warpdom/issues/208)): `keyText`
   keeps `from` and `to` as written (`FROM`; warpdom: `0%` and `100%`), and
-  `cssText` spans several lines. In jsdom 20 to 27.0.1, `@page` is a
+  `cssText` spans several lines and keeps a vendor prefix as written
+  (`@-webkit-keyframes`; warpdom: `@keyframes`). In jsdom 20 to 27.0.1, `@page` is a
   `CSSStyleRule`, and `CSSKeyframesRule` has no `length`, indices,
   `findRule`, `appendRule` or `deleteRule` (calling `appendRule()` throws
   a `TypeError`). In jsdom 27.1 to 28, `appendRule('bogus')`

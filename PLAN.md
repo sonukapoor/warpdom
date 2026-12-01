@@ -10388,6 +10388,25 @@ it became media (`not all`).
   measured from jsdom where it logs a parse error).
 - Not here: jsdom 26 to 30 read this order in other ways (listed on #366).
 
+## 2026-12-01: deleteMedium() by version, and vendor-prefixed @keyframes (branch fix/378-deletemedium-prefixed-keyframes, items 1 and 2 of #378)
+
+Black box, jsdom 20.0.3 to 31.0.1.
+
+- `MediaList.deleteMedium()`: before 29, it removes the first medium
+  written exactly as given (`PRINT` and ` print` remove nothing from
+  `print`) and never throws. 29 and 30 remove the first medium that is the
+  same query, and throw `NotFoundError` when there is none. 31 removes
+  every one, and throws except for an empty medium. warpdom removed every
+  match and threw in all profiles.
+- `@-o-keyframes` rules are dropped by jsdom 29 and 30; 31 drops
+  `@-moz-keyframes` too (`insertRule()` throws `SyntaxError`). Before 29
+  all three prefixes are kept, written with their prefix as given: that is
+  part of the documented keyframes `cssText` difference before 29 (#208),
+  now noted in docs/differences.md, not modeled.
+- Tests: `test/keyframes-prefixed-delete-medium.test.js`, parity with
+  jsdom 20, 22, 24, 27, 28, 29 and 31.
+- Left in #378: jsdom 31's `style()` values in container queries (item 3).
+
 ## 2026-12-01: container style() values, jsdom 31 profile (branch fix/378-container-style-values, item 3 of #378)
 
 Black box, jsdom 31.0.1. In a container `style()` query, jsdom writes a

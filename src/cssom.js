@@ -668,6 +668,7 @@ export const RULE_TYPES = {
 };
 
 const KEYFRAMES = new Set(['keyframes', '-webkit-keyframes', '-moz-keyframes', '-o-keyframes']);
+const DROPPED_KEYFRAMES = new Set(['-moz-keyframes', '-o-keyframes']);
 const MARGINS = new Set([
   'top-left-corner',
   'top-left',
@@ -1584,6 +1585,11 @@ function createRule(protos, record, sheet, parentRule) {
     const selector = pageSelector(prelude, RULES31.has(protos.CSSRule));
     return selector === null ? null : pageRule(protos, selector, body, sheet, parentRule);
   } else if (KEYFRAMES.has(at) && body !== null) {
+    // (jsdom 29 and 30 drop @-o-keyframes, 31 @-moz-keyframes too; black
+    // box 29.1.1, 30.1.3, 31.0.1, #378)
+    if (OWN_CSSOM.has(protos.CSSRule) && DROPPED_KEYFRAMES.has(at)) {
+      if (at === '-o-keyframes' || RULES31.has(protos.CSSRule)) return null;
+    }
     const name = RULES31.has(protos.CSSRule) ? keyframesName31(prelude) : prelude;
     if (name === null) return null;
     rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name, indexed: 0 });
@@ -3488,6 +3494,17 @@ export const CSSOM_INTERFACES = [
         const list = state(this).list;
         required(arguments.length, 1, 'MediaList', 'deleteMedium');
         const sources = state(this).sources;
+        const proto = Object.getPrototypeOf(this);
+        // (before jsdom 29: the first medium written exactly so, and
+        // nothing thrown when there is none; 29 and 30: the first that is
+        // the same query; 31: every one. Black box 20.0.3 to 31.0.1, #378)
+        if (!MEDIA30.has(proto) && !MEDIA31.has(proto)) {
+          const i = list.indexOf(String(medium));
+          if (i < 0) return;
+          list.splice(i, 1);
+          cssomChanges.rev++;
+          return;
+        }
         // (jsdom 31: converted once; an argument of more than one query
         // removes nothing)
         if (sources !== null) medium = String(medium);
@@ -3495,13 +3512,19 @@ export const CSSOM_INTERFACES = [
         const key = mediumKeyOf(this, sources);
         const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(cssTrim(medium)));
         let removed = false;
-        for (let i = list.length - 1; i >= 0; i--)
+        for (let i = 0; i < list.length; i++)
           if (key(list[i]) === m) {
             list.splice(i, 1);
             sources?.splice(i, 1);
             removed = true;
+            if (sources === null) break;
+            i--;
           }
-        if (!removed) throw domError(`Failed to delete '${medium}'.`, 'NotFoundError');
+        if (!removed) {
+          // (jsdom 31 throws for no empty medium)
+          if (sources !== null && cssTrim(medium) === '') return;
+          throw domError(`Failed to delete '${medium}'.`, 'NotFoundError');
+        }
         cssomChanges.rev++;
       },
       toString() {
