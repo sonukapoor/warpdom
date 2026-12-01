@@ -103,8 +103,10 @@ function skipToken(text, i, escapedName = false) {
 }
 
 // The index of the first `{` or `;` at depth 0 from i (or the end).
-function preludeEnd(text, i, escapedName = false) {
-  if (escapedName) return preludeEnd31(text, i);
+// matched: closers matched by kind, as jsdom 29 and later read them
+// (preludeEnd31; #375).
+function preludeEnd(text, i, escapedName = false, matched = false) {
+  if (escapedName || matched) return preludeEnd31(text, i, escapedName);
   let depth = 0;
   while (i < text.length) {
     const next = skipToken(text, i, escapedName);
@@ -121,26 +123,30 @@ function preludeEnd(text, i, escapedName = false) {
   return text.length;
 }
 
-// preludeEnd as jsdom 31 reads a prelude (black box, 31.0.1; #366): a ( [
-// or { is closed only by its own closer (CSS Syntax), another closer is a
-// token, so x(] { } q {} leaves the ( open to the end and no rule is
-// read. waiting: the closers of the blocks open, innermost last.
-function preludeEnd31(text, i) {
+// preludeEnd as jsdom 29 and later read a prelude (black box, 29.1.1 to
+// 31.0.1; #366, #375): a ( [ or { is closed only by its own closer (CSS
+// Syntax), another closer is a token, so x(] { } q {} leaves the ( open to
+// the end and no rule is read. waiting: the closers of the blocks open,
+// innermost last. escapedName: jsdom 31's url names (skipToken).
+function preludeEnd31(text, i, escapedName = true) {
   let waiting = null;
-  let closer = '';
-  while (i < text.length) {
-    const next = skipToken(text, i, true);
-    if (next !== i) {
-      i = next;
-      continue;
+  let closer = 0; // the char code of the closer waited for (0: none)
+  for (; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    // (skipToken only where an escape, comment, url( or string can start)
+    if (c === 92 || c === 47 || c === 40 || c === 34 || c === 39) {
+      const next = skipToken(text, i, escapedName);
+      if (next !== i) {
+        i = next - 1;
+        continue;
+      }
     }
-    const c = text[i];
-    if (c === '(' || c === '[' || (c === '{' && closer !== '')) {
-      if (closer !== '') (waiting ??= []).push(closer);
-      closer = c === '(' ? ')' : String.fromCharCode(c.charCodeAt(0) + 2);
-    } else if (c === closer) closer = waiting?.pop() ?? '';
-    else if (closer === '' && (c === '{' || c === ';')) return i;
-    i++;
+    if (c === 40 || c === 91 || (c === 123 && closer !== 0)) {
+      if (closer !== 0) (waiting ??= []).push(closer);
+      // (the closer of ( [ {: ) ] })
+      closer = c === 40 ? 41 : c + 2;
+    } else if (c === closer) closer = waiting?.pop() ?? 0;
+    else if (closer === 0 && (c === 123 || c === 59)) return i;
   }
   return text.length;
 }
@@ -335,7 +341,7 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
       i++;
       continue;
     }
-    const end = preludeEnd(text, i, css31);
+    const end = preludeEnd(text, i, css31, nested);
     const raw = text.slice(i, end);
     const prelude = css31 ? cssTrim(stripComments(raw)) : stripComments(raw).trim();
     let body = null;
@@ -396,6 +402,19 @@ const COMMENTS_KEPT30 = {
   '-moz-keyframes': true,
   scope: false,
 };
+// The at-rules jsdom 29 and 30 keep with an empty block when they have none.
+const BLOCK_AT30 = new Set([
+  'media',
+  'supports',
+  'container',
+  'scope',
+  'font-face',
+  'page',
+  'counter-style',
+  'keyframes',
+  '-webkit-keyframes',
+  '-moz-keyframes',
+]);
 const LEADING_COMMENTS = /^(?:[ \t\n\r\f]+|\/\*[\s\S]*?\*\/)*/;
 const LAYER_NAME28 = /^-?[A-Za-z_][\w-]*(?:\.-?[A-Za-z_][\w-]*)*$/;
 const LAYER_NAME30 =
@@ -1399,8 +1418,7 @@ function createRule(protos, record, sheet, parentRule) {
     } else rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule);
     return rule;
   }
-  const { body } = record;
-  let { at, prelude } = record;
+  let { at, prelude, body } = record;
   // (jsdom 27.1 to 30: a comment ends the at-keyword, as in 31, so
   // @media/**/print is @media and @med/**/ia no rule; before 27.1 the
   // comments are gone first, @med/**/ia is @media; #366)
@@ -1417,6 +1435,10 @@ function createRule(protos, record, sheet, parentRule) {
       prelude = (COMMENTS_KEPT30[at] ? text : stripComments(text, ' ')).trim();
     }
   }
+  // (jsdom 29 and 30: a block at-rule with no block, at the end of the
+  // sheet or before a ;, has an empty one: @media print; is @media print
+  // { }; #375)
+  if (body === null && OWN_CSSOM.has(protos.CSSRule) && !RULES31.has(protos.CSSRule) && BLOCK_AT30.has(at)) body = '';
   let rule;
   if (at === 'media' && body !== null) {
     rule = makeRule(protos, 'CSSMediaRule', sheet, parentRule, {});
