@@ -37,7 +37,9 @@ const results = new Map();
 export function ruleSelector28(text, hasPrefix) {
   text = String(text);
   const trimmed = text.trim();
-  if (PLAIN.test(trimmed)) return trimmed;
+  // (an empty :is() drops the selector also in an attribute value:
+  // [title=":is()"]; #384 review)
+  if (PLAIN.test(trimmed) && !(trimmed.includes(')') && EMPTY_LOGICAL.test(trimmed))) return trimmed;
   if (text.includes('|')) return checked(text, hasPrefix);
   let result = results.get(text);
   if (result === undefined) {
@@ -48,7 +50,19 @@ export function ruleSelector28(text, hasPrefix) {
   return result;
 }
 
+// (a selector nested too deeply for the stack is dropped, as jsdom drops
+// one: its limit is its stack's too, 1,999 :is() in 27.4.0 and 28.1.0;
+// #384 review)
 function checked(text, hasPrefix) {
+  try {
+    return check(text, hasPrefix);
+  } catch (e) {
+    if (e instanceof RangeError) return null;
+    throw e;
+  }
+}
+
+function check(text, hasPrefix) {
   // (comments gone, outside strings; each line break a space)
   let source = withoutComments(text);
   if (LINE_BREAK.test(source)) source = source.replace(LINE_BREAKS, ' ');

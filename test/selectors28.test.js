@@ -139,6 +139,11 @@ const SELECTORS = [
   'p:is(a /* ) */)',
   'p:is(> a, + b)',
   'p:not(.a.)',
+  // ... also in an attribute value
+  `[title=':is()']`,
+  '[title=":is()" i]',
+  '[title=":is()"]',
+  '[title=":not( )"]',
   // ... after another pseudo-class without (), its name taken in
   'p:hover:is(a,b)',
   'p:hover:not(a,b)',
@@ -299,6 +304,25 @@ for (const jsdom of [27, 28]) {
         } catch (e) {
           out.push(e.name);
         }
+      }
+      return out;
+    }),
+    { jsdom },
+  );
+
+  parity(
+    `jsdom ${jsdom}: a selector nested too deeply is dropped`,
+    quiet((w) => {
+      const d = w.document;
+      const selector = `p${':is('.repeat(20000)}a${')'.repeat(20000)}`;
+      d.head.innerHTML = '<style></style>';
+      d.head.firstChild.textContent = `${selector} { } z { }`;
+      const out = [d.styleSheets[0].cssRules.length];
+      try {
+        d.styleSheets[0].insertRule(`${selector} { }`);
+        out.push('inserted');
+      } catch (e) {
+        out.push(e.name);
       }
       return out;
     }),
