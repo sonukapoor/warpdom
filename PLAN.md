@@ -10442,6 +10442,32 @@ Not here:
   `q {} p ; s {}` is `q { }, p ; s { }` (26, 29, 30) or `q { }` (31).
   warpdom reads `s { }` (#381).
 
+## 2026-12-01: at-rule preludes jsdom 29 and 30 take as written (branch fix/372-prelude-validation-30, #372)
+
+Black box, jsdom 29.1.1 and 30.1.3 (the same everywhere checked).
+
+- `@page`: the prelude is the `selectorText`, as written and trimmed,
+  comments and case kept, not checked (`@page ! {}` is kept). warpdom
+  checked it as page selectors.
+- `@counter-style`: any prelude is the name, as written (comments too,
+  escapes not read). `cssText` writes it as `CSS.escape()` writes it
+  (`1a` is `\31 a`), or as a string where it is `none`, `decimal`, `disc`,
+  `square`, `circle`, `disclosure-open`, `disclosure-closed`, `default` or
+  a CSS-wide keyword, in any case. An empty block is `{  }`, also in 27.1
+  and 28 (whose names are not modeled here).
+- `@container`: a name with no query is no rule; a name and its query are
+  written one space apart; `none` is no name.
+- An empty `@font-face` is `@font-face {  }`; an unnamed `@keyframes` is
+  `@keyframes  {`, before 31 (27.1 and 28 too).
+- A media query whose `(` or `[` is closed by the other closer is
+  `not all` (`@media (a]), print` is `not all, print`), also through
+  `mediaText` and `appendMedium()`.
+- Tests: `test/prelude-validation30.test.js` (fails on main: 8 of 8).
+
+Found, not modeled: jsdom 27.1 and 28 keep `@counter-style` names that
+warpdom drops (`1a`, `none`, as written) and write its descriptors without
+the last semicolon (`{ system: cyclic }`).
+
 ## 2026-12-01: style rule selectors, jsdom 27.1 to 28 profiles (branch fix/380-selector-validation-27-28, #380)
 
 Black box, jsdom 27.4.0 and 28.1.0. In a sheet and in `insertRule()`,
