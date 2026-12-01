@@ -10373,6 +10373,21 @@ sheets in another way (an at-rule with no block at the end of a sheet is
 kept with an empty block: `@media print` is `@media print { }`), and 28
 drops only the rule itself (#375).
 
+## 2026-12-01: @import with supports() before layer, jsdom 31 profile (branch fix/366-import-supports-layer, part of #366)
+
+Black box, jsdom 31.0.1. jsdom reads an `@import` layer written after
+`supports()` too, and writes it first: `@import "a.css" supports(x:y)
+layer(a) print` is `@import url("a.css") layer(a) supports(x:y) print`
+(the `layer` keyword the same). Only one layer is read: a second
+`layer()` is media. warpdom read the layer only before `supports()`, so
+it became media (`not all`).
+
+- Done: `importLayer` reads the layer; `importParts` reads it again after
+  `supports()` in the jsdom 31 profile when there was none before.
+- Tests: `test/import-supports-layer31.test.js` (parity, and values
+  measured from jsdom where it logs a parse error).
+- Not here: jsdom 26 to 30 read this order in other ways (listed on #366).
+
 ## 2026-12-01: style rule selectors, jsdom 27.1 to 28 profiles (branch fix/380-selector-validation-27-28, #380)
 
 Black box, jsdom 27.4.0 and 28.1.0. In a sheet and in `insertRule()`,
