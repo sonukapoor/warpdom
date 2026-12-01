@@ -44,3 +44,26 @@ test('jsdom 31: a closer later in @import media makes that query not all', () =>
   assert.deepEqual(rules(L`@import "a.css" \) print; q {}`), ['@import url("a.css") not all;', 'q { }']);
   assert.deepEqual(rules('@media ) print { q {} }'), ['@media not all {\n  q { }\n}']);
 });
+
+// (a closer in a string or escaped in supports() is in the condition, so
+// it is no stray closer after it; #374 review)
+test('jsdom 31: a closer in a string or escape inside supports() ends nothing', () => {
+  assert.deepEqual(rules(L`@import "a.css" supports(--x:\)); q {}`), [L`@import url("a.css") supports(--x:\));`, 'q { }']);
+  assert.deepEqual(rules(L`@import "a.css" supports(--x:\)) print; q {}`), [
+    L`@import url("a.css") supports(--x:\)) print;`,
+    'q { }',
+  ]);
+  assert.deepEqual(rules('@import "a.css" supports(--x: "))") print; q {}'), [
+    '@import url("a.css") supports(--x: "))") print;',
+    'q { }',
+  ]);
+  assert.deepEqual(rules('@import "a.css" layer(x) supports(--x: ")") ) print; q {}'), ['q { }']);
+});
+
+// (a closer of another kind inside layer() or supports() drops the rule
+// too; #374 review)
+test('jsdom 31: a mismatched closer inside layer() or supports() drops the rule', () => {
+  for (const prelude of ['layer(a]) print', 'supports(--x:]) print', 'supports(--x:(])) print']) {
+    assert.deepEqual(rules(`@import "a.css" ${prelude}; q {}`), ['q { }'], prelude);
+  }
+});

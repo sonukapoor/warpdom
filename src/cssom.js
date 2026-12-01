@@ -782,9 +782,19 @@ function keyText(selector) {
 }
 
 // The text inside name( ... ) at the start of text, and what follows.
-function functionAt(text, name, trim = (t) => t.trim()) {
+// (css31: jsdom 31's, closers in strings and escapes skipped, each closer
+// matching the last opener: supports(--x: ")") is one function; #374
+// review)
+function functionAt(text, name, trim = (t) => t.trim(), css31 = false) {
   const open = new RegExp(`^${name}\\(`, 'i').exec(text);
   if (!open) return null;
+  if (css31) {
+    const end = matchedEnd31(text, open[0].length - 1);
+    // (a closer of another kind inside drops the rule: layer(a]))
+    if (end === -2) return false;
+    if (end === -1) return null;
+    return { inner: trim(text.slice(open[0].length, end)), after: trim(text.slice(end + 1)) };
+  }
   let depth = 0;
   for (let i = open[0].length - 1; i < text.length; i++) {
     if (text[i] === '(') depth++;
@@ -804,7 +814,8 @@ function importParts(prelude, css31 = false) {
   let rest = trim(css31 ? m[6] : m[5]);
   let layerName = null;
   let supportsText = null;
-  const layer = functionAt(rest, 'layer', trim);
+  const layer = functionAt(rest, 'layer', trim, css31);
+  if (layer === false) return null;
   if (layer && (css31 ? IMPORT_LAYER31 : IMPORT_LAYER).test(layer.inner)) {
     layerName = layer.inner;
     rest = layer.after;
@@ -812,7 +823,8 @@ function importParts(prelude, css31 = false) {
     layerName = '';
     rest = trim(rest.slice(5));
   }
-  const supports = functionAt(rest, 'supports', trim);
+  const supports = functionAt(rest, 'supports', trim, css31);
+  if (supports === false) return null;
   if (supports) {
     supportsText = supports.inner;
     rest = supports.after;
@@ -874,7 +886,8 @@ function withoutUrlModifiers31(text) {
 }
 // The index of the closer of the (, [ or { at open, each closer matching
 // the last opener (strings, escapes and unquoted urls skipped: x(url(b[))
-// is one function; #370 review), or -1.
+// is one function; #370 review), -1 when it is not closed, or -2 at a
+// closer of another kind.
 const CLOSER31 = { '(': ')', '[': ']', '{': '}' };
 function matchedEnd31(text, open) {
   const expected = [];
@@ -887,7 +900,7 @@ function matchedEnd31(text, open) {
     } else if (c === '(' && i > open && urlTokenEnd(text, i, true) !== -1) i = urlTokenEnd(text, i, true) - 1;
     else if (CLOSER31[c] !== undefined) expected.push(CLOSER31[c]);
     else if (c === ')' || c === ']' || c === '}') {
-      if (expected.pop() !== c) return -1;
+      if (expected.pop() !== c) return -2;
       if (expected.length === 0) return i;
     }
   }
