@@ -48,7 +48,10 @@ test('jsdom 31: a closer later in @import media makes that query not all', () =>
 // (a closer in a string or escaped in supports() is in the condition, so
 // it is no stray closer after it; #374 review)
 test('jsdom 31: a closer in a string or escape inside supports() ends nothing', () => {
-  assert.deepEqual(rules(L`@import "a.css" supports(--x:\)); q {}`), [L`@import url("a.css") supports(--x:\));`, 'q { }']);
+  assert.deepEqual(rules(L`@import "a.css" supports(--x:\)); q {}`), [
+    L`@import url("a.css") supports(--x:\));`,
+    'q { }',
+  ]);
   assert.deepEqual(rules(L`@import "a.css" supports(--x:\)) print; q {}`), [
     L`@import url("a.css") supports(--x:\)) print;`,
     'q { }',
