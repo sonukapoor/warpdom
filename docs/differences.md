@@ -765,6 +765,12 @@ Computed values not modeled:
   `inherit` chains through style sheet rules differ as well (a rule that
   matches both the parent and the child, or a parent whose `currentcolor`
   comes from a style sheet)
+- a shorthand in a container `style()` query ([#378](https://github.com/sonukapoor/warpdom/issues/378)): jsdom 31
+  writes its value in a form of its own, neither as written nor as
+  `getPropertyValue()` gives it (`style(margin: 1px 1px)` stays,
+  `style(transition: all 1s)` is `style(transition: 1s all)`,
+  `style(flex: 1)` stays). warpdom keeps a valid shorthand's value as
+  written; a longhand's value is written as jsdom writes it
 
 jsdom 27.1 and later parse style sheets with the cssstyle that
 `@acemir/cssom` finds, so with an older cssstyle installed beside it

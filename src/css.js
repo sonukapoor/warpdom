@@ -58,7 +58,7 @@ import {
   replayBox,
   writeBox,
 } from './box-declarations.js';
-import { set31, remove31, value31, priority31, serialize31, dropped31, longhandsOf31 } from './css31.js';
+import { set31, remove31, value31, priority31, serialize31, dropped31, longhandsOf31, alias31 } from './css31.js';
 import { canonical31 } from './declared31.js';
 import { closed31, parseBlockContents31, parseDeclarationList31, parseValue31, trimmed31 } from './parse31.js';
 import { hasVarReference } from './var-substitution.js';
@@ -4922,6 +4922,20 @@ export function supportsDeclarationOf(protos) {
     }
     return supportsDeclaration(property, value, mode, surface);
   };
+}
+
+// One declaration as a style rule of the profile reads it (jsdom 31's
+// container style() queries; #378): { value, important }, the value as
+// getPropertyValue() writes it, null for a shorthand's (jsdom writes a
+// shorthand's value its own way: margin: 1px 1px, transition: 1s all);
+// null where it is no valid declaration. proto: CSSStyleProperties.
+export function declaredOne(proto, name, value) {
+  const style = declarationBlock(proto, `${name}: ${value}`, null);
+  const { decls } = styleState(style);
+  if (decls.size === 0) return null;
+  const key = name.toLowerCase();
+  const shorthand = longhandsOf31(decls, alias31(key));
+  return { value: shorthand ? null : value31(decls, key), important: priority31(decls, key) === 'important' };
 }
 
 // A <supports-condition> (CSS Conditional Rules): not / and / or, (decl),
