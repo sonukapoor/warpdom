@@ -1179,6 +1179,58 @@ for (const jsdom of [28, 30]) {
   );
 }
 
+// An @import rule's style sheet href when its <style> sheet lost its owner
+// node (text replaced or element removed) and when its URL does not parse.
+for (const jsdom of [28, 29, 30, 31]) {
+  parity(
+    `@import styleSheet.href without owner node and with unparsable URL (jsdom ${jsdom})`,
+    (w) => {
+      const st = w.document.createElement('style');
+      st.textContent = '@import url(r.css); @import url("http://["); @import url(d.css);';
+      w.document.head.appendChild(st);
+      const [r, bad, d] = st.sheet.cssRules;
+      st.textContent = 'a {}';
+      void st.sheet;
+      const afterReplace = [r.styleSheet.href, bad.styleSheet.href];
+      st.remove();
+      void st.sheet;
+      return [afterReplace, d.styleSheet.href];
+    },
+    { jsdom },
+  );
+}
+
+for (const jsdom of [29, 30, 31]) {
+  parity(
+    `@import styleSheet.href uses base element when sheet loses owner node (jsdom ${jsdom})`,
+    (w) => {
+      const base = w.document.createElement('base');
+      base.href = 'http://localhost:3000/sub/page';
+      w.document.head.appendChild(base);
+      const st = w.document.createElement('style');
+      st.textContent = '@import url(r.css);';
+      w.document.head.appendChild(st);
+      const [r] = st.sheet.cssRules;
+      st.textContent = 'a {}';
+      void st.sheet;
+      return r.styleSheet.href;
+    },
+    { jsdom },
+  );
+
+  parity(
+    `@import styleSheet.href against about:blank (jsdom ${jsdom})`,
+    (w) => {
+      const st = w.document.createElement('style');
+      st.textContent = '@import url(r.css);';
+      w.document.head.appendChild(st);
+      const [r] = st.sheet.cssRules;
+      return r.styleSheet.href;
+    },
+    { jsdom, url: 'about:blank' },
+  );
+}
+
 // Before jsdom 27.1.0 a grouping rule's cssRules can be another rule's list,
 // which both rules then share.
 for (const jsdom of [22, 26]) {
