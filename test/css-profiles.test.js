@@ -4004,6 +4004,10 @@ test('style: a long list of zeros written otherwise is checked quickly (jsdom 27
   for (const name of ['stroke-dasharray', '--x']) {
     const value = Array(4000).fill('0.0').join(' ');
     const d = w.document.createElement('div');
+    // (warmed up with another long value first: what is timed is the
+    // check, not the first, unoptimized run, which took over 150 ms on a
+    // busy CI runner; a value given again is cached, so another one)
+    d.style.setProperty(name, Array(4000).fill('0.00').join(' '));
     const start = performance.now();
     d.style.setProperty(name, value);
     const elapsed = performance.now() - start;
