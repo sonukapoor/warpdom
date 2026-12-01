@@ -41,3 +41,13 @@ test('jsdom 31: a prelude block closed by its own closer ends where it did', () 
   assert.deepEqual(rules('q {} @media (a]) { r {} } s {}'), ['q { }', '@media not all {\n  r { }\n}', 's { }']);
   assert.deepEqual(rules(L`q {} p \( { } s {}`), ['q { }', L`p \( { }`, 's { }']);
 });
+
+// (at the start of a sheet, an @import whose prelude takes in the rest is
+// kept, its media not all; the rules after it are gone; #376 review)
+test('jsdom 31: a leading statement whose prelude block is left open', () => {
+  assert.deepEqual(rules('@import "a" x(]; s {}'), ['@import url("a") not all;']);
+  assert.deepEqual(rules('@import "a.css" layer(a(]) print; q {}'), ['@import url("a.css") not all;']);
+  assert.deepEqual(rules('@namespace x(]; s {}'), []);
+  assert.deepEqual(rules('@layer a(]; s {}'), []);
+  assert.deepEqual(rules('@import "a" print'), ['@import url("a") print;']);
+});
