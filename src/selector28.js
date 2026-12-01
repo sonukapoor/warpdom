@@ -12,8 +12,9 @@ const EMPTY_LOGICAL = /:(?:is|where|not|has)\(\s*\)/;
 const LOGICAL = new Set(['is', 'where', 'not', 'has']);
 // A selector that is only escapes (\70, \70\70) is not taken.
 const ONLY_ESCAPES = /^(?:\\(?:[0-9a-fA-F]{1,6}[ \t]?|[^0-9a-fA-F\r\n]))+$/;
-const LINE_BREAK = /[\r\n\f]/;
-const LINE_BREAKS = /\r\n|[\r\n\f]/g;
+// (a form feed is none: p\fq stays; #384 review)
+const LINE_BREAK = /[\r\n]/;
+const LINE_BREAKS = /\r\n|[\r\n]/g;
 const OPERATORS = ['=', '~=', '|=', '^=', '$=', '*='];
 const FLAG = /^\s+([iIsS])\s*$/;
 
@@ -22,7 +23,7 @@ const FLAG = /^\s+([iIsS])\s*$/;
 // elements without (), [name] and [name="value"], one combinator between
 // compounds, items joined with ", ".
 const N = '-?[_a-zA-Z][\\w-]*';
-const VALUE = '"[^"\\\\\\n\\]]*"';
+const VALUE = '"[^"\\\\\\r\\n\\]]*"';
 const COMPOUND = `(?:\\*|${N})?(?:[.#]${N}|::?${N}|\\[${N}(?:[~|^$*]?=${VALUE})?\\]|&)*`;
 // (an attribute selector already written so)
 const PLAIN_ATTRIBUTE = new RegExp(`^${N}[~|^$*]?=${VALUE}$`);
@@ -65,7 +66,12 @@ function checked(text, hasPrefix) {
 function check(text, hasPrefix) {
   // (comments gone, outside strings; each line break a space)
   let source = withoutComments(text);
-  if (LINE_BREAK.test(source)) source = source.replace(LINE_BREAKS, ' ');
+  if (LINE_BREAK.test(source)) {
+    // (one in a string, not escaped, drops the selector: [a="x
+    // y"]; #384 review)
+    if (lineBreakInString(source)) return null;
+    source = source.replace(LINE_BREAKS, ' ');
+  }
   const trimmed = source.trim();
   if (trimmed[0] === '\\' && ONLY_ESCAPES.test(trimmed)) return null;
   if (source.includes(')') && EMPTY_LOGICAL.test(source)) return null;
@@ -92,6 +98,23 @@ function withoutComments(text) {
     } else out += c;
   }
   return out;
+}
+
+function lineBreakInString(text) {
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") {
+      const end = stringEnd(text, i);
+      for (let j = i + 1; j < end; j++) {
+        // (an escaped line break continues the string, CR LF too)
+        if (text[j] === '\\') j += text[j + 1] === '\r' && text[j + 2] === '\n' ? 2 : 1;
+        else if (text[j] === '\r' || text[j] === '\n') return true;
+      }
+      i = end - 1;
+    }
+  }
+  return false;
 }
 
 // The index after the string starting at i (its end when not closed).
@@ -203,11 +226,12 @@ function complexSelector(text) {
   let named = false; // one of its parts more than an empty # or .
   for (let i = 0; i < text.length;) {
     const c = text[i];
-    if (c === ' ' || c === '\t' || c === '>' || c === '+' || c === '~') {
+    // (a form feed whitespace too, kept as written: p\fq; #384 review)
+    if (c === ' ' || c === '\t' || c === '\f' || c === '>' || c === '+' || c === '~') {
       if (compound && !named) return null;
       compound = false;
       named = false;
-      if (c !== ' ' && c !== '\t') {
+      if (c === '>' || c === '+' || c === '~') {
         if (combinator) return null;
         combinator = true;
       }
@@ -322,12 +346,12 @@ function attributeSelector(content) {
   }
   const name = content.slice(0, end);
   let i = end;
-  while (content[i] === ' ' || content[i] === '\t') i++;
+  while (content[i] === ' ' || content[i] === '\t' || content[i] === '\f') i++;
   if (i === content.length) return raw;
   const op = OPERATORS.find((o) => content.startsWith(o, i));
   if (op === undefined) return null;
   i += op.length;
-  while (content[i] === ' ' || content[i] === '\t') i++;
+  while (content[i] === ' ' || content[i] === '\t' || content[i] === '\f') i++;
   let value;
   let flag = '';
   if (content[i] === '"' || content[i] === "'") {

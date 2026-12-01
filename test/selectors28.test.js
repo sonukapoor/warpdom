@@ -39,6 +39,19 @@ const SELECTORS = [
   'p\r\nq',
   'p\n>\nq',
   'a\tb',
+  // ... a line break in a string drops the selector (not an escaped one);
+  // a form feed is whitespace, kept as written
+  '[a="x\ry"]',
+  '[a="x\ny"]',
+  "[a='x\r\ny']",
+  '[a="x\\\ny"]',
+  '[a="x\\\r\ny"]',
+  '[a="x\fy"]',
+  'p\fq',
+  'p \f q',
+  'p\f>q',
+  '.a\f.b',
+  '[a\f=b]',
   'a  b',
   'P  >  A',
   // names: escapes read, the name written as CSS.escape() writes it
