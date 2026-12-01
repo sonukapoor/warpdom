@@ -884,29 +884,40 @@ function importParts(prelude, css31 = false) {
   if (!m) return null;
   const trim = css31 ? cssTrim : (t) => t.trim();
   let rest = trim(css31 ? m[6] : m[5]);
-  let layerName = null;
   let supportsText = null;
-  const layer = functionAt(rest, 'layer', trim, css31);
+  let layer = importLayer(rest, trim, css31);
   if (layer === false) return null;
-  if (layer && (css31 ? IMPORT_LAYER31 : IMPORT_LAYER).test(layer.inner)) {
-    layerName = layer.inner;
-    rest = layer.after;
-  } else if ((css31 ? /^layer(?:[ \t\n\r\f]|$)/i : /^layer(\s|$)/i).test(rest)) {
-    layerName = '';
-    rest = trim(rest.slice(5));
-  }
-  const supports = functionAt(rest, 'supports', trim, css31);
+  const supports = functionAt(layer.rest, 'supports', trim, css31);
   if (supports === false) return null;
   if (supports) {
     supportsText = supports.inner;
     rest = supports.after;
-  }
+    // (jsdom 31: a layer after supports() too, written before it:
+    // supports(x:y) layer(a) is layer(a) supports(x:y); #366)
+    if (css31 && layer.name === null) {
+      layer = importLayer(rest, trim, css31);
+      if (layer === false) return null;
+      rest = layer.rest;
+    }
+  } else rest = layer.rest;
   // (jsdom 31: media that starts with a stray closer drops the rule, while
   // one later in the list makes only that query not all; #366)
   if (css31 && STRAY_CLOSER.test(rest)) return null;
   // (jsdom 31: a string's escapes read, "\\72" is r; #358)
   const href = css31 ? readEscapes(m[2] ?? m[3] ?? m[5]) : (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
-  return { href, layerName, supportsText, media: rest };
+  return { href, layerName: layer.name, supportsText, media: rest };
+}
+
+// An @import's layer at the start of rest: { name (null for none, '' for
+// the layer keyword), rest: what follows }, or false when the rule is
+// dropped (a closer of another kind in layer()).
+function importLayer(rest, trim, css31) {
+  const layer = functionAt(rest, 'layer', trim, css31);
+  if (layer === false) return false;
+  if (layer && (css31 ? IMPORT_LAYER31 : IMPORT_LAYER).test(layer.inner))
+    return { name: layer.inner, rest: layer.after };
+  if ((css31 ? /^layer(?:[ \t\n\r\f]|$)/i : /^layer(\s|$)/i).test(rest)) return { name: '', rest: trim(rest.slice(5)) };
+  return { name: null, rest };
 }
 
 const STRAY_CLOSER = /^[)\]}]/;
@@ -1022,12 +1033,21 @@ function rawImportMedia(raw, parts) {
     if (i === 0) return media;
   }
   i = skipSpace(i);
-  if (parts.layerName !== null) {
-    i += 5;
-    if (blanked[i] === '(') i = groupEnd(blanked, i) + 1;
+  // (in the order written: supports() may come before the layer; #379
+  // review)
+  let layer = parts.layerName !== null;
+  let supports = parts.supportsText !== null;
+  while (layer || supports) {
+    if (layer && /^layer\b/i.test(blanked.slice(i, i + 6))) {
+      layer = false;
+      i += 5;
+      if (blanked[i] === '(') i = groupEnd(blanked, i) + 1;
+    } else if (supports && /^supports\(/i.test(blanked.slice(i, i + 9))) {
+      supports = false;
+      i = groupEnd(blanked, i + 8) + 1;
+    } else return media;
     i = skipSpace(i);
   }
-  if (parts.supportsText !== null) i = skipSpace(groupEnd(blanked, i + 8) + 1);
   const written = text.slice(i, cssTrimEnd(blanked).length);
   return cssTrim(urlNamesRead(preludeWithoutComments31(written))) === media ? written : media;
 }
