@@ -383,11 +383,11 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
 // names may have non-ASCII characters and start with --, empty items are
 // left out (@layer a,,b; is a, b).
 // The at-rules whose prelude keeps its comments in jsdom 29 and 30 (true),
-// or has them as spaces (false). (@page and @counter-style keep theirs
-// too, but jsdom 29 and 30 do not validate those preludes as warpdom does;
-// not modeled.)
+// or has them as spaces (false).
 const COMMENTS_KEPT30 = {
   __proto__: null,
+  page: true,
+  'counter-style': true,
   media: true,
   supports: true,
   container: true,
@@ -615,14 +615,34 @@ const mediumKey = (query) => query.replace(/\s*([:()])\s*/g, '$1');
 const mediumKey30 = (query) => mediumKey(stripComments(query, ' ').trim().replace(/\s+/g, ' '));
 const same = (query) => query;
 
-function normalizeMedium(text) {
+// own30: jsdom 29 and 30's, where a ( or [ closed by the other closer is
+// not all ((a]); black box 29.1.1, 30.1.3, #372).
+function normalizeMedium(text, own30 = false) {
   const query = String(text).trim().replace(/\s+/g, ' ').toLowerCase();
+  if (own30 && closerMismatched(query)) return 'not all';
   // (jsdom 29 and 30: one with comments is read with them as spaces and
   // written with them, print/**/ is print/**/ and matches nothing,
   // foo/**/bar is not all; #366)
   if (query.includes('/*'))
     return validMediaQuery(stripComments(query, ' ').trim().replace(/\s+/g, ' ')) ? query : 'not all';
   return validMediaQuery(query) ? query : 'not all';
+}
+
+// Whether a ( or [ in the text is closed by the other closer (strings and
+// escapes skipped).
+function closerMismatched(text) {
+  const open = [];
+  for (let i = 0; i < text.length; i++) {
+    const next = skipToken(text, i);
+    if (next !== i) {
+      i = next - 1;
+      continue;
+    }
+    const c = text[i];
+    if (c === '(' || c === '[') open.push(c === '(' ? ')' : ']');
+    else if ((c === ')' || c === ']') && open.length > 0 && open.pop() !== c) return true;
+  }
+  return false;
 }
 
 // The queries of a media query list (commas outside parentheses).
@@ -1210,16 +1230,21 @@ function pageRule(protos, selector, body, sheet, parentRule) {
 // @container's prelude: [ <container-name> ]? <container-query>.
 // (rule: read for a rule, not the conditionText setter, which keeps
 // comments as given: jsdom 26's sets a/**/ as is; #373 review)
-function containerParts(prelude, rule = false) {
+// own30: jsdom 29 and 30's (black box 29.1.1, 30.1.3, #372): a name with
+// no query is no rule, none is no name, and a name and its query are one
+// space apart.
+function containerParts(prelude, rule = false, own30 = false) {
   const m = /^(-?[A-Za-z_][\w-]*)?\s*(.*)$/s.exec(prelude);
-  const named = m[1] && !/^(not|and|or)$/i.test(m[1]) && m[2] !== '';
+  const word = m[1] && !/^(not|and|or)$/i.test(m[1]);
+  if (own30 && word && m[2] === '') return null;
+  const named = word && m[2] !== '' && !(own30 && m[1].toLowerCase() === 'none');
   // (jsdom 29 and 30: a query of only comments is none, @container a/**/
   // is no rule; a name and its query one space apart, a/**/(x) is
   // a /**/(x); #366)
   const commented = rule && named && m[2].includes('/*');
   if (commented && stripComments(m[2]).trim() === '') return null;
   return {
-    conditionText: commented && m[2].startsWith('/*') ? `${m[1]} ${m[2]}` : prelude,
+    conditionText: (commented && m[2].startsWith('/*')) || (own30 && named) ? `${m[1]} ${m[2]}` : prelude,
     containerName: named ? m[1] : '',
     containerQuery: named ? m[2] : prelude,
   };
@@ -1459,7 +1484,8 @@ function createRule(protos, record, sheet, parentRule) {
     rule[S].supports31 = node;
   } else if (at === 'container' && body !== null) {
     const css31 = MEDIA31.has(protos.MediaList);
-    const parts = css31 ? containerParts31(withComments31(record, prelude)) : containerParts(prelude, true);
+    const own30 = OWN_CSSOM.has(protos.CSSRule);
+    const parts = css31 ? containerParts31(withComments31(record, prelude)) : containerParts(prelude, true, own30);
     if (parts === null) return null;
     rule = makeRule(protos, 'CSSContainerRule', sheet, parentRule, parts);
   } else if (at === 'scope' && body !== null) {
@@ -1486,10 +1512,13 @@ function createRule(protos, record, sheet, parentRule) {
       });
     }
   } else if (at === 'counter-style' && body !== null) {
+    // (jsdom 29 and 30 take any prelude as the name, as written, comments
+    // too; black box 29.1.1, 30.1.3, #372)
+    const own30 = OWN_CSSOM.has(protos.CSSRule) && !RULES31.has(protos.CSSRule);
     if (
+      !own30 &&
       // (jsdom 31: any non-ASCII character, U+00A0 too; #358)
-      !(RULES31.has(protos.CSSRule) ? COUNTER_NAME31 : COUNTER_NAME).test(prelude) ||
-      /^(none|decimal|disc|square|circle|disclosure-open|disclosure-closed)$/i.test(prelude)
+      (!(RULES31.has(protos.CSSRule) ? COUNTER_NAME31 : COUNTER_NAME).test(prelude) || COUNTER_KEYWORD.test(prelude))
     )
       return null;
     const descriptors = new Map();
@@ -1534,7 +1563,10 @@ function createRule(protos, record, sheet, parentRule) {
     rule[S].style = declarationBlock(proto, body, rule);
     return rule;
   } else if (at === 'page' && body !== null) {
-    const selector = pageSelector(prelude, RULES31.has(protos.CSSRule));
+    // (jsdom 29 and 30: the prelude as written, not checked; black box
+    // 29.1.1, 30.1.3, #372)
+    const own30 = OWN_CSSOM.has(protos.CSSRule) && !RULES31.has(protos.CSSRule);
+    const selector = own30 ? prelude : pageSelector(prelude, RULES31.has(protos.CSSRule));
     return selector === null ? null : pageRule(protos, selector, body, sheet, parentRule);
   } else if (KEYFRAMES.has(at) && body !== null) {
     const name = RULES31.has(protos.CSSRule) ? keyframesName31(prelude) : prelude;
@@ -1817,6 +1849,12 @@ function keyframesName31(prelude) {
   return KEYFRAMES_KEYWORD.test(name) ? null : name;
 }
 
+// Names a counter style cannot have (CSS Counter Styles 3), CSS-wide
+// keywords and default too: jsdom 29 and 30 write them as strings.
+const COUNTER_KEYWORD = /^(?:none|decimal|disc|square|circle|disclosure-open|disclosure-closed)$/i;
+const COUNTER_STRING30 =
+  /^(?:none|decimal|disc|square|circle|disclosure-open|disclosure-closed|initial|inherit|unset|revert|revert-layer|default)$/i;
+
 // A keyframes name: an identifier, or a string where an identifier is not
 // allowed (CSS-wide keywords, default, none).
 function keyframesName(name) {
@@ -1844,6 +1882,13 @@ function ruleText(rule) {
       return `@scope ${s.prelude ? `${s.prelude} ` : ''}${nested(s.rules)}`;
     case s.protos.CSSCounterStyleRule: {
       const body = [...s.descriptors].map(([name, value]) => `${name}: ${value};`).join(' ');
+      // (jsdom 29 and 30: the name escaped, or a string; an empty block
+      // {  }, also in 27.1 and 28)
+      if (OWN_CSSOM.has(s.protos.CSSRule) && !RULES31.has(s.protos.CSSRule)) {
+        const name = COUNTER_STRING30.test(s.name) ? serializeString(s.name) : escapeIdentifier(s.name);
+        return `@counter-style ${name} ${body ? `{ ${body} }` : '{  }'}`;
+      }
+      if (ACEMIR_RULES.has(s.protos.CSSRule) && !body) return `@counter-style ${s.name} {  }`;
       return `@counter-style ${s.name} ${body ? `{ ${body} }` : '{ }'}`;
     }
     case s.protos.CSSLayerBlockRule:
@@ -1858,6 +1903,9 @@ function ruleText(rule) {
       return `@import url(${serializeString(s.href)})${layer}${supports}${media ? ` ${media}` : ''};`;
     }
     case s.protos.CSSFontFaceRule:
+      // (jsdom 29 and 30: an empty one {  }; #372)
+      if (OWN_CSSOM.has(s.protos.CSSRule) && !RULES31.has(s.protos.CSSRule) && s.style.length === 0)
+        return '@font-face {  }';
       return `@font-face ${styleText(s.style)}`;
     case s.protos.CSSPageRule: {
       const body = [serializeDeclarations(s.style), ...s.rules.map(ruleText)].filter(Boolean).join(' ');
@@ -1873,7 +1921,8 @@ function ruleText(rule) {
       // box, 31.0.1)
       if (RULES31.has(s.protos.CSSRule))
         return `@keyframes ${keyframesName(name)} {\n${frames.map((f) => `${f}\n`).join('')}}`;
-      return `@keyframes ${keyframesName(name)} { ${frames.join(' ')} }`;
+      // (no name: @keyframes  { before jsdom 31; #372)
+      return `@keyframes ${name === '' ? '' : keyframesName(name)} { ${frames.join(' ')} }`;
     }
     case s.protos.CSSKeyframeRule:
       return `${s.keyText} ${styleText(s.style)}`;
@@ -2202,7 +2251,7 @@ function setMediaText(list, text) {
   // (jsdom 31: an escaped url name read first, so the url is one token
   // and a /* in it no comment: (x:u\72l(/*)), screen is two; #369 review)
   for (const medium of splitMedia(sources === null ? value : urlNamesRead(value))) {
-    if (sources === null) items.push(normalizeMedium(medium));
+    if (sources === null) items.push(normalizeMedium(medium, MEDIA30.has(Object.getPrototypeOf(list))));
     else {
       items.push(serializeMedium31(cssTrim(medium)));
       sources.push(cssTrim(medium));
@@ -3428,7 +3477,10 @@ export const CSSOM_INTERFACES = [
         // (jsdom 31: split as the mediaText setter splits; #369 review)
         const queries = splitMedia(sources === null ? text : urlNamesRead(text));
         if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
-        const m = sources === null ? normalizeMedium(queries[0]) : serializeMedium31(cssTrim(queries[0]));
+        const m =
+          sources === null
+            ? normalizeMedium(queries[0], MEDIA30.has(Object.getPrototypeOf(this)))
+            : serializeMedium31(cssTrim(queries[0]));
         const key = mediumKeyOf(this, sources);
         if (!list.some((q) => key(q) === key(m))) {
           list.push(m);
