@@ -402,11 +402,36 @@ function attributeSelector(content) {
       rest = m[1];
       flag = m[2];
     }
-    if (rest === '' || /(^|[^\\])(\\\\)*\s/.test(rest) || /(^|[^\\])(\\\\)*\\$/.test(rest)) return null;
+    if (rest === '' || unescapedSpace(rest) || /(^|[^\\])(\\\\)*\\$/.test(rest)) return null;
     value = readEscapes(rest);
+    // (an unquoted value is written with its backslashes escaped,
+    // [a=x\\y] as [a="x\\y"]; #384 review)
+    if (value.includes('\n')) return null;
+    return `[${name}${op}"${value.replace(/["\\]/g, '\\$&')}"${flag ? ` ${flag}` : ''}]`;
   }
-  if (value.includes('\n')) return null;
+  // (a quoted one with them as read, [a='x\\y'] as [a="x\\y"], and
+  // dropped where that would end in one or put one before a ": [a='a\\'],
+  // [a='\\"']; #384 review)
+  if (value.includes('\n') || BACKSLASH_BEFORE_QUOTE.test(value)) return null;
   return `[${name}${op}"${value.replace(/"/g, '\\"')}"${flag ? ` ${flag}` : ''}]`;
+}
+
+const BACKSLASH_BEFORE_QUOTE = /\\(?:"|$)/;
+
+// Whitespace in an unquoted value outside an escape (the one ending a hex
+// escape is part of it: x\5c y is x\y; #384 review).
+function unescapedSpace(text) {
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') {
+      let j = i + 1;
+      while (j < text.length && j < i + 7 && /[0-9a-fA-F]/.test(text[j])) j++;
+      if (j === i + 1) j++;
+      else if (/[ \t\n\f]/.test(text[j] ?? '')) j++;
+      i = j - 1;
+    } else if (/\s/.test(c)) return true;
+  }
+  return false;
 }
 
 // A pseudo-class or element from the : at i. Its name takes in later
