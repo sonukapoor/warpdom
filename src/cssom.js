@@ -181,7 +181,8 @@ function blockEnd(text, open, nested = false, escapedName = false) {
 }
 
 // Text without its comments; comment markers in strings are kept.
-function stripComments(text) {
+// replacement: what a comment becomes (' ' where it separates tokens).
+function stripComments(text, replacement = '') {
   if (!text.includes('/*')) return text;
   // Text up to each comment is copied at once (from: where it starts).
   let out = '';
@@ -196,7 +197,7 @@ function stripComments(text) {
     if (next === i) i++;
     else {
       if (c === '/') {
-        out += text.slice(from, i);
+        out += text.slice(from, i) + replacement;
         from = next;
       }
       i = next;
@@ -381,6 +382,20 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
 // CSSOM): a comment after the first name drops it (raw: the rule's text),
 // names may have non-ASCII characters and start with --, empty items are
 // left out (@layer a,,b; is a, b).
+// The at-rules whose prelude keeps its comments in jsdom 29 and 30 (true),
+// or has them as spaces (false). (@page and @counter-style keep theirs
+// too, but jsdom 29 and 30 do not validate those preludes as warpdom does;
+// not modeled.)
+const COMMENTS_KEPT30 = {
+  __proto__: null,
+  media: true,
+  supports: true,
+  container: true,
+  keyframes: true,
+  '-webkit-keyframes': true,
+  '-moz-keyframes': true,
+  scope: false,
+};
 const LEADING_COMMENTS = /^(?:[ \t\n\r\f]+|\/\*[\s\S]*?\*\/)*/;
 const LAYER_NAME28 = /^-?[A-Za-z_][\w-]*(?:\.-?[A-Za-z_][\w-]*)*$/;
 const LAYER_NAME30 =
@@ -595,10 +610,18 @@ function validMediaQuery(query) {
 // Queries compare equal when they differ only in whitespace around
 // parentheses and colons (jsdom keeps (min-width:480px) as written).
 const mediumKey = (query) => query.replace(/\s*([:()])\s*/g, '$1');
+// (jsdom 29 and 30 compare them with comments as spaces: print/**/ is
+// print, (/**/color) is ( color ); #373 review)
+const mediumKey30 = (query) => mediumKey(stripComments(query, ' ').trim().replace(/\s+/g, ' '));
 const same = (query) => query;
 
 function normalizeMedium(text) {
   const query = String(text).trim().replace(/\s+/g, ' ').toLowerCase();
+  // (jsdom 29 and 30: one with comments is read with them as spaces and
+  // written with them, print/**/ is print/**/ and matches nothing,
+  // foo/**/bar is not all; #366)
+  if (query.includes('/*'))
+    return validMediaQuery(stripComments(query, ' ').trim().replace(/\s+/g, ' ')) ? query : 'not all';
   return validMediaQuery(query) ? query : 'not all';
 }
 
@@ -810,9 +833,21 @@ function keyText(selector) {
 }
 
 // The text inside name( ... ) at the start of text, and what follows.
-function functionAt(text, name, trim = (t) => t.trim()) {
+// (css31: jsdom 31's, closers in strings and escapes skipped, each closer
+// matching the last opener: supports(--x: ")") is one function; #374
+// review)
+function functionAt(text, name, trim = (t) => t.trim(), css31 = false) {
   const open = new RegExp(`^${name}\\(`, 'i').exec(text);
   if (!open) return null;
+  if (css31) {
+    // (in layer() one in a block inside it is that block's: layer(a[)])
+    // is no layer name, the media not all; #374)
+    const end = matchedEnd31(text, open[0].length - 1, name === 'layer');
+    // (a closer of another kind inside drops the rule: layer(a]))
+    if (end === -2) return false;
+    if (end === -1) return null;
+    return { inner: trim(text.slice(open[0].length, end)), after: trim(text.slice(end + 1)) };
+  }
   let depth = 0;
   for (let i = open[0].length - 1; i < text.length; i++) {
     if (text[i] === '(') depth++;
@@ -832,7 +867,8 @@ function importParts(prelude, css31 = false) {
   let rest = trim(css31 ? m[6] : m[5]);
   let layerName = null;
   let supportsText = null;
-  const layer = functionAt(rest, 'layer', trim);
+  const layer = functionAt(rest, 'layer', trim, css31);
+  if (layer === false) return null;
   if (layer && (css31 ? IMPORT_LAYER31 : IMPORT_LAYER).test(layer.inner)) {
     layerName = layer.inner;
     rest = layer.after;
@@ -840,16 +876,21 @@ function importParts(prelude, css31 = false) {
     layerName = '';
     rest = trim(rest.slice(5));
   }
-  const supports = functionAt(rest, 'supports', trim);
+  const supports = functionAt(rest, 'supports', trim, css31);
+  if (supports === false) return null;
   if (supports) {
     supportsText = supports.inner;
     rest = supports.after;
   }
+  // (jsdom 31: media that starts with a stray closer drops the rule, while
+  // one later in the list makes only that query not all; #366)
+  if (css31 && STRAY_CLOSER.test(rest)) return null;
   // (jsdom 31: a string's escapes read, "\\72" is r; #358)
   const href = css31 ? readEscapes(m[2] ?? m[3] ?? m[5]) : (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
   return { href, layerName, supportsText, media: rest };
 }
 
+const STRAY_CLOSER = /^[)\]}]/;
 const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\s*(.*)$/s;
 // (jsdom 31: an escaped ) or quote inside url() or a string does not end
 // it, #365. A url argument whose quote is group q: groups q and q + 1 are
@@ -898,9 +939,11 @@ function withoutUrlModifiers31(text) {
 }
 // The index of the closer of the (, [ or { at open, each closer matching
 // the last opener (strings, escapes and unquoted urls skipped: x(url(b[))
-// is one function; #370 review), or -1.
+// is one function; #370 review), -1 when it is not closed, or -2 at a
+// closer of another kind (outer: only directly inside the first block,
+// one deeper is a token in its block, as CSS Syntax reads it).
 const CLOSER31 = { '(': ')', '[': ']', '{': '}' };
-function matchedEnd31(text, open) {
+function matchedEnd31(text, open, outer = false) {
   const expected = [];
   for (let i = open; i < text.length; i++) {
     const c = text[i];
@@ -911,8 +954,10 @@ function matchedEnd31(text, open) {
     } else if (c === '(' && i > open && urlTokenEnd(text, i, true) !== -1) i = urlTokenEnd(text, i, true) - 1;
     else if (CLOSER31[c] !== undefined) expected.push(CLOSER31[c]);
     else if (c === ')' || c === ']' || c === '}') {
-      if (expected.pop() !== c) return -1;
-      if (expected.length === 0) return i;
+      if (expected.at(-1) === c) {
+        expected.pop();
+        if (expected.length === 0) return i;
+      } else if (!outer || expected.length === 1) return -2;
     }
   }
   return -1;
@@ -1143,10 +1188,21 @@ function pageRule(protos, selector, body, sheet, parentRule) {
 }
 
 // @container's prelude: [ <container-name> ]? <container-query>.
-function containerParts(prelude) {
+// (rule: read for a rule, not the conditionText setter, which keeps
+// comments as given: jsdom 26's sets a/**/ as is; #373 review)
+function containerParts(prelude, rule = false) {
   const m = /^(-?[A-Za-z_][\w-]*)?\s*(.*)$/s.exec(prelude);
   const named = m[1] && !/^(not|and|or)$/i.test(m[1]) && m[2] !== '';
-  return { conditionText: prelude, containerName: named ? m[1] : '', containerQuery: named ? m[2] : prelude };
+  // (jsdom 29 and 30: a query of only comments is none, @container a/**/
+  // is no rule; a name and its query one space apart, a/**/(x) is
+  // a /**/(x); #366)
+  const commented = rule && named && m[2].includes('/*');
+  if (commented && stripComments(m[2]).trim() === '') return null;
+  return {
+    conditionText: commented && m[2].startsWith('/*') ? `${m[1]} ${m[2]}` : prelude,
+    containerName: named ? m[1] : '',
+    containerQuery: named ? m[2] : prelude,
+  };
 }
 
 // jsdom 31's (black box, 31.0.1): a comma-separated list of conditions,
@@ -1352,6 +1408,13 @@ function createRule(protos, record, sheet, parentRule) {
     if (m === null) return null;
     at = m[1].toLowerCase();
     prelude = stripComments(record.raw.slice(m[0].length)).trim();
+    // (jsdom 29 and 30 keep these preludes' comments as written, those
+    // before the first token left out: @media print/**/ is print/**/;
+    // in @scope a comment is a space, (.a)/**/to is (.a) to; #366)
+    if (OWN_CSSOM.has(protos.CSSRule) && Object.hasOwn(COMMENTS_KEPT30, at)) {
+      const text = record.raw.slice(m[0].length).replace(LEADING_COMMENTS, '');
+      prelude = (COMMENTS_KEPT30[at] ? text : stripComments(text, ' ')).trim();
+    }
   }
   let rule;
   if (at === 'media' && body !== null) {
@@ -1375,7 +1438,7 @@ function createRule(protos, record, sheet, parentRule) {
     rule[S].supports31 = node;
   } else if (at === 'container' && body !== null) {
     const css31 = MEDIA31.has(protos.MediaList);
-    const parts = css31 ? containerParts31(withComments31(record, prelude)) : containerParts(prelude);
+    const parts = css31 ? containerParts31(withComments31(record, prelude)) : containerParts(prelude, true);
     if (parts === null) return null;
     rule = makeRule(protos, 'CSSContainerRule', sheet, parentRule, parts);
   } else if (at === 'scope' && body !== null) {
@@ -2088,6 +2151,13 @@ function scopePrelude31(text) {
 // Queries 4 and 5 have them; sources keeps each one as given, which is
 // what is evaluated.
 const MEDIA31 = new WeakSet();
+const MEDIA30 = new WeakSet();
+// How a list's queries compare in appendMedium and deleteMedium (jsdom 31:
+// as written).
+function mediumKeyOf(list, sources) {
+  if (sources !== null) return same;
+  return MEDIA30.has(Object.getPrototypeOf(list)) ? mediumKey30 : mediumKey;
+}
 function mediaList(protos, text) {
   const items = [];
   const list = liveList(protos.MediaList, () => items);
@@ -2135,7 +2205,10 @@ function supportsConditionText(s) {
 // Whether a supports rule's condition holds (jsdom 31: conditions31.js).
 export function supportsMatches(rule) {
   const s = rule[S];
-  if (s.supports31 === null || s.supports31 === undefined) return supportsRuleMatches(s.conditionText);
+  // (jsdom 29 and 30 keep a condition's comments, and read each as a
+  // space: (color:/**/red) holds, (color:re/**/d) does not; #366)
+  if (s.supports31 === null || s.supports31 === undefined)
+    return supportsRuleMatches(stripComments(s.conditionText, ' '));
   // (jsdom 31's selector(): selectors.js supportsSelector31)
   return supportsHold31(s.supports31, supportsDeclarationOf(s.protos), supportsSelector31);
 }
@@ -3306,6 +3379,7 @@ export const CSSOM_INTERFACES = [
     compat(proto, { jsdom }) {
       if (jsdom < 29) delete proto[Symbol.iterator];
       if (jsdom >= 31) MEDIA31.add(proto);
+      else if (jsdom >= 29) MEDIA30.add(proto);
     },
     members: {
       get mediaText() {
@@ -3334,8 +3408,7 @@ export const CSSOM_INTERFACES = [
         const queries = splitMedia(sources === null ? text : urlNamesRead(text));
         if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
         const m = sources === null ? normalizeMedium(queries[0]) : serializeMedium31(cssTrim(queries[0]));
-        // (jsdom 31 compares the queries as written)
-        const key = sources === null ? mediumKey : same;
+        const key = mediumKeyOf(this, sources);
         if (!list.some((q) => key(q) === key(m))) {
           list.push(m);
           sources?.push(cssTrim(queries[0]));
@@ -3351,7 +3424,7 @@ export const CSSOM_INTERFACES = [
         // removes nothing)
         if (sources !== null) medium = String(medium);
         if (sources !== null && splitMedia(urlNamesRead(medium)).length !== 1) return;
-        const key = sources === null ? mediumKey : same;
+        const key = mediumKeyOf(this, sources);
         const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(cssTrim(medium)));
         let removed = false;
         for (let i = list.length - 1; i >= 0; i--)
