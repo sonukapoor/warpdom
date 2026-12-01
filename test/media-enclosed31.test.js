@@ -235,6 +235,15 @@ const CONTAINERS = [
   'a (orient/**/ation: landscape)',
   '(inline/**/-size > 1px)',
   L`(x:#1\31 1E3)`,
+  // (a comment inside a style() value is kept, those around it are not;
+  // #377 review)
+  'style(--x:a/**/b)',
+  'style(--x: a /**/ b)',
+  'n style(--x:a/**/  b) and style(--y:/**/c)',
+  'style(/**/--x/**/: a/**/b/**/)',
+  'style(--x: a/**/(b)), b style(--y:c/**/d)',
+  'style(color: red/**/blue)',
+  'style(width: calc(1px/**/+ 2px)) and (x:a/**/b)',
 ];
 
 parity(

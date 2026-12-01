@@ -1218,18 +1218,33 @@ function styleQueries31(text, raw) {
     ) {
       const close = groupEnd(text, i + 5);
       if (close < 0) break;
-      const inner = text.slice(i + 6, close);
-      const colon = topLevelColon(inner);
-      const name = cssTrim(colon < 0 ? inner : inner.slice(0, colon));
-      const declaration = colon < 0 ? name : `${name}: ${cssTrim(inner.slice(colon + 1))}`;
+      const colon = topLevelColon(text.slice(i + 6, close));
+      // (the name and value at the same offsets in both: written, a
+      // comment inside the value is kept, style(--x: a/**/b), and those
+      // around it left out; #377 review)
+      const nameEnd = colon < 0 ? close : i + 6 + colon;
+      const [ns, ne] = cssSpan(text, i + 6, nameEnd);
+      let declaration = text.slice(ns, ne);
+      let written = raw.slice(ns, ne);
+      if (colon >= 0) {
+        const [vs, ve] = cssSpan(text, nameEnd + 1, close);
+        declaration += `: ${text.slice(vs, ve)}`;
+        written += `: ${raw.slice(vs, ve)}`;
+      }
       out += `${text.slice(from, i)}style(${declaration})`;
-      if (raw !== text) outRaw += `${raw.slice(from, i)}style(${declaration})`;
+      if (raw !== text) outRaw += `${raw.slice(from, i)}style(${written})`;
       from = close + 1;
       i = close;
     }
   }
   out += text.slice(from);
   return [out, raw === text ? out : outRaw + raw.slice(from)];
+}
+// text[from...to] without the CSS white space at its ends, as [start, end].
+function cssSpan(text, from, to) {
+  while (from < to && CSS_SPACE.test(text[from])) from++;
+  while (to > from && CSS_SPACE.test(text[to - 1])) to--;
+  return [from, to];
 }
 // Where a string that opens at i ends (past its quote; at a newline or the
 // end where it is left open).
