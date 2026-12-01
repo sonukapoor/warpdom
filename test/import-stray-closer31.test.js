@@ -69,4 +69,10 @@ test('jsdom 31: a mismatched closer inside layer() or supports() drops the rule'
   for (const prelude of ['layer(a]) print', 'supports(--x:]) print', 'supports(--x:(])) print']) {
     assert.deepEqual(rules(`@import "a.css" ${prelude}; q {}`), ['q { }'], prelude);
   }
+  // (in layer() one in a block inside it is that block's: no layer name,
+  // the media not all; left open, it takes in the rest of the sheet)
+  assert.deepEqual(rules('@import "a.css" layer(a[)]) print; q {}'), ['@import url("a.css") not all;', 'q { }']);
+  assert.deepEqual(rules('@import "a.css" layer(a(]) print; q {}'), ['@import url("a.css") not all;']);
+  assert.deepEqual(rules('@import "a.css" layer(a[)) print; q {}'), ['@import url("a.css") not all;']);
+  assert.deepEqual(rules('@import "a.css" supports(--x:(]) print; q {}'), []);
 });

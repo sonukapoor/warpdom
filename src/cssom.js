@@ -104,6 +104,7 @@ function skipToken(text, i, escapedName = false) {
 
 // The index of the first `{` or `;` at depth 0 from i (or the end).
 function preludeEnd(text, i, escapedName = false) {
+  if (escapedName) return preludeEnd31(text, i);
   let depth = 0;
   while (i < text.length) {
     const next = skipToken(text, i, escapedName);
@@ -115,6 +116,30 @@ function preludeEnd(text, i, escapedName = false) {
     if (c === '(' || c === '[') depth++;
     else if ((c === ')' || c === ']') && depth > 0) depth--;
     else if (depth === 0 && (c === '{' || c === ';')) return i;
+    i++;
+  }
+  return text.length;
+}
+
+// preludeEnd as jsdom 31 reads a prelude (black box, 31.0.1; #366): a ( [
+// or { is closed only by its own closer (CSS Syntax), another closer is a
+// token, so x(] { } q {} leaves the ( open to the end and no rule is
+// read. waiting: the closers of the blocks open, innermost last.
+function preludeEnd31(text, i) {
+  let waiting = null;
+  let closer = '';
+  while (i < text.length) {
+    const next = skipToken(text, i, true);
+    if (next !== i) {
+      i = next;
+      continue;
+    }
+    const c = text[i];
+    if (c === '(' || c === '[' || (c === '{' && closer !== '')) {
+      if (closer !== '') (waiting ??= []).push(closer);
+      closer = c === '(' ? ')' : String.fromCharCode(c.charCodeAt(0) + 2);
+    } else if (c === closer) closer = waiting?.pop() ?? '';
+    else if (closer === '' && (c === '{' || c === ';')) return i;
     i++;
   }
   return text.length;
@@ -792,7 +817,9 @@ function functionAt(text, name, trim = (t) => t.trim(), css31 = false) {
   const open = new RegExp(`^${name}\\(`, 'i').exec(text);
   if (!open) return null;
   if (css31) {
-    const end = matchedEnd31(text, open[0].length - 1);
+    // (in layer() one in a block inside it is that block's: layer(a[)])
+    // is no layer name, the media not all; #374)
+    const end = matchedEnd31(text, open[0].length - 1, name === 'layer');
     // (a closer of another kind inside drops the rule: layer(a]))
     if (end === -2) return false;
     if (end === -1) return null;
@@ -890,9 +917,10 @@ function withoutUrlModifiers31(text) {
 // The index of the closer of the (, [ or { at open, each closer matching
 // the last opener (strings, escapes and unquoted urls skipped: x(url(b[))
 // is one function; #370 review), -1 when it is not closed, or -2 at a
-// closer of another kind.
+// closer of another kind (outer: only directly inside the first block,
+// one deeper is a token in its block, as CSS Syntax reads it).
 const CLOSER31 = { '(': ')', '[': ']', '{': '}' };
-function matchedEnd31(text, open) {
+function matchedEnd31(text, open, outer = false) {
   const expected = [];
   for (let i = open; i < text.length; i++) {
     const c = text[i];
@@ -903,8 +931,10 @@ function matchedEnd31(text, open) {
     } else if (c === '(' && i > open && urlTokenEnd(text, i, true) !== -1) i = urlTokenEnd(text, i, true) - 1;
     else if (CLOSER31[c] !== undefined) expected.push(CLOSER31[c]);
     else if (c === ')' || c === ']' || c === '}') {
-      if (expected.pop() !== c) return -2;
-      if (expected.length === 0) return i;
+      if (expected.at(-1) === c) {
+        expected.pop();
+        if (expected.length === 0) return i;
+      } else if (!outer || expected.length === 1) return -2;
     }
   }
   return -1;
