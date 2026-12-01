@@ -810,9 +810,21 @@ function keyText(selector) {
 }
 
 // The text inside name( ... ) at the start of text, and what follows.
-function functionAt(text, name, trim = (t) => t.trim()) {
+// (css31: jsdom 31's, closers in strings and escapes skipped, each closer
+// matching the last opener: supports(--x: ")") is one function; #374
+// review)
+function functionAt(text, name, trim = (t) => t.trim(), css31 = false) {
   const open = new RegExp(`^${name}\\(`, 'i').exec(text);
   if (!open) return null;
+  if (css31) {
+    // (in layer() one in a block inside it is that block's: layer(a[)])
+    // is no layer name, the media not all; #374)
+    const end = matchedEnd31(text, open[0].length - 1, name === 'layer');
+    // (a closer of another kind inside drops the rule: layer(a]))
+    if (end === -2) return false;
+    if (end === -1) return null;
+    return { inner: trim(text.slice(open[0].length, end)), after: trim(text.slice(end + 1)) };
+  }
   let depth = 0;
   for (let i = open[0].length - 1; i < text.length; i++) {
     if (text[i] === '(') depth++;
@@ -832,7 +844,8 @@ function importParts(prelude, css31 = false) {
   let rest = trim(css31 ? m[6] : m[5]);
   let layerName = null;
   let supportsText = null;
-  const layer = functionAt(rest, 'layer', trim);
+  const layer = functionAt(rest, 'layer', trim, css31);
+  if (layer === false) return null;
   if (layer && (css31 ? IMPORT_LAYER31 : IMPORT_LAYER).test(layer.inner)) {
     layerName = layer.inner;
     rest = layer.after;
@@ -840,16 +853,21 @@ function importParts(prelude, css31 = false) {
     layerName = '';
     rest = trim(rest.slice(5));
   }
-  const supports = functionAt(rest, 'supports', trim);
+  const supports = functionAt(rest, 'supports', trim, css31);
+  if (supports === false) return null;
   if (supports) {
     supportsText = supports.inner;
     rest = supports.after;
   }
+  // (jsdom 31: media that starts with a stray closer drops the rule, while
+  // one later in the list makes only that query not all; #366)
+  if (css31 && STRAY_CLOSER.test(rest)) return null;
   // (jsdom 31: a string's escapes read, "\\72" is r; #358)
   const href = css31 ? readEscapes(m[2] ?? m[3] ?? m[5]) : (m[2] ?? m[4]).replace(/\\(.)/g, '$1');
   return { href, layerName, supportsText, media: rest };
 }
 
+const STRAY_CLOSER = /^[)\]}]/;
 const IMPORT = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])((?:\\.|(?!\3)[^\\])*)\3)\s*(.*)$/s;
 // (jsdom 31: an escaped ) or quote inside url() or a string does not end
 // it, #365. A url argument whose quote is group q: groups q and q + 1 are
@@ -898,9 +916,11 @@ function withoutUrlModifiers31(text) {
 }
 // The index of the closer of the (, [ or { at open, each closer matching
 // the last opener (strings, escapes and unquoted urls skipped: x(url(b[))
-// is one function; #370 review), or -1.
+// is one function; #370 review), -1 when it is not closed, or -2 at a
+// closer of another kind (outer: only directly inside the first block,
+// one deeper is a token in its block, as CSS Syntax reads it).
 const CLOSER31 = { '(': ')', '[': ']', '{': '}' };
-function matchedEnd31(text, open) {
+function matchedEnd31(text, open, outer = false) {
   const expected = [];
   for (let i = open; i < text.length; i++) {
     const c = text[i];
@@ -911,8 +931,10 @@ function matchedEnd31(text, open) {
     } else if (c === '(' && i > open && urlTokenEnd(text, i, true) !== -1) i = urlTokenEnd(text, i, true) - 1;
     else if (CLOSER31[c] !== undefined) expected.push(CLOSER31[c]);
     else if (c === ')' || c === ']' || c === '}') {
-      if (expected.pop() !== c) return -1;
-      if (expected.length === 0) return i;
+      if (expected.at(-1) === c) {
+        expected.pop();
+        if (expected.length === 0) return i;
+      } else if (!outer || expected.length === 1) return -2;
     }
   }
   return -1;
