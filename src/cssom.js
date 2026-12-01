@@ -367,6 +367,8 @@ const COMMENTS_KEPT30 = {
   supports: true,
   container: true,
   keyframes: true,
+  '-webkit-keyframes': true,
+  '-moz-keyframes': true,
   scope: false,
 };
 const LEADING_COMMENTS = /^(?:[ \t\n\r\f]+|\/\*[\s\S]*?\*\/)*/;
@@ -583,6 +585,9 @@ function validMediaQuery(query) {
 // Queries compare equal when they differ only in whitespace around
 // parentheses and colons (jsdom keeps (min-width:480px) as written).
 const mediumKey = (query) => query.replace(/\s*([:()])\s*/g, '$1');
+// (jsdom 29 and 30 compare them with comments as spaces: print/**/ is
+// print, (/**/color) is ( color ); #373 review)
+const mediumKey30 = (query) => mediumKey(stripComments(query, ' ').trim().replace(/\s+/g, ' '));
 const same = (query) => query;
 
 function normalizeMedium(text) {
@@ -2062,6 +2067,13 @@ function scopePrelude31(text) {
 // Queries 4 and 5 have them; sources keeps each one as given, which is
 // what is evaluated.
 const MEDIA31 = new WeakSet();
+const MEDIA30 = new WeakSet();
+// How a list's queries compare in appendMedium and deleteMedium (jsdom 31:
+// as written).
+function mediumKeyOf(list, sources) {
+  if (sources !== null) return same;
+  return MEDIA30.has(Object.getPrototypeOf(list)) ? mediumKey30 : mediumKey;
+}
 function mediaList(protos, text) {
   const items = [];
   const list = liveList(protos.MediaList, () => items);
@@ -3283,6 +3295,7 @@ export const CSSOM_INTERFACES = [
     compat(proto, { jsdom }) {
       if (jsdom < 29) delete proto[Symbol.iterator];
       if (jsdom >= 31) MEDIA31.add(proto);
+      else if (jsdom >= 29) MEDIA30.add(proto);
     },
     members: {
       get mediaText() {
@@ -3311,8 +3324,7 @@ export const CSSOM_INTERFACES = [
         const queries = splitMedia(sources === null ? text : urlNamesRead(text));
         if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
         const m = sources === null ? normalizeMedium(queries[0]) : serializeMedium31(cssTrim(queries[0]));
-        // (jsdom 31 compares the queries as written)
-        const key = sources === null ? mediumKey : same;
+        const key = mediumKeyOf(this, sources);
         if (!list.some((q) => key(q) === key(m))) {
           list.push(m);
           sources?.push(cssTrim(queries[0]));
@@ -3328,7 +3340,7 @@ export const CSSOM_INTERFACES = [
         // removes nothing)
         if (sources !== null) medium = String(medium);
         if (sources !== null && splitMedia(urlNamesRead(medium)).length !== 1) return;
-        const key = sources === null ? mediumKey : same;
+        const key = mediumKeyOf(this, sources);
         const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(cssTrim(medium)));
         let removed = false;
         for (let i = list.length - 1; i >= 0; i--)

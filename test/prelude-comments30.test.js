@@ -30,6 +30,8 @@ const SHEETS = [
   '@keyframes a /**/ {}',
   '@keyframes "a/**/" {}',
   '@keyframes a/**/ b {}',
+  '@-webkit-keyframes a/**/b {}',
+  '@-moz-keyframes /**/d/**/ {}',
   '@scope (.a)/**/to/**/(.b) {}',
 ];
 
@@ -104,6 +106,58 @@ for (const jsdom of [29, 30]) {
         [...d.styleSheets[0].cssRules].slice(1).map((r) => r.matches),
         set,
       ];
+    },
+    { jsdom },
+  );
+
+  // (appendMedium and deleteMedium compare queries with comments as
+  // spaces; #373 review)
+  parity(
+    `jsdom ${jsdom}: appendMedium and deleteMedium read comments as spaces`,
+    (w) => {
+      const d = w.document;
+      d.head.innerHTML = '<style>@media tv {}</style>';
+      const media = d.styleSheets[0].cssRules[0].media;
+      const out = [];
+      const step = (text, f) => {
+        media.mediaText = text;
+        try {
+          f();
+          out.push(media.mediaText);
+        } catch (e) {
+          out.push(e.name);
+        }
+      };
+      step('screen/**/', () => media.appendMedium('screen'));
+      step('screen/**/', () => media.deleteMedium('screen'));
+      step('screen /**/, print', () => media.appendMedium('PRINT/**/'));
+      step('screen /**/, print', () => media.deleteMedium('print'));
+      step('(color/**/)', () => media.appendMedium('(color)'));
+      step('( color )', () => media.appendMedium('(/**/color)'));
+      step('tv', () => media.appendMedium('screen/**/'));
+      step('print', () => media.deleteMedium('print/**/'));
+      step('print', () => media.deleteMedium('screen/**/'));
+      return out;
+    },
+    { jsdom },
+  );
+}
+
+// (before 29 a medium with a comment is kept as written too, and the
+// comment is part of the query when comparing; #373 review)
+for (const jsdom of [26, 28]) {
+  parity(
+    `jsdom ${jsdom}: a medium with a comment is kept as written`,
+    (w) => {
+      const d = w.document;
+      d.head.innerHTML = '<style>@media tv {}</style>';
+      const media = d.styleSheets[0].cssRules[0].media;
+      media.mediaText = 'screen/**/';
+      const set = media.mediaText;
+      media.appendMedium('screen');
+      const appended = [media.mediaText, media.length];
+      media.deleteMedium('screen');
+      return [set, appended, media.mediaText];
     },
     { jsdom },
   );
