@@ -59,6 +59,7 @@ import { fallbackBaseURL } from './base-url.js';
 import { readEscapes, trimUnescaped, urlNamesRead, urlTokenEnd } from './css-values.js';
 import { compileRuleSelector, matchText31, ruleSelector31, scopeSelector31, supportsSelector31 } from './selectors.js';
 import { addAttributeStep } from './attributes.js';
+import { ruleSelector28 } from './selector28.js';
 import {
   serializeMedium31,
   mediumMatches31,
@@ -835,24 +836,38 @@ function ruleList(protos, body, sheet, parent) {
   // the prefix as any other rule does; black box, 31.0.1)
   const spec31 = RULES31.has(protos.CSSRule);
   let layersOnly = spec31 && prefixOnly;
-  for (const record of parseRules(body ?? '', false, nestedBlocks(protos), spec31)) {
-    const rule = createRule(protos, record, sheet, parent);
-    if (!rule) continue;
-    if (layersOnly && isLayerStatement(rule)) {
+  // (the namespace prefixes declared so far, for jsdom 27.1 to 28's
+  // selectors; the rules in a sheet's blocks see them too)
+  const outerPrefixes = parsingPrefixes;
+  if (parent === null) parsingPrefixes = new Set();
+  try {
+    for (const record of parseRules(body ?? '', false, nestedBlocks(protos), spec31)) {
+      const rule = createRule(protos, record, sheet, parent);
+      if (!rule) continue;
+      if (layersOnly && isLayerStatement(rule)) {
+        rules.push(rule);
+        continue;
+      }
+      layersOnly = false;
+      if (isImport(rule)) {
+        if (!prefixOnly || namespaces) continue;
+      } else if (isNamespace(rule)) {
+        if (!prefixOnly) continue;
+        namespaces = true;
+        parsingPrefixes?.add(rule[S].prefix);
+      } else prefixOnly = false;
       rules.push(rule);
-      continue;
     }
-    layersOnly = false;
-    if (isImport(rule)) {
-      if (!prefixOnly || namespaces) continue;
-    } else if (isNamespace(rule)) {
-      if (!prefixOnly) continue;
-      namespaces = true;
-    } else prefixOnly = false;
-    rules.push(rule);
+  } finally {
+    parsingPrefixes = outerPrefixes;
   }
   return rules;
 }
+
+// The namespace prefixes declared before, in a sheet being parsed (null
+// otherwise: insertRule() takes none, ns|p {} throws with @namespace ns
+// in the sheet; black box 27.4.0, 28.1.0).
+let parsingPrefixes = null;
 
 // A keyframe selector (CSS Animations 1): from, to or a percentage between
 // 0% and 100%, serialized as a percentage. Null for an invalid one.
@@ -1436,7 +1451,10 @@ function createRule(protos, record, sheet, parentRule) {
     let written = null;
     // (comments too: they separate tokens, selectors.js decomment31)
     if (RULES31.has(protos.CSSRule)) written = record.raw ?? record.selector;
-    const selectorText = written === null ? record.selector : ruleSelector31(written);
+    let selectorText = written === null ? record.selector : ruleSelector31(written);
+    // (jsdom 27.1 to 28: checked and partly rewritten too; selector28.js)
+    if (ACEMIR_RULES.has(protos.CSSRule))
+      selectorText = ruleSelector28(record.raw ?? record.selector, (prefix) => parsingPrefixes?.has(prefix) === true);
     if (selectorText === null) return null;
     const rule = makeRule(protos, 'CSSStyleRule', sheet, parentRule, {
       selectorText,
@@ -3288,7 +3306,9 @@ export const CSSOM_INTERFACES = [
           return;
         }
         const t = String(v).trim();
-        if (validSelector(t)) {
+        // (jsdom 27.1 to 28: any text but a blank one, as written;
+        // black box 27.4.0, 28.1.0, #380)
+        if (ACEMIR_RULES.has(s.protos.CSSRule) ? t !== '' : validSelector(t)) {
           s.selectorText = t;
           cssomChanges.rev++;
         }

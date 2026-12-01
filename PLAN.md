@@ -10467,3 +10467,47 @@ Black box, jsdom 29.1.1 and 30.1.3 (the same everywhere checked).
 Found, not modeled: jsdom 27.1 and 28 keep `@counter-style` names that
 warpdom drops (`1a`, `none`, as written) and write its descriptors without
 the last semicolon (`{ system: cyclic }`).
+
+## 2026-12-01: style rule selectors, jsdom 27.1 to 28 profiles (branch fix/380-selector-validation-27-28, #380)
+
+Black box, jsdom 27.4.0 and 28.1.0. In a sheet and in `insertRule()`,
+jsdom checks a style rule's selector and drops the rule (insertRule
+throws `SyntaxError`) for one it does not take; it also rewrites parts of
+the ones it keeps. warpdom's profiles kept the selector as written.
+
+- Rewritten: list items trimmed, empty ones dropped, joined with `, `
+  (`p,,q` is `p, q`; also in `:is()`, `:where()`, `:not()` and `:has()`);
+  comments removed; line breaks read as spaces; type, class and id names
+  with their escapes read and written as `CSS.escape()` writes them
+  (`#1a` is `#\31 a`, `.a\31 b` is `.a1b`); attribute values quoted
+  (`[a=b i]` is `[a="b" i]`). Quirks kept: the name of a pseudo-class
+  takes in a later colon, so `p:hover:is(a,b)` stays as written; `[ a=b]`
+  and `[a|b=c]` stay as written; the space after an escape is dropped
+  before `:`, `.` and `#`.
+- Dropped: `!`, `@`, strings and stray closers outside brackets, two
+  combinators in a row, `||`, an empty `#` or `.` alone, an empty or
+  invalid `:is()`-like list, a bad attribute value or flag, a namespace
+  prefix the sheet does not declare (`insertRule()` sees none), and a
+  selector that is only escapes.
+- The `selectorText` setter keeps any text that is not blank, trimmed.
+- Done: `src/selector28.js` (`ruleSelector28`), used by `createRule` and
+  the setter in the profiles with `ACEMIR_RULES`.
+- Tests: `test/selectors28.test.js`, parity with jsdom 27.4.0 and 28.1.0
+  over about 200 selectors (jsdom's "Could not parse CSS stylesheet" logs
+  are left out).
+- Cost (5 interleaved runs, medians, Node 22, jsdom 28 profile): three real
+  style sheets (reveal.js and a theme, 692 rules) main 4.82 ms, branch
+  4.97 ms (+3%); 10,000 synthetic rules whose selectors all need the slow
+  path (`.a1 > p:is(.b, [c="d"])`) 12.01 ms vs 18.30 ms. Plain selectors
+  (no escapes, no digit first, no brackets but `[a="b"]`) skip the parser
+  through one regular expression, and results are cached by text (1,000
+  entries); the synthetic case has a different selector in every rule,
+  which neither helps. Reason kept: the check is what jsdom does, only in
+  these two profiles; the 29 to 31 profiles are unchanged (30: 12.4 ms on
+  both).
+
+Found, not modeled: in a sheet, a selector that is only an escape takes in
+the next rule's selector (`\70 { } z {}` is the rule `pz { }`); a `(` or
+`[` left open in a selector drops only its rule (`[a { } z {}` keeps `z`,
+where warpdom keeps no rule), and `p} { } z {}` has the rules `p` and `z`;
+two spaces after an escape (`\70  b`) are read as one name (`pb`).
