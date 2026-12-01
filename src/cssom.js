@@ -1308,7 +1308,14 @@ function styleQueries31(text, raw, proto) {
         const [vs, ve] = cssSpan(text, nameEnd + 1, close);
         const value = text.slice(vs, ve);
         const rawValue = raw.slice(vs, ve);
-        if (declaration.startsWith('--')) {
+        // (the name with its escapes read: style(c\6flor:RED) is
+        // style(color: red); #387 review)
+        const name = escapeIdentifier(readEscapes(declaration));
+        if (declarationEnd(value)) {
+          // (no one declaration: as written, style(--x:a;b))
+          declaration = text.slice(i + 6, close);
+          written = raw.slice(i + 6, close);
+        } else if (name.startsWith('--')) {
           // (!important one space after the value, and the comments
           // before it left out: --x: a/**/!important is --x: a
           // !important; an escaped ! is none, --x: A\!important; both
@@ -1316,8 +1323,8 @@ function styleQueries31(text, raw, proto) {
           const important = importantStart(value);
           const priority = important < 0 ? '' : ' !important';
           const [vs, ve] = important < 0 ? [0, value.length] : cssSpan(value, 0, important);
-          declaration += `: ${value.slice(vs, ve)}${priority}`;
-          written += `: ${rawValue.slice(vs, ve)}${priority}`;
+          declaration = `${name}: ${value.slice(vs, ve)}${priority}`;
+          written = `${name}: ${rawValue.slice(vs, ve)}${priority}`;
         } else {
           // (a property of the standard: its value as a style rule reads
           // it, the name in lowercase; as written where it is none, no
@@ -1326,20 +1333,25 @@ function styleQueries31(text, raw, proto) {
           // style(width: calc(1px/**/+ 2px)), where warpdom's calc() reads
           // the comment as whitespace; docs/differences.md)
           const read =
-            declarationEnd(value) ||
-            (rawValue !== value && declaredOne(proto, declaration, withoutComments(rawValue) ?? value) === null)
+            rawValue !== value && declaredOne(proto, name, withoutComments(rawValue) ?? value) === null
               ? null
-              : declaredOne(proto, declaration, rawValue);
+              : declaredOne(proto, name, rawValue);
           if (read === null) {
             declaration = text.slice(i + 6, close);
             written = raw.slice(i + 6, close);
           } else {
-            const name = declaration.toLowerCase();
+            const lower = name.toLowerCase();
             const priority = read.important && read.value !== null ? ' !important' : '';
-            declaration = `${name}: ${read.value ?? value}${priority}`;
-            written = read.value === null ? `${name}: ${rawValue}` : declaration;
+            declaration = `${lower}: ${read.value ?? value}${priority}`;
+            written = read.value === null ? `${lower}: ${rawValue}` : declaration;
           }
         }
+      } else if (STYLE_NAME.test(declaration)) {
+        // (a name alone with its escapes read, in lowercase unless custom:
+        // style(COLOR) is style(color), style(--\78) style(--x); #387 review)
+        const name = readEscapes(declaration);
+        declaration = escapeIdentifier(name.startsWith('--') ? name : name.toLowerCase());
+        written = declaration;
       } else if (ns === ne) {
         // (an empty one as written: style(  ))
         declaration = text.slice(i + 6, close);
@@ -1355,6 +1367,9 @@ function styleQueries31(text, raw, proto) {
   return [out, raw === text ? out : outRaw + raw.slice(from)];
 }
 const IMPORTANT_END = /!\s*important\s*$/i;
+// One identifier (escapes in it), as a style() query's name alone.
+const STYLE_NAME =
+  /^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\[^\n\r\f]))(?:[\w\u0080-\uffff-]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\[^\n\r\f0-9a-fA-F])*$/;
 // Where a value's !important starts (its ! not escaped), or -1.
 function importantStart(value) {
   const m = IMPORTANT_END.exec(value);
@@ -1369,6 +1384,8 @@ function declarationEnd(value) {
     const c = value[k];
     if (c === '\\') k++;
     else if (c === '"' || c === "'") k = stringEnd(value, k) - 1;
+    // (an unquoted url() is one token: url(data:a;b); #387 review)
+    else if (c === '(' && urlTokenEnd(value, k) >= 0) k = urlTokenEnd(value, k) - 1;
     else if (c === ';' || c === '{' || c === '}') return true;
   }
   return false;
