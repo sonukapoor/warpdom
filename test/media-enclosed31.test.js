@@ -244,6 +244,11 @@ const CONTAINERS = [
   'style(--x: a/**/(b)), b style(--y:c/**/d)',
   'style(color: red/**/blue)',
   'style(width: calc(1px/**/+ 2px)) and (x:a/**/b)',
+  // (an escaped space at the end stays; #377 review)
+  L`style(--x:a\ )`,
+  L`style(--x:a\  /**/)`,
+  L`style(--x\ )`,
+  L`style(--x:a\\ )`,
 ];
 
 parity(

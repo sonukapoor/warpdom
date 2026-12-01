@@ -1296,11 +1296,12 @@ function styleQueries31(text, raw) {
   out += text.slice(from);
   return [out, raw === text ? out : outRaw + raw.slice(from)];
 }
-// text[from...to] without the CSS white space at its ends, as [start, end].
+// text[from...to] without the CSS white space at its ends, as [start, end]
+// (an escaped one kept, as cssTrim does: style(--x:a\ ); #377 review).
 function cssSpan(text, from, to) {
-  while (from < to && CSS_SPACE.test(text[from])) from++;
-  while (to > from && CSS_SPACE.test(text[to - 1])) to--;
-  return [from, to];
+  const part = text.slice(from, to);
+  const start = from + LEADING_SPACE.exec(part)[0].length;
+  return [start, start + cssTrim(part).length];
 }
 // Where a string that opens at i ends (past its quote; at a newline or the
 // end where it is left open).
