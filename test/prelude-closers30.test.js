@@ -66,13 +66,15 @@ for (const jsdom of [29, 30]) {
         '@supports (a:b)',
         '@media (a] { r {} }',
         '@media print { @media tv }',
-      ].map((text) => {
+      ].map((ruleText) => {
         try {
-          sheet.insertRule(text, sheet.cssRules.length);
-          return text(w, sheet.cssRules[sheet.cssRules.length - 1]);
+          sheet.insertRule(ruleText, sheet.cssRules.length);
         } catch (e) {
           return e.name;
         }
+        // (#382 review: the helper outside the catch, so a failure in it
+        // fails the test)
+        return text(w, sheet.cssRules[sheet.cssRules.length - 1]);
       });
     },
     { jsdom },
