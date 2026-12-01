@@ -10406,3 +10406,38 @@ Black box, jsdom 20.0.3 to 31.0.1.
 - Tests: `test/keyframes-prefixed-delete-medium.test.js`, parity with
   jsdom 20, 22, 24, 27, 28, 29 and 31.
 - Left in #378: jsdom 31's `style()` values in container queries (item 3).
+
+## 2026-12-01: closers and missing blocks in rule preludes, jsdom 29 and 30 profiles (branch fix/375-closers-28-30, #375)
+
+Black box, jsdom 29.1.1 and 30.1.3.
+- A `(` or `[` in a prelude is closed only by its own closer, as in 31
+  (#376), so one left open takes in the rest of the sheet:
+  `p x(] { } q {}` has no rules.
+- A block at-rule with no block, at the end of the sheet or before a `;`,
+  has an empty one: `@media print;` is `@media print { }`, and so is
+  `q {} @media print` at the end. This applies to `@media`, `@supports`,
+  `@container`, `@scope`, `@font-face`, `@page`, `@counter-style` and
+  `@keyframes` (also `-webkit-` and `-moz-`), in `insertRule` too.
+  `@starting-style` and unknown at-rules are still dropped.
+
+- Done:
+  - `parseRules` reads preludes with `preludeEnd31` when blocks are
+    matched by kind (`nested`, jsdom 29 and later).
+  - `createRule` gives the rules in `BLOCK_AT30` an empty body in the
+    29/30 profiles.
+  - `preludeEnd31` now reads char codes and calls `skipToken` only where
+    a token can start.
+- Tests: `test/prelude-closers30.test.js` (parity, and values measured
+  from jsdom where it logs a parse error).
+- Cost: sheet parse with 10,000 rules, 5 interleaved runs, medians,
+  Node 22. jsdom 30 profile: main 11.53 ms, branch 11.50 ms. jsdom 31
+  profile: main 30.48 ms, branch 30.51 ms. Both within noise. (Before
+  the char-code rewrite, the 30 profile was 4% slower: 11.80 ms.)
+
+Not here:
+- jsdom 27.1 and 28 validate style rule selectors in a sheet much more
+  than warpdom: `p x(a)`, `p "a"`, `p ]` and `p[a="]"]` are dropped
+  (#380).
+- In every jsdom version, a `;` does not end a style rule's prelude:
+  `q {} p ; s {}` is `q { }, p ; s { }` (26, 29, 30) or `q { }` (31).
+  warpdom reads `s { }` (#381).
