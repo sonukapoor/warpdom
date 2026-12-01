@@ -4004,6 +4004,12 @@ test('style: a long list of zeros written otherwise is checked quickly (jsdom 27
   for (const name of ['stroke-dasharray', '--x']) {
     const value = Array(4000).fill('0.0').join(' ');
     const d = w.document.createElement('div');
+    // (warmed up with another long value first: what is timed is the
+    // check, not the first, unoptimized run, which took over 150 ms on a
+    // busy CI runner. Validity is cached by the value's shape, where each
+    // zero is one code whatever its digits, so the warmup has one zero
+    // fewer: the timed value is checked; #383 review)
+    d.style.setProperty(name, Array(3999).fill('0.0').join(' '));
     const start = performance.now();
     d.style.setProperty(name, value);
     const elapsed = performance.now() - start;
