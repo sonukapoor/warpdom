@@ -203,19 +203,87 @@ parity(
   { jsdom: 31 },
 );
 
-// (as written in a container query: its conditions are kept as they are)
+// (a container query's general enclosed text is kept as written, its
+// comments and white space too; comments elsewhere separate tokens)
+const CONTAINERS = [
+  '(x:1E3)',
+  '(x:URL( a ))',
+  '(x:1.50PX)',
+  '(x:a/**/b)',
+  '( x:a )',
+  L`(x:a\31 )`,
+  'a/**/(x:a/**/b)',
+  'a (x:a /**/ b)',
+  '(x:a/**/b) and (y:c)',
+  'not (x:a/**/b)',
+  '((x:a/**/b))',
+  '(width/**/>/**/1px)',
+  'foo( a/**/b )',
+  '(x:url(/*))',
+  'style(--x:/**/a)',
+  'a (x:a), b (y:/**/b)',
+  '/**/a/**/ , /**/b/**/(x:/**/c)',
+  'style(--x:"a/**/") and (x:a/**/b)',
+  'a (x:a/**/b) and style(--y: 1/**/)',
+  '(x:"a,b"/**/)',
+  L`(x:a\,b), (y)`,
+  '(x:a\tb)',
+  'a/**/b',
+  // (a comment in a feature's value: general enclosed, as written)
+  '(min-width: 1/**/px)',
+  '(width > 1/**/px)',
+  'a (orient/**/ation: landscape)',
+  '(inline/**/-size > 1px)',
+  L`(x:#1\31 1E3)`,
+  // (a comment inside a style() value is kept, those around it are not;
+  // #377 review)
+  'style(--x:a/**/b)',
+  'style(--x: a /**/ b)',
+  'n style(--x:a/**/  b) and style(--y:/**/c)',
+  'style(/**/--x/**/: a/**/b/**/)',
+  'style(--x: a/**/(b)), b style(--y:c/**/d)',
+  'style(color: red/**/blue)',
+  'style(width: calc(1px/**/+ 2px)) and (x:a/**/b)',
+  // (an escaped space at the end stays; #377 review)
+  L`style(--x:a\ )`,
+  L`style(--x:a\  /**/)`,
+  L`style(--x\ )`,
+  L`style(--x:a\\ )`,
+];
+
 parity(
   'jsdom 31: container query text as written',
   (w) => {
     const d = w.document;
-    return ['(x:1E3)', '(x:URL( a ))', '(x:1.50PX)'].map((q) => {
+    return CONTAINERS.map((q) => {
       d.head.innerHTML = '<style></style>';
       d.head.firstChild.textContent = `@container ${q} { p { color: red } }`;
-      return d.styleSheets[0].cssRules[0]?.cssText;
+      const sheet = d.styleSheets[0];
+      const rule = sheet.cssRules[0];
+      const read = rule && [rule.cssText, rule.conditionText, rule.containerName, rule.containerQuery];
+      let inserted;
+      try {
+        sheet.insertRule(`@container ${q} { q {} }`, 0);
+        inserted = sheet.cssRules[0].cssText;
+      } catch (error) {
+        inserted = error.name;
+      }
+      return [q, read, inserted];
     });
   },
   { jsdom: 31 },
 );
+
+// (jsdom logs a parse error for a bad url, so no parity test)
+test('jsdom 31: a bad url in a container query drops the rule', () => {
+  const d = createWindow({ jsdom: '31.0.1' }).document;
+  d.head.innerHTML = '<style></style>';
+  d.head.firstChild.textContent = '@container (x:url(a b)) { p { color: red } } q {}';
+  assert.deepEqual(
+    [...d.styleSheets[0].cssRules].map((r) => r.cssText),
+    ['q { }'],
+  );
+});
 
 parity(
   'jsdom 31: numbers in @supports conditions written from tokens',

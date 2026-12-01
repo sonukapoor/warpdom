@@ -10189,12 +10189,38 @@ is `0`, `1e21` is `1e+21`, `1e400` is `Infinity`, `2147483648` is
   `appendMedium` kept `URL("a")`). Other function names stay as written
   (`FOO(a)`).
 
-Still open in #366: container queries keep general enclosed text as
-written in jsdom 31, comments and white space included
-(`@container (x:a/**/b)`, `( x:a )`, `(x:a\31 )`), while warpdom
-collapses comments and trims it (as before this branch); the jsdom 29/30
-items; `@import url("a.css"x)`; and the `@supports (--x:(a])` sheet-level
-parse error.
+Still open in #366 after this: the jsdom 29/30 items;
+`@import url("a.css"x)`; and the `@supports (--x:(a])` sheet-level parse
+error.
+
+## 2026-11-30: container query text as written, jsdom 31 profile (branch fix/366-container-written, part of #366)
+
+Black box, jsdom 31.0.1. A container query's general enclosed text is
+kept as written, comments and white space included: `(x:a/**/b)`,
+`( x:a )`, `(x:a\31 )` and `foo( a/**/b )` stay (warpdom wrote
+`(x:a b)`, `(x:a)`, `(x:a\31)` and `foo(a b)`). Comments elsewhere
+separate tokens as before (`a/**/(x:a)` is `a (x:a)`, `(width/**/>/**/1px)`
+is `(width > 1px)`, `style(--x:/**/a)` is `style(--x: a)`). A bad url
+(`(x:url(a b))`) drops the rule; `(x:url(/*))` is kept (it was dropped).
+As in a media query (#369 review), a comment in a feature's value ends a
+token, so `(min-width: 1/**/px)` is no length but general enclosed text,
+here kept as written.
+
+- Done: an `@container` rule's prelude comes from the rule's text with
+  its comments (withComments31, also for `@media`: the prelude as read
+  when the text has no comment), split and read with its comments
+  blanked (the same offsets); `styleQueries31` writes each `style()` in
+  both, and `serializeMedium31` takes general enclosed text from the
+  text as written.
+- Cost (3,000 `@container` rules, 1 of every 8 preludes with comments,
+  5 interleaved runs, medians, Node 22.23.3, against #369's head):
+  parsed only, 11.78 ms and 12.45 ms (+6%); parsed and every cssText
+  read, 12.65 ms and 13.40 ms (+6%). The cost is in the preludes with
+  comments, read from the rule's text as jsdom's output needs; with no
+  comments the two are within noise (11.57 and 11.72 ms). The `@media`
+  bench from #369: within noise (11.82 and 11.60 ms), as the rule's text
+  is now read only when it has a comment.
+
 ## 2026-11-30: @layer rules and comments after an at-keyword before jsdom 31 (branch fix/366-layer-before31, part of #366)
 
 Black box, jsdom 20.0.3 to 30.1.2 (one release of each major).
