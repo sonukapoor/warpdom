@@ -10511,3 +10511,29 @@ the next rule's selector (`\70 { } z {}` is the rule `pz { }`); a `(` or
 `[` left open in a selector drops only its rule (`[a { } z {}` keeps `z`,
 where warpdom keeps no rule), and `p} { } z {}` has the rules `p` and `z`;
 two spaces after an escape (`\70  b`) are read as one name (`pb`).
+
+## 2026-12-01: container style() values, jsdom 31 profile (branch fix/378-container-style-values, item 3 of #378)
+
+Black box, jsdom 31.0.1. In a container `style()` query, jsdom writes a
+property of the standard as a style rule reads it: the name in
+lowercase, the value as `getPropertyValue()` gives it (`style(color:RED)`
+is `style(color: red)`, `calc(1px  +  2px)` is `calc(3px)`, `#FFF` is
+`rgb(255, 255, 255)`), `!important` one space after it. A query that is
+no valid declaration (`style(x:y)`, `style(width:10)`, `style(color:red;)`,
+`style(  )`) is written exactly as given, with no space added. A custom
+property keeps its value, with `!important` one space after it
+(`--x:A!important` is `--x: A !important`). warpdom kept every value as
+written and always wrote `name: value`.
+
+- Done: `declaredOne` (css.js) reads one declaration with the profile's
+  `CSSStyleProperties`; `styleQueries31` uses it.
+- Tests: `test/container-style31.test.js` (parity, sheet and insertRule).
+- A value with a comment is read only where it is also valid without
+  the comment: jsdom keeps `style(width: calc(1px/**/+ 2px))`, while
+  warpdom's `calc()` reads that comment as whitespace (a known gap, also
+  in style rules).
+- Not modeled: a shorthand's value, which jsdom writes in a form of its
+  own (`margin: 1px 1px` stays, `transition: all 1s` is `1s all`);
+  warpdom keeps it as written (docs/differences.md).
+- Cost: only container rules with `style()` read a declaration; no hot
+  path.

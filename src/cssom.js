@@ -33,8 +33,10 @@ import {
   parsedPlain,
   positionTryBlock,
   declaredColor31,
+  declaredOne,
 } from './css.js';
 import { registrations31 } from './property31.js';
+import { alias31 } from './css31.js';
 import { parseBlockContents31 } from './parse31.js';
 import {
   familyNames,
@@ -1295,7 +1297,7 @@ const CONTAINER_NAME = /^(--[\w\u0080-\uffff-]*|-?[A-Za-z_\u0080-\uffff][\w\u008
 // (raw: the prelude as written, its comments kept: general enclosed text
 // is written as it is there, (x:a/**/b) and ( x:a ); #366. Read with its
 // comments blanked, so the two have the same offsets.)
-function containerParts31(raw) {
+function containerParts31(raw, proto) {
   const conditions = [];
   const blanked = blankComments(raw);
   let at = 0;
@@ -1319,7 +1321,7 @@ function containerParts31(raw) {
     if (rest !== '') {
       // (what it does not read as written: (x:  "a  b") stays; #348 review)
       const end = start + text.length;
-      const [read, written] = styleQueries31(rest, raw.slice(end - rest.length, end));
+      const [read, written] = styleQueries31(rest, raw.slice(end - rest.length, end), proto);
       query = serializeMedium31(read, true, written);
       if (query === 'not all') return null;
     }
@@ -1339,7 +1341,7 @@ function containerParts31(raw) {
 // review: style(--x: "style(--y:1)") keeps the string). text: raw with
 // its comments blanked; [text, raw] with the queries written in each, so
 // the two keep the same offsets.
-function styleQueries31(text, raw) {
+function styleQueries31(text, raw, proto) {
   let out = '';
   let outRaw = '';
   let from = 0;
@@ -1364,8 +1366,65 @@ function styleQueries31(text, raw) {
       let written = raw.slice(ns, ne);
       if (colon >= 0) {
         const [vs, ve] = cssSpan(text, nameEnd + 1, close);
-        declaration += `: ${text.slice(vs, ve)}`;
-        written += `: ${raw.slice(vs, ve)}`;
+        const value = text.slice(vs, ve);
+        const rawValue = raw.slice(vs, ve);
+        // (the name with its escapes read: style(c\6flor:RED) is
+        // style(color: red); #387 review)
+        const decoded = readEscapes(declaration);
+        const name = escapeIdentifier(decoded);
+        if (declarationEnd(value) || decoded === '--') {
+          // (no one declaration: as written, style(--x:a;b), style(-\2d: a))
+          declaration = text.slice(i + 6, close);
+          written = raw.slice(i + 6, close);
+        } else if (name.startsWith('--')) {
+          // (!important one space after the value, and the comments
+          // before it left out: --x: a/**/!important is --x: a
+          // !important; an escaped ! is none, --x: A\!important; both
+          // strings cut at the same offsets; #387 review)
+          const important = importantStart(value);
+          const priority = important < 0 ? '' : ' !important';
+          const [vs, ve] = important < 0 ? [0, value.length] : cssSpan(value, 0, important);
+          declaration = `${name}: ${value.slice(vs, ve)}${priority}`;
+          written = `${name}: ${rawValue.slice(vs, ve)}${priority}`;
+        } else {
+          // (a property of the standard: its value as a style rule reads
+          // it, the name in lowercase; as written where it is none, no
+          // space added: style(x:y), style(color:red\ ); #378)
+          // (a comment in the value read as no whitespace too: jsdom keeps
+          // style(width: calc(1px/**/+ 2px)), where warpdom's calc() reads
+          // the comment as whitespace; docs/differences.md)
+          const read =
+            rawValue !== value && declaredOne(proto, name, withoutComments(rawValue) ?? value) === null
+              ? null
+              : declaredOne(proto, name, rawValue);
+          if (read === null) {
+            declaration = text.slice(i + 6, close);
+            written = raw.slice(i + 6, close);
+          } else {
+            // (an alias by its own name: style(transform: none) for
+            // -webkit-transform; #387 review)
+            const lower = alias31(name.toLowerCase());
+            const priority = read.important && read.value !== null ? ' !important' : '';
+            declaration = `${lower}: ${read.value ?? value}${priority}`;
+            written = read.value === null ? `${lower}: ${rawValue}` : declaration;
+          }
+        }
+      } else if (STYLE_NAME.test(declaration)) {
+        // (a name alone with its escapes read: a custom one as it is,
+        // style(--\78) is style(--x), a property's in lowercase with an
+        // alias's own name, style(\43 OLOR) is style(color) and
+        // style(-WEBKIT-TRANSFORM) style(transform); any other name, -- alone
+        // too, as written: style(FOO); #387 review)
+        const name = readEscapes(declaration);
+        const known = name.startsWith('--') ? name.length > 2 : declaredOne(proto, name, 'initial') !== null;
+        if (known) {
+          declaration = name.startsWith('--') ? escapeIdentifier(name) : alias31(name.toLowerCase());
+          written = declaration;
+        }
+      } else if (ns === ne) {
+        // (an empty one as written: style(  ))
+        declaration = text.slice(i + 6, close);
+        written = raw.slice(i + 6, close);
       }
       out += `${text.slice(from, i)}style(${declaration})`;
       if (raw !== text) outRaw += `${raw.slice(from, i)}style(${written})`;
@@ -1375,6 +1434,32 @@ function styleQueries31(text, raw) {
   }
   out += text.slice(from);
   return [out, raw === text ? out : outRaw + raw.slice(from)];
+}
+const IMPORTANT_END = /!\s*important\s*$/i;
+// One identifier (escapes in it), as a style() query's name alone. (A hex
+// escape takes all its digits, up to six: read one way only, so a name
+// rejected is rejected in bounded time; #387 review)
+const STYLE_NAME =
+  /^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n]?|\\[^\n\r\f0-9a-fA-F]))(?:[\w\u0080-\uffff-]|\\(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \t\n]?|\\[^\n\r\f0-9a-fA-F])*$/;
+// Where a value's !important starts (its ! not escaped), or -1.
+function importantStart(value) {
+  const m = IMPORTANT_END.exec(value);
+  if (m === null) return -1;
+  let slashes = 0;
+  while (value[m.index - 1 - slashes] === '\\') slashes++;
+  return slashes % 2 === 0 ? m.index : -1;
+}
+// Whether a value has a ; { or } outside strings (no one declaration).
+function declarationEnd(value) {
+  for (let k = 0; k < value.length; k++) {
+    const c = value[k];
+    if (c === '\\') k++;
+    else if (c === '"' || c === "'") k = stringEnd(value, k) - 1;
+    // (an unquoted url() is one token: url(data:a;b); #387 review)
+    else if (c === '(' && urlTokenEnd(value, k) >= 0) k = urlTokenEnd(value, k) - 1;
+    else if (c === ';' || c === '{' || c === '}') return true;
+  }
+  return false;
 }
 // text[from...to] without the CSS white space at its ends, as [start, end]
 // (an escaped one kept, as cssTrim does: style(--x:a\ ); #377 review).
@@ -1526,7 +1611,9 @@ function createRule(protos, record, sheet, parentRule) {
   } else if (at === 'container' && body !== null) {
     const css31 = MEDIA31.has(protos.MediaList);
     const own30 = OWN_CSSOM.has(protos.CSSRule);
-    const parts = css31 ? containerParts31(withComments31(record, prelude)) : containerParts(prelude, true, own30);
+    const parts = css31
+      ? containerParts31(withComments31(record, prelude), protos.CSSStyleProperties)
+      : containerParts(prelude, true, own30);
     if (parts === null) return null;
     rule = makeRule(protos, 'CSSContainerRule', sheet, parentRule, parts);
   } else if (at === 'scope' && body !== null) {

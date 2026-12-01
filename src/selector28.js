@@ -147,7 +147,9 @@ function prefixesDeclared(text, hasPrefix) {
   return true;
 }
 
-const ESCAPE = '\\\\(?:[0-9a-fA-F]{1,6}[ \\t\\n\\f]?|[^\\n\\r\\f0-9a-fA-F])';
+// (a hex escape takes all its digits, up to six: read one way only, so a
+// prefix rejected is rejected in bounded time; #387 review)
+const ESCAPE = '\\\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))[ \\t\\n\\f]?|[^\\n\\r\\f0-9a-fA-F])';
 const LEADING_PREFIX = new RegExp(
   `^(-?(?:[_a-zA-Z\\u0080-\\uffff]|${ESCAPE})(?:[\\w\\u0080-\\uffff-]|${ESCAPE})*)\\|(?![=|])`,
 );
