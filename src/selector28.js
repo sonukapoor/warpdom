@@ -127,16 +127,47 @@ function stringEnd(text, i) {
   return text.length;
 }
 
-// A namespace prefix (ns|p, also in a function's arguments) the sheet does
-// not declare drops the selector; * and none are always taken. Attribute
-// selectors are not looked at here ([a|b=c] is kept).
+// Namespace prefixes as jsdom 27.1 to 28 check them, per item of the
+// list: one at the start (read with its escapes: \6e s|p is ns|p) must be
+// declared, *| and | are always taken, and the rest of that item is not
+// looked at; an item that does not start with one drops the selector when
+// it has one anywhere else (a ns|p, :is(ns|p), even declared; #384
+// review). Attribute selectors are not looked at ([a|b=c] is kept).
 function prefixesDeclared(text, hasPrefix) {
   if (!text.includes('|')) return true;
-  const outside = text.replace(/\[[^\]]*\]?/g, '[]');
-  for (const m of outside.matchAll(/(^|[^\w\\-])(-?[_a-zA-Z\u0080-\uffff][\w\u0080-\uffff-]*)\|(?![=|])/g)) {
-    if (!hasPrefix(m[2])) return false;
+  for (const part of topLevelParts(text)) {
+    const item = part.trim();
+    if (item[0] === '*' && item[1] === '|' && item[2] !== '=') continue;
+    if (item[0] === '|' && item[1] !== '|' && item[1] !== '=') continue;
+    const m = LEADING_PREFIX.exec(item);
+    if (m !== null) {
+      if (!hasPrefix(readEscapes(m[1]))) return false;
+    } else if (hasNamespaceBar(item)) return false;
   }
   return true;
+}
+
+const ESCAPE = '\\\\(?:[0-9a-fA-F]{1,6}[ \\t\\n\\f]?|[^\\n\\r\\f0-9a-fA-F])';
+const LEADING_PREFIX = new RegExp(
+  `^(-?(?:[_a-zA-Z\\u0080-\\uffff]|${ESCAPE})(?:[\\w\\u0080-\\uffff-]|${ESCAPE})*)\\|(?![=|])`,
+);
+
+// A | that is a namespace separator: not escaped, not in a string or an
+// attribute selector, not || or |=.
+function hasNamespaceBar(item) {
+  let depth = 0;
+  for (let i = 0; i < item.length; i++) {
+    const c = item[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") i = stringEnd(item, i) - 1;
+    else if (c === '[') depth++;
+    else if (c === ']' && depth > 0) depth--;
+    else if (c === '|' && depth === 0) {
+      if (item[i + 1] === '|' || item[i + 1] === '=') i++;
+      else return true;
+    }
+  }
+  return false;
 }
 
 // A list: its items trimmed, empty ones left out, joined with ", " (each

@@ -5,6 +5,44 @@
 // setter keeps any text that is not blank, trimmed.
 import { parity } from './parity.js';
 
+const NAMESPACED = [
+  'ns|p',
+  '\\6e s|p',
+  'n\\73|p',
+  '\\6es|p',
+  'N\\73|p',
+  '\\-ns|p',
+  '\\31 ns|p',
+  '  \\6e s|p',
+  '\\6e s|p, a',
+  'a, \\6e s|p',
+  '\\6e s|p q',
+  'a \\6e s|p',
+  ':is(\\6e s|p)',
+  'ns\\|p',
+  'a ns|p',
+  'a>ns|p',
+  '.c ns|p',
+  '.c.ns|p',
+  '[a] ns|p',
+  'p[ns|a] ns|q',
+  'a [ns|b]',
+  ':is(ns|p)',
+  ':not(ns|p)',
+  'a *|p',
+  'a |p',
+  ':is(*|p)',
+  'ns|p, a ns|q',
+  'ns|p a',
+  'ns|p a ns|q',
+  'ns|p x|q',
+  'ns|p :is(ns|q)',
+  '*|p a ns|q',
+  '|p a x|q',
+  'a, *|p x|q',
+  'x|p a',
+];
+
 // (jsdom also logs "Could not parse CSS stylesheet" for each rule it
 // drops, which warpdom does not; left out here)
 function quiet(scenario) {
@@ -316,6 +354,27 @@ for (const jsdom of [27, 28]) {
           out.push(sheet.cssRules[sheet.cssRules.length - 1].cssText);
         } catch (e) {
           out.push(e.name);
+        }
+      }
+      return out;
+    }),
+    { jsdom },
+  );
+
+  // (the prefix is read with its escapes; only one at the start of an item
+  // is checked, and one anywhere else in an item that starts without one
+  // drops the rule, also *| and |; #384 review)
+  parity(
+    `jsdom ${jsdom}: where a namespace prefix may be, and escaped`,
+    quiet((w) => {
+      const d = w.document;
+      const out = [];
+      for (const head of ['', '@namespace ns url(x);', '@namespace s url(x);']) {
+        for (const selector of NAMESPACED) {
+          d.head.innerHTML = '<style></style>';
+          d.head.firstChild.textContent = `${head} ${selector} { }`;
+          const rule = [...d.styleSheets[0].cssRules].find((r) => r.selectorText !== undefined);
+          out.push([head, selector, rule ? rule.selectorText : null]);
         }
       }
       return out;
