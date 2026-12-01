@@ -104,6 +104,7 @@ function skipToken(text, i, escapedName = false) {
 
 // The index of the first `{` or `;` at depth 0 from i (or the end).
 function preludeEnd(text, i, escapedName = false) {
+  if (escapedName) return preludeEnd31(text, i);
   let depth = 0;
   while (i < text.length) {
     const next = skipToken(text, i, escapedName);
@@ -115,6 +116,30 @@ function preludeEnd(text, i, escapedName = false) {
     if (c === '(' || c === '[') depth++;
     else if ((c === ')' || c === ']') && depth > 0) depth--;
     else if (depth === 0 && (c === '{' || c === ';')) return i;
+    i++;
+  }
+  return text.length;
+}
+
+// preludeEnd as jsdom 31 reads a prelude (black box, 31.0.1; #366): a ( [
+// or { is closed only by its own closer (CSS Syntax), another closer is a
+// token, so x(] { } q {} leaves the ( open to the end and no rule is
+// read. waiting: the closers of the blocks open, innermost last.
+function preludeEnd31(text, i) {
+  let waiting = null;
+  let closer = '';
+  while (i < text.length) {
+    const next = skipToken(text, i, true);
+    if (next !== i) {
+      i = next;
+      continue;
+    }
+    const c = text[i];
+    if (c === '(' || c === '[' || (c === '{' && closer !== '')) {
+      if (closer !== '') (waiting ??= []).push(closer);
+      closer = c === '(' ? ')' : String.fromCharCode(c.charCodeAt(0) + 2);
+    } else if (c === closer) closer = waiting?.pop() ?? '';
+    else if (closer === '' && (c === '{' || c === ';')) return i;
     i++;
   }
   return text.length;
