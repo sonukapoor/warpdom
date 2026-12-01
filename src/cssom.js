@@ -36,6 +36,7 @@ import {
   declaredOne,
 } from './css.js';
 import { registrations31 } from './property31.js';
+import { alias31 } from './css31.js';
 import { parseBlockContents31 } from './parse31.js';
 import {
   familyNames,
@@ -1310,9 +1311,10 @@ function styleQueries31(text, raw, proto) {
         const rawValue = raw.slice(vs, ve);
         // (the name with its escapes read: style(c\6flor:RED) is
         // style(color: red); #387 review)
-        const name = escapeIdentifier(readEscapes(declaration));
-        if (declarationEnd(value)) {
-          // (no one declaration: as written, style(--x:a;b))
+        const decoded = readEscapes(declaration);
+        const name = escapeIdentifier(decoded);
+        if (declarationEnd(value) || decoded === '--') {
+          // (no one declaration: as written, style(--x:a;b), style(-\2d: a))
           declaration = text.slice(i + 6, close);
           written = raw.slice(i + 6, close);
         } else if (name.startsWith('--')) {
@@ -1340,18 +1342,26 @@ function styleQueries31(text, raw, proto) {
             declaration = text.slice(i + 6, close);
             written = raw.slice(i + 6, close);
           } else {
-            const lower = name.toLowerCase();
+            // (an alias by its own name: style(transform: none) for
+            // -webkit-transform; #387 review)
+            const lower = alias31(name.toLowerCase());
             const priority = read.important && read.value !== null ? ' !important' : '';
             declaration = `${lower}: ${read.value ?? value}${priority}`;
             written = read.value === null ? `${lower}: ${rawValue}` : declaration;
           }
         }
       } else if (STYLE_NAME.test(declaration)) {
-        // (a name alone with its escapes read, in lowercase unless custom:
-        // style(COLOR) is style(color), style(--\78) style(--x); #387 review)
+        // (a name alone with its escapes read: a custom one as it is,
+        // style(--\78) is style(--x), a property's in lowercase with an
+        // alias's own name, style(\43 OLOR) is style(color) and
+        // style(-WEBKIT-TRANSFORM) style(transform); any other name, -- alone
+        // too, as written: style(FOO); #387 review)
         const name = readEscapes(declaration);
-        declaration = escapeIdentifier(name.startsWith('--') ? name : name.toLowerCase());
-        written = declaration;
+        const known = name.startsWith('--') ? name.length > 2 : declaredOne(proto, name, 'initial') !== null;
+        if (known) {
+          declaration = name.startsWith('--') ? escapeIdentifier(name) : alias31(name.toLowerCase());
+          written = declaration;
+        }
       } else if (ns === ne) {
         // (an empty one as written: style(  ))
         declaration = text.slice(i + 6, close);
@@ -1369,7 +1379,7 @@ function styleQueries31(text, raw, proto) {
 const IMPORTANT_END = /!\s*important\s*$/i;
 // One identifier (escapes in it), as a style() query's name alone.
 const STYLE_NAME =
-  /^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\[^\n\r\f]))(?:[\w\u0080-\uffff-]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\[^\n\r\f0-9a-fA-F])*$/;
+  /^(?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\[^\n\r\f0-9a-fA-F]))(?:[\w\u0080-\uffff-]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\[^\n\r\f0-9a-fA-F])*$/;
 // Where a value's !important starts (its ! not escaped), or -1.
 function importantStart(value) {
   const m = IMPORTANT_END.exec(value);
