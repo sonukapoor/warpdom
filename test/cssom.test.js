@@ -378,20 +378,23 @@ parity("a style element's sheet is replaced when its children change", (w) => {
 // that are not properties (size) and keeps invalid page selectors.
 test('@page rules: selectors, descriptors and margin rules (CSSOM)', () => {
   // CSSPageDescriptors and CSSMarginRule: globals no jsdom has (#208).
+  // (selectors as jsdom 30 takes them: as written, not checked; #372)
   const w = createWindow({ beyondJsdom: true });
   const sheet = sheetOf(
     w,
     '@page :FIRST { margin: 1in 2in; size: a4 landscape; float: left; @top-left { color: red } } @page foo :left {}',
   );
-  assert.equal(sheet.cssRules.length, 1);
+  assert.deepEqual(
+    [...sheet.cssRules].map((r) => r.selectorText),
+    [':FIRST', 'foo :left'],
+  );
   const page = sheet.cssRules[0];
   assert.ok(page instanceof w.CSSGroupingRule);
-  assert.equal(page.selectorText, ':first');
   assert.equal(page.style.constructor, w.CSSPageDescriptors);
   assert.equal(page.style.size, 'a4 landscape');
   assert.equal(page.style.marginLeft, '2in');
   assert.equal(page.style.cssFloat, undefined);
-  assert.equal(page.cssText, '@page :first { margin: 1in 2in; size: a4 landscape; @top-left { color: red; } }');
+  assert.equal(page.cssText, '@page :FIRST { margin: 1in 2in; size: a4 landscape; @top-left { color: red; } }');
   const margin = page.cssRules[0];
   assert.ok(margin instanceof w.CSSMarginRule);
   assert.deepEqual([margin.name, margin.type, margin.parentRule, margin.style.color], ['top-left', 9, page, 'red']);
@@ -399,8 +402,9 @@ test('@page rules: selectors, descriptors and margin rules (CSSOM)', () => {
   page.style.size = 'notasize';
   assert.equal(page.style.getPropertyValue('page-orientation'), 'rotate-left');
   assert.equal(page.style.size, 'a4 landscape');
+  // (the setter checks it, as jsdom 30's does)
   page.selectorText = 'named :first';
-  assert.equal(page.selectorText, ':first');
+  assert.equal(page.selectorText, ':FIRST');
   page.selectorText = 'named:First';
   assert.equal(page.selectorText, 'named:first');
 });
