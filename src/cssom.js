@@ -65,6 +65,7 @@ import {
   parseSupports31,
   serializeSupports31,
   supportsHold31,
+  blankComments,
 } from './conditions31.js';
 
 // WebIDL: an operation called with fewer arguments than it requires throws.
@@ -692,6 +693,8 @@ const CSS_SPACE = /[ \t\n\r\f]/;
 // (only CSS whitespace: a U+00A0 stays, a type selector; and not an
 // escaped one, x\  is the name x and a space, jsdom 31; #364 review)
 const cssTrim = (text) => trimUnescaped(text);
+const cssTrimEnd = (text) => text.replace(/[ \t\n\r\f]+$/, '');
+const LEADING_SPACE = /^[ \t\n\r\f]*/;
 // The rule interfaces whose prototypes have a cssRules data property there.
 const OWN_RULE_LISTS = new Set(['CSSMediaRule', 'CSSSupportsRule', 'CSSContainerRule', 'CSSLayerBlockRule']);
 
@@ -911,15 +914,51 @@ const isCssSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r' ||
 const IMPORT_LAYER = /^-?[A-Za-z_][\w-]*(\.-?[A-Za-z_][\w-]*)*$/;
 const IMPORT_LAYER31 = /^-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*(\.-?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*)*$/;
 
-function importRule(protos, prelude, sheet, parentRule) {
+function importRule(protos, prelude, sheet, parentRule, raw) {
   const css31 = RULES31.has(protos.CSSRule);
   const parts = importParts(css31 ? urlNamesRead(prelude) : prelude, css31);
   if (!parts) return null;
+  if (css31 && raw?.includes('/*')) parts.media = rawImportMedia(raw, parts);
   return makeRule(protos, 'CSSImportRule', sheet, parentRule, {
     ...parts,
     media: mediaList(protos, parts.media),
     styleSheet: null,
   });
+}
+
+// jsdom 31: an @import's media with their comments, as written (raw: the
+// rule's text), so general enclosed text is written from its tokens:
+// (x:a/**/b) is (x:ab) (#366). parts: the prelude as read without its
+// comments. The media start after the url, layer and supports() that
+// parts has, found in the text with its comments blanked (the same
+// offsets), and end where it does, trimmed; taken from raw when they
+// read as parts' media do without their comments (#369 review), parts'
+// media otherwise.
+function rawImportMedia(raw, parts) {
+  const { media } = parts;
+  const keyword = RAW_AT.exec(raw);
+  if (keyword === null || media === '') return media;
+  const text = raw.slice(keyword[0].length);
+  const blanked = blankComments(text);
+  const skipSpace = (i) => i + LEADING_SPACE.exec(blanked.slice(i))[0].length;
+  let i = skipSpace(0);
+  // (the url or string)
+  if (blanked[i] === '"' || blanked[i] === "'") i = stringEnd(blanked, i);
+  else {
+    const open = blanked.indexOf('(', i);
+    if (open < 0) return media;
+    i = groupEnd(blanked, open) + 1;
+    if (i === 0) return media;
+  }
+  i = skipSpace(i);
+  if (parts.layerName !== null) {
+    i += 5;
+    if (blanked[i] === '(') i = groupEnd(blanked, i) + 1;
+    i = skipSpace(i);
+  }
+  if (parts.supportsText !== null) i = skipSpace(groupEnd(blanked, i + 8) + 1);
+  const written = text.slice(i, cssTrimEnd(blanked).length);
+  return cssTrim(urlNamesRead(preludeWithoutComments31(written))) === media ? written : media;
 }
 
 // An @import rule given new text (jsdom before 29: its cssText setter
@@ -1299,7 +1338,10 @@ function createRule(protos, record, sheet, parentRule) {
   let rule;
   if (at === 'media' && body !== null) {
     rule = makeRule(protos, 'CSSMediaRule', sheet, parentRule, {});
-    rule[S].media = mediaList(protos, prelude);
+    // (jsdom 31: from the text as written, general enclosed text written
+    // from its tokens: (x:a/**/b) is (x:ab); #366)
+    const keyword = MEDIA31.has(protos.MediaList) && record.raw !== undefined ? RAW_AT.exec(record.raw) : null;
+    rule[S].media = mediaList(protos, keyword === null ? prelude : cssTrim(record.raw.slice(keyword[0].length)));
   } else if (at === 'supports' && body !== null) {
     // jsdom 31: a condition that does not parse drops the rule, one that
     // does is written as it has it (conditions31.js).
@@ -1382,7 +1424,7 @@ function createRule(protos, record, sheet, parentRule) {
       rule = makeRule(protos, 'CSSLayerBlockRule', sheet, parentRule, { name: names[0] ?? '' });
     }
   } else if (at === 'import' && body === null) {
-    return importRule(protos, prelude, sheet, parentRule);
+    return importRule(protos, prelude, sheet, parentRule, record.raw);
   } else if (at === 'font-face' && body !== null) {
     rule = makeRule(protos, 'CSSFontFaceRule', sheet, parentRule, {});
     // (jsdom 31: CSSFontFaceDescriptors, css.js setDescriptorsMode)
@@ -2038,8 +2080,11 @@ function setMediaText(list, text) {
   if (sources !== null) sources.length = 0;
   // (jsdom 31: CSS whitespace only, U+00A0 is part of a name: print\u00a0
   // is the type print\u00a0; #358)
-  if ((sources === null ? value.trim() : cssTrim(value)) === '') return;
-  for (const medium of splitMedia(value)) {
+  // (one of only comments too: @media /**/ {} has no medium; #369 review)
+  if ((sources === null ? value.trim() : cssTrim(blankComments(value))) === '') return;
+  // (jsdom 31: an escaped url name read first, so the url is one token
+  // and a /* in it no comment: (x:u\72l(/*)), screen is two; #369 review)
+  for (const medium of splitMedia(sources === null ? value : urlNamesRead(value))) {
     if (sources === null) items.push(normalizeMedium(medium));
     else {
       items.push(serializeMedium31(cssTrim(medium)));
@@ -3261,8 +3306,9 @@ export const CSSOM_INTERFACES = [
         const list = state(this).list;
         required(arguments.length, 1, 'MediaList', 'appendMedium');
         const text = String(medium);
-        const queries = splitMedia(text);
         const sources = state(this).sources;
+        // (jsdom 31: split as the mediaText setter splits; #369 review)
+        const queries = splitMedia(sources === null ? text : urlNamesRead(text));
         if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
         const m = sources === null ? normalizeMedium(queries[0]) : serializeMedium31(cssTrim(queries[0]));
         // (jsdom 31 compares the queries as written)
@@ -3281,7 +3327,7 @@ export const CSSOM_INTERFACES = [
         // (jsdom 31: converted once; an argument of more than one query
         // removes nothing)
         if (sources !== null) medium = String(medium);
-        if (sources !== null && splitMedia(medium).length !== 1) return;
+        if (sources !== null && splitMedia(urlNamesRead(medium)).length !== 1) return;
         const key = sources === null ? mediumKey : same;
         const m = key(sources === null ? normalizeMedium(medium) : serializeMedium31(cssTrim(medium)));
         let removed = false;

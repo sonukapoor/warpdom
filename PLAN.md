@@ -10127,6 +10127,74 @@ an `@supports` custom property at sheet level (`@supports (--x:(a])`):
 jsdom fails the whole sheet with a parse error, warpdom drops the rule
 only, and keeps `(--x:[(]))`.
 
+## 2026-11-30: general enclosed media text and numbers from tokens, jsdom 31 profile (branch fix/366-media-enclosed, part of #366)
+
+Black box, jsdom 31.0.1. Text in a media query that is no media feature
+(general enclosed: `(x:a b)`, `foo(a)`) is written from its tokens, as
+`@supports` conditions that are no supported declaration are (#368):
+comments dropped (`(x:a/**/b)` is `(x:ab)`), white space runs as one
+space and none just inside brackets (`(x:a ( b ))` is `(x:a (b))`),
+names from what they read (`(x:\41 B)` is `(x:AB)`, `f\6f o(a)` is
+`foo(a)`), urls as url tokens (`(x:URL( a ))` is `(x:url(a))`), and a
+`/*` inside an unquoted url no comment (`(x:url(/*))` was `not all`). A
+bad url (`(x:url(a b))`) makes the query `not all`. Numbers, here and in
+`@supports` text written from tokens, are JavaScript numbers of six
+significant digits (`1E3` is `1000`, `1.50` is `1.5`, `+1` is `1`, `-0`
+is `0`, `1e21` is `1e+21`, `1e400` is `Infinity`, `2147483648` is
+`2147480000`), and a unit is lowercased (`1PX` is `1px`, `1URL(a)` is
+`1url(a)`); a hash's name stays (`#1E3`).
+
+- Done: media queries are read with their comments blanked (the same
+  offsets, url-aware), and general enclosed text is written with
+  `tokenText` from the query as written; an `@media` rule's and an
+  `@import`'s media come from the rule's text with its comments (an
+  `@import`'s when the url, layer and supports() read the same way
+  without them). Container queries keep their text as written (as
+  before). `tokenText` writes number, percentage and dimension tokens.
+- Cost (3,000 `@media` rules, 2 of every 10 queries general enclosed, 5
+  interleaved runs, medians, Node 22.23.3, after the review): parsed
+  only, 11.45 ms on main and 12.24 ms here (+7%); parsed and every
+  cssText read, 12.33 ms and 12.91 ms (+5%). The cost is writing general enclosed text from its
+  tokens, which jsdom's output needs; with no general enclosed query the
+  two are within noise (10.69 and 10.78 ms). `@supports` (the #368
+  bench): within noise. Names without a backslash skip decoding and
+  escaping (the first version cost +9%), and enclosed text is written
+  only for a group that is no media feature (+24% before).
+- Review: a comment ends a token in a media feature, so one inside its
+  value makes general enclosed text that matches nothing, as jsdom 31's
+  `CSSMediaRule.matches` shows: `(min-width: 1/**/px)` is written
+  `(min-width: 1px)` and does not match (main read it as `1px` and
+  matched), `(min-width:1/**/00px)` is `(min-width:10px)`,
+  `(orient\61 /**/tion: landscape)` does not match; one between tokens
+  (`(min-width:/**/1px)`) leaves a feature. A first fix read comments
+  out of features (`1/**/px` as `1px`), which matched where jsdom does
+  not; replaced. Strings in token text are written at their token, so a
+  quote decoded in a hash's name starts none (`#1\"ab` is `#1"ab`). A
+  hash whose name is no identifier is written as its name reads
+  (`#1\31 1E3` is `#111E3`, `#1\.a` is `#1.a`). An `@import`'s media
+  start after the url, layer and supports() that the prelude read
+  without comments has, found in its comment-blanked text
+  (`layer(a/**/.b) (x:a/**/b)` and `(x:a/**/b u\72l(c))` are `(x:ab)`
+  and `(x:ab url(c))`). A prelude of only comments (`@media /**/`) has no
+  medium, as one of white space (it was `not all`).
+- Review: a media list is split after its escaped url names are read
+  (urlNamesRead), so a `/*` in `u\72l(/*)` is no comment:
+  `(x:u\72l(/*)), screen` is two media, in `@media`, `@import` and
+  `mediaText` (it was one `not all`). An unquoted url at the top of a
+  query is a url token, no function: `url(a)`, `u\72l(a)` and `URL(a)`
+  are `not all`, `url("a")` stays (main kept `url(a)` too).
+- Review: a `url(` function whose argument is a string is written in
+  lowercase, however its name is written (`URL("a")`, `Url( "a" )` and
+  `U\52 L("a")` are `url("a")` in jsdom 31; the setter and
+  `appendMedium` kept `URL("a")`). Other function names stay as written
+  (`FOO(a)`).
+
+Still open in #366: container queries keep general enclosed text as
+written in jsdom 31, comments and white space included
+(`@container (x:a/**/b)`, `( x:a )`, `(x:a\31 )`), while warpdom
+collapses comments and trims it (as before this branch); the jsdom 29/30
+items; `@import url("a.css"x)`; and the `@supports (--x:(a])` sheet-level
+parse error.
 ## 2026-11-30: @layer rules and comments after an at-keyword before jsdom 31 (branch fix/366-layer-before31, part of #366)
 
 Black box, jsdom 20.0.3 to 30.1.2 (one release of each major).
