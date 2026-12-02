@@ -107,9 +107,11 @@ function skipToken(text, i, escapedName = false) {
 
 // The index of the first `{` or `;` at depth 0 from i (or the end).
 // matched: closers matched by kind, as jsdom 29 and later read them
-// (preludeEnd31; #375).
-function preludeEnd(text, i, escapedName = false, matched = false) {
-  if (escapedName || matched) return preludeEnd31(text, i, escapedName);
+// (preludeEnd31; #375). semicolon: false where a ; does not end the
+// prelude, as for a style rule (CSS Syntax: only { ends a qualified
+// rule's prelude; #381).
+function preludeEnd(text, i, escapedName = false, matched = false, semicolon = true) {
+  if (escapedName || matched) return preludeEnd31(text, i, escapedName, semicolon);
   let depth = 0;
   while (i < text.length) {
     const next = skipToken(text, i, escapedName);
@@ -120,10 +122,20 @@ function preludeEnd(text, i, escapedName = false, matched = false) {
     const c = text[i];
     if (c === '(' || c === '[') depth++;
     else if ((c === ')' || c === ']') && depth > 0) depth--;
-    else if (depth === 0 && (c === '{' || c === ';')) return i;
+    else if (depth === 0 && (c === '{' || (c === ';' && (semicolon || atRuleAfter(text, i + 1))))) return i;
     i++;
   }
   return text.length;
+}
+
+// Whether an at-rule starts after the ;s and whitespace from i: in jsdom
+// 20 to 28 (preludeEnd's own loop), a ; then an at-rule ends a style
+// rule's prelude, and the at-rule is read (; @media print {} and p ;
+// @media print {} have the @media rule; black box 20.0.3 to 28.1.0, #389
+// review).
+function atRuleAfter(text, i) {
+  while (i < text.length && (text[i] === ';' || /\s/.test(text[i]))) i++;
+  return text[i] === '@';
 }
 
 // preludeEnd as jsdom 29 and later read a prelude (black box, 29.1.1 to
@@ -131,7 +143,7 @@ function preludeEnd(text, i, escapedName = false, matched = false) {
 // Syntax), another closer is a token, so x(] { } q {} leaves the ( open to
 // the end and no rule is read. waiting: the closers of the blocks open,
 // innermost last. escapedName: jsdom 31's url names (skipToken).
-function preludeEnd31(text, i, escapedName = true) {
+function preludeEnd31(text, i, escapedName = true, semicolon = true) {
   let waiting = null;
   let closer = 0; // the char code of the closer waited for (0: none)
   for (; i < text.length; i++) {
@@ -149,7 +161,7 @@ function preludeEnd31(text, i, escapedName = true) {
       // (the closer of ( [ {: ) ] })
       closer = c === 40 ? 41 : c + 2;
     } else if (c === closer) closer = waiting?.pop() ?? 0;
-    else if (closer === 0 && (c === 123 || c === 59)) return i;
+    else if (closer === 0 && (c === 123 || (c === 59 && semicolon))) return i;
   }
   return text.length;
 }
@@ -320,7 +332,12 @@ function layerNames31(prelude) {
 // starts a selector: " .t", #269 part F3a). cdo: whether <!-- and -->
 // between rules are skipped, as in a sheet (jsdom 31's insertRule reads
 // them as tokens: a rule's or what follows it; #269 part F3b).
-export function parseRules(text, strict = false, nested = false, css31 = false, cdo = true) {
+// semicolonEnds: a ; ends a style rule's prelude too, as in a grouping
+// rule's block in jsdom 31 (CSS Syntax's nested parsing: @media print {
+// p ; a {} } has a {}). Elsewhere, and in every other version, the ; is
+// part of the selector (p ;a {} is one rule, kept or dropped as its
+// selector is; black box 20.0.3 to 31.0.1, #381).
+export function parseRules(text, strict = false, nested = false, css31 = false, cdo = true, semicolonEnds = false) {
   const records = [];
   const space = css31 ? CSS_SPACE : /[\s]/;
   let i = 0;
@@ -339,12 +356,12 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
       continue;
     }
     if (i >= text.length) break;
-    if (text[i] === '}' || text[i] === ';') {
+    if (text[i] === '}' || (text[i] === ';' && semicolonEnds)) {
       if (strict) records.push({ invalid: true });
       i++;
       continue;
     }
-    const end = preludeEnd(text, i, css31, nested);
+    const end = preludeEnd(text, i, css31, nested, text[i] === '@' || semicolonEnds);
     const raw = text.slice(i, end);
     const prelude = css31 ? cssTrim(stripComments(raw)) : stripComments(raw).trim();
     let body = null;
@@ -843,7 +860,7 @@ function ruleList(protos, body, sheet, parent) {
   const outerPrefixes = parsingPrefixes;
   if (parent === null) parsingPrefixes = new Set();
   try {
-    for (const record of parseRules(body ?? '', false, nestedBlocks(protos), spec31)) {
+    for (const record of parseRules(body ?? '', false, nestedBlocks(protos), spec31, true, spec31 && parent !== null)) {
       const rule = createRule(protos, record, sheet, parent);
       if (!rule) continue;
       if (layersOnly && isLayerStatement(rule)) {
@@ -1523,6 +1540,9 @@ function splitTopLevel(text) {
   return parts;
 }
 
+const LEADING_SEMICOLONS = /^[;\s]+/;
+const dropWhitespace = (text) => text.replace(/\s+/g, '');
+
 // A rule object for a parsed record, or null for rules that are dropped.
 function createRule(protos, record, sheet, parentRule) {
   if (record.selector !== undefined) {
@@ -1541,6 +1561,9 @@ function createRule(protos, record, sheet, parentRule) {
     if (ACEMIR_RULES.has(protos.CSSRule))
       selectorText = ruleSelector28(record.raw ?? record.selector, (prefix) => parsingPrefixes?.has(prefix) === true);
     if (selectorText === null) return null;
+    // (before jsdom 27.1, the whitespace after a leading ; is left out: ;
+    // p {} has the selector ;p, ; ;p ;;p; black box 20.0.3 to 26.1.0, #381)
+    if (legacy && selectorText[0] === ';') selectorText = selectorText.replace(LEADING_SEMICOLONS, dropWhitespace);
     const rule = makeRule(protos, 'CSSStyleRule', sheet, parentRule, {
       selectorText,
       matchText: written === null ? undefined : matchText31(written, selectorText),
@@ -1705,7 +1728,9 @@ function createRule(protos, record, sheet, parentRule) {
     const name = RULES31.has(protos.CSSRule) ? keyframesName31(prelude) : prelude;
     if (name === null) return null;
     rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name, indexed: 0 });
-    rule[S].rules = parseRules(body, false, nestedBlocks(protos), RULES31.has(protos.CSSRule))
+    // (a ; ends a keyframe's prelude: as jsdom 31 reads one; jsdom 20 to
+    // 30 keep it in the key text, from;to and NaN%, not modeled)
+    rule[S].rules = parseRules(body, false, nestedBlocks(protos), RULES31.has(protos.CSSRule), true, true)
       .map((r) => keyframe(protos, r, sheet, rule))
       .filter(Boolean);
     indexKeyframes(rule);
