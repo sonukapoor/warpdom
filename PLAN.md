@@ -10538,6 +10538,35 @@ written and always wrote `name: value`.
 - Cost: only container rules with `style()` read a declaration; no hot
   path.
 
+## 2026-12-02: a ; in a style rule's prelude, all profiles (branch fix/381-semicolon-prelude, #381)
+
+Black box, jsdom 20.0.3 to 31.0.1. As in CSS Syntax, only `{` ends a
+qualified rule's prelude: a `;` is part of the selector (`p ;a { }` is one
+rule, `q {} ; p {}` has the selector `; p`). jsdom 20 to 26 and 29 to 30
+keep the rule as written (20 to 26 leave out the whitespace right after
+a leading `;`: `;  p` is `;p`); 27.1, 28 and 31 drop it as an invalid
+selector, and insertRule() throws. Only inside a block in jsdom 31 does
+a `;` end the prelude (CSS Syntax's nested parsing): `@media print { p ;
+a {} }` has `a {}`. warpdom ended every prelude at the `;` and read the
+rule after it.
+
+- Done: `parseRules` takes `semicolonEnds` (ruleList passes it for a
+  grouping rule's rules in the 31 profile); `preludeEnd` stops at `;` only
+  for an at-rule, or where `semicolonEnds`. The legacy whitespace in
+  `createRule`.
+- Tests: `test/semicolon-prelude.test.js` (parity, 20 to 31, sheet and
+  insertRule into a sheet and a grouping rule).
+- `@keyframes` blocks keep a `;` ending a keyframe's prelude, as jsdom 31
+  reads them (tested); jsdom 20 to 30 keep it in the key text (`from;to`,
+  `NaN%`), not modeled, as on main.
+- Not part of this (main has them too): a nested style rule after a bad
+  declaration in a style rule's block (`a { color: red; p ; b {} }` is
+  `& b { }` in jsdom 29 to 31); grouping rules' cssText and `@import`
+  before jsdom 27.1.
+- Cost: a 10,000-rule sheet parses in the same time (5 interleaved runs,
+  medians, Node 22; jsdom 26: 9.12 vs 8.93 ms, 30: 7.80 vs 7.88, 31: 22.08
+  vs 21.95).
+
 ## 2026-12-02: the window's attributes are its own properties (branch fix/361-window-own-attributes, #361)
 
 Black box, jsdom 20.0.3 to 31.0.1, with `runScripts` as the test
