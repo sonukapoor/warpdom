@@ -2302,8 +2302,10 @@ function newSheet(protos, data) {
   return sheet;
 }
 
+const IMPORT_AT = /@import/i;
+
 export function createSheet(protos, { ownerNode = null, text = '', media = '', title = null } = {}) {
-  const doc = ownerNode ? ownerNode[S].doc : null;
+  const doc = ownerNode && IMPORT_AT.test(text) ? ownerNode[S].doc : null;
   const baseURL = doc ? String(documentBaseURL(doc)) : null;
   const sheet = newSheet(protos, { ownerNode, baseURL, title, media: mediaList(protos, media) });
   const list = (sheet[S].rules = ruleList(protos, text, sheet, null));
