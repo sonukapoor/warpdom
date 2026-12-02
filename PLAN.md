@@ -10566,3 +10566,24 @@ rule after it.
 - Cost: a 10,000-rule sheet parses in the same time (5 interleaved runs,
   medians, Node 22; jsdom 26: 9.12 vs 8.93 ms, 30: 7.80 vs 7.88, 31: 22.08
   vs 21.95).
+
+## 2026-12-02: @import after @layer, and an escaped @import's base URL (branch fix/391-escaped-import-base, #391)
+
+Black box, jsdom 26.1.0 to 31.0.1.
+
+- jsdom 27.1 to 30 keep an `@import` after `@layer` statements wherever
+  they are in the prefix (`@import url(r.css); @layer a; @import
+  url(s.css);` has both imports). jsdom 31 keeps one only after layers
+  that come first. warpdom applied 31's rule in every profile. Done:
+  `ruleList` lets a layer statement keep the prefix open before 31.
+- #388 kept the document's base URL for a `<style>` sheet whose text
+  matched `/@import/i`. In jsdom 31, `@\69 mport url(r.css)` is an import
+  too, and lost its base URL once its sheet had no owner (CodeRabbit on
+  #388). Done: `createSheet` decides from the parsed rules (`hasImport`,
+  which stops at the first rule that is not an import or a layer
+  statement).
+- Tests: test/cssom.test.js (parity, 27 to 31; 29 to 31).
+- Not part of this: before jsdom 29, `@import` and `@namespace` cssText,
+  and jsdom 29's `@import` after `@layer` then `@namespace`.
+- Cost: rewriting a 20-rule `<style>` sheet's text 20,000 times takes the
+  same time (5 interleaved runs, medians, Node 22: 343.9 vs 344.5 ms).

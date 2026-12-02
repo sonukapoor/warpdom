@@ -2087,3 +2087,46 @@ test('CSSKeyframesRule: the profiles that drop object values keep the cssom shap
     assert.equal(d && ('value' in d ? 'data' : 'accessor'), shape, jsdom);
   }
 });
+
+// An escaped @import keyword (an import in jsdom 31) keeps its base URL
+// once its sheet loses its owner node, as a literal one does (#391).
+for (const jsdom of [29, 30, 31]) {
+  parity(
+    `an escaped @import keyword keeps its base URL without an owner node (jsdom ${jsdom})`,
+    (w) => {
+      const st = w.document.createElement('style');
+      st.textContent = '@layer a; @\\69 mport url(r.css);';
+      w.document.head.appendChild(st);
+      // (styleSheet first read once the owner is gone: by rule type)
+      const rules = [...st.sheet.cssRules].filter((r) => r.constructor.name === 'CSSImportRule');
+      st.textContent = 'a {}';
+      void st.sheet;
+      return rules.map((r) => r.styleSheet.href);
+    },
+    { jsdom },
+  );
+}
+
+// @import after @layer statements: jsdom 27.1 to 30 keep it wherever the
+// layer statements are in the prefix, jsdom 31 only after layers that
+// come first (#391). (Rule types: cssText differs before 29 in ways of its
+// own.)
+for (const jsdom of [27, 28, 29, 30, 31]) {
+  parity(
+    `@import after @layer statements (jsdom ${jsdom})`,
+    (w) => {
+      const d = w.document;
+      return [
+        '@layer a; @import url(s.css); p {}',
+        '@layer a, b; @import url(s.css);',
+        '@import url(r.css); @layer a; @import url(s.css);',
+        '@import url(r.css); @layer a; @layer b; @import url(s.css); p {}',
+      ].map((text) => {
+        d.head.innerHTML = '<style></style>';
+        d.head.firstChild.textContent = text;
+        return [text, [...d.styleSheets[0].cssRules].map((r) => r.constructor.name)];
+      });
+    },
+    { jsdom },
+  );
+}
