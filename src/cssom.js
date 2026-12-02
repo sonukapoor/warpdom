@@ -646,6 +646,95 @@ function validMediaQuery(query) {
   return condition(false) && i === tokens.length;
 }
 
+// A query as jsdom 29 and 30 read it (black box 29.1.1, 30.1.3, #394):
+// identifiers and parenthesized groups only (a function, number, string
+// or other token at the top level makes it invalid). One that starts with
+// a group, or with not and a group, takes anything after it; otherwise an
+// optional not or only, a media type (any identifier but not; only only
+// alone), then nothing, a group, or and with something after it.
+function validMediaQuery30(query) {
+  const tokens = mediaTokens30(query);
+  if (tokens === null || tokens.length === 0) return false;
+  const ident = (i) => (tokens[i] === GROUP ? null : tokens[i]);
+  if (tokens[0] === GROUP || (ident(0) === 'not' && tokens[1] === GROUP)) return true;
+  let i = 0;
+  const prefixed = (ident(0) === 'not' || ident(0) === 'only') && tokens.length > 1;
+  if (prefixed) i++;
+  const type = ident(i);
+  if (type === null || type === 'not' || (!prefixed && type === 'only')) return false;
+  i++;
+  if (i === tokens.length || tokens[i] === GROUP) return true;
+  return ident(i) === 'and' && tokens.length > i + 1;
+}
+
+const GROUP = {};
+const IDENT30 =
+  /^(?:--|-?(?:[a-z_\u0080-￿]|\\[0-9a-f]{1,6}[ \t\n]?|\\[^\n0-9a-f]))(?:[\w\u0080-￿-]|\\[0-9a-f]{1,6}[ \t\n]?|\\[^\n0-9a-f])*/;
+// The top-level tokens of a query (idents, GROUP for a group), or null.
+function mediaTokens30(query) {
+  const tokens = [];
+  for (let i = 0; i < query.length;) {
+    const c = query[i];
+    if (c === ' ' || c === '\t' || c === '\n') {
+      i++;
+      continue;
+    }
+    // (a ; ends what is read, and the text stays as written: print; and
+    // x;y are kept)
+    if (c === ';') break;
+    if (c === '(') {
+      const end = groupEnd(query, i);
+      if (end < 0 || !validGroup30(query.slice(i + 1, end))) return null;
+      tokens.push(GROUP);
+      i = end + 1;
+      continue;
+    }
+    const m = IDENT30.exec(query.slice(i));
+    if (m === null || query[i + m[0].length] === '(') return null;
+    tokens.push(m[0]);
+    i += m[0].length;
+  }
+  return tokens;
+}
+
+// A group's content: identifiers, numbers, functions, groups and : < > =
+// (not one starting with a function; no string, hash, url token, / ! ; [ {).
+const GROUP_TOKEN30 =
+  /^(?:[ \t\n]+|[:<>=]|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|(?:--|-?(?:[a-z_\u0080-￿]|\\[^\n]))(?:[\w\u0080-￿-]|\\[^\n])*)?)/;
+function validGroup30(content) {
+  let first = true;
+  for (let i = 0; i < content.length;) {
+    const c = content[i];
+    if (c === '(') {
+      const end = groupEnd(content, i);
+      if (end < 0 || !validGroup30(content.slice(i + 1, end))) return false;
+      i = end + 1;
+      first = false;
+      continue;
+    }
+    const ident = IDENT30.exec(content.slice(i));
+    if (ident !== null) {
+      const after = i + ident[0].length;
+      if (content[after] === '(') {
+        // (a function: not first; url( with an unquoted argument is a url
+        // token, not one)
+        if (first) return false;
+        if (ident[0] === 'url' && !/^\(\s*["']/.test(content.slice(after))) return false;
+        const end = groupEnd(content, after);
+        if (end < 0) return false;
+        i = end + 1;
+      } else i = after;
+      first = false;
+      continue;
+    }
+    const m = GROUP_TOKEN30.exec(content.slice(i));
+    if (m === null) return false;
+    if (!/^[ \t\n]/.test(m[0])) first = false;
+    i += m[0].length;
+  }
+  return true;
+}
+
 // Queries compare equal when they differ only in whitespace around
 // parentheses and colons (jsdom keeps (min-width:480px) as written).
 const mediumKey = (query) => query.replace(/\s*([:()])\s*/g, '$1');
@@ -662,9 +751,9 @@ function normalizeMedium(text, own30 = false) {
   // (jsdom 29 and 30: one with comments is read with them as spaces and
   // written with them, print/**/ is print/**/ and matches nothing,
   // foo/**/bar is not all; #366)
-  if (query.includes('/*'))
-    return validMediaQuery(stripComments(query, ' ').trim().replace(/\s+/g, ' ')) ? query : 'not all';
-  return validMediaQuery(query) ? query : 'not all';
+  const valid = own30 ? validMediaQuery30 : validMediaQuery;
+  if (query.includes('/*')) return valid(stripComments(query, ' ').trim().replace(/\s+/g, ' ')) ? query : 'not all';
+  return valid(query) ? query : 'not all';
 }
 
 // Whether a ( or [ in the text is closed by the other closer (strings and
@@ -684,8 +773,10 @@ function closerMismatched(text) {
   return false;
 }
 
-// The queries of a media query list (commas outside parentheses).
-function splitMedia(text) {
+// The queries of a media query list (commas outside parentheses; every
+// comma in jsdom 29 and 30, every: (a, b) is two queries, #394).
+function splitMedia(text, every = false) {
+  if (every) return text.split(',');
   const parts = [];
   let depth = 0,
     start = 0;
@@ -1055,6 +1146,10 @@ function importRule(protos, prelude, sheet, parentRule, raw) {
   const css31 = RULES31.has(protos.CSSRule);
   const parts = importParts(css31 ? urlNamesRead(prelude) : prelude, css31);
   if (!parts) return null;
+  if (MEDIA30.has(protos.MediaList)) {
+    parts.media = importMedia30(parts.media);
+    if (parts.media === null) return null;
+  }
   if (css31 && raw?.includes('/*')) parts.media = rawImportMedia(raw, parts);
   return makeRule(protos, 'CSSImportRule', sheet, parentRule, {
     ...parts,
@@ -1062,6 +1157,29 @@ function importRule(protos, prelude, sheet, parentRule, raw) {
     styleSheet: null,
   });
 }
+
+// An @import's media as jsdom 29 and 30 take them (black box 29.1.1,
+// 30.1.3, #394), or null when the rule is dropped: an invalid query keeps
+// the rule (as not all) only when it starts with a group, or, after the
+// first, with a function (print, bogus(1) is print, not all; bogus(1),
+// print drops it); an empty query drops it, and a last one is left out
+// (print, is print). The queries are checked as split outside
+// parentheses: (a, b) keeps the rule, and is then two queries, not all,
+// not all.
+function importMedia30(media) {
+  if (media.trim() === '') return media;
+  const queries = splitMedia(media);
+  if (queries.length > 1 && queries[queries.length - 1].trim() === '') queries.pop();
+  for (let i = 0; i < queries.length; i++) {
+    const query = queries[i].trim();
+    if (query === '') return null;
+    if (normalizeMedium(query, true) !== 'not all' || query.toLowerCase() === 'not all') continue;
+    if (query[0] === '(' || (i > 0 && FUNCTION_START.test(query))) continue;
+    return null;
+  }
+  return queries.join(',');
+}
+const FUNCTION_START = /^-?[a-z_\u0080-\uffff][\w\u0080-\uffff-]*\(/i;
 
 // jsdom 31: an @import's media with their comments, as written (raw: the
 // rule's text), so general enclosed text is written from its tokens:
@@ -2408,7 +2526,8 @@ function setMediaText(list, text) {
   if ((sources === null ? value.trim() : cssTrim(blankComments(value))) === '') return;
   // (jsdom 31: an escaped url name read first, so the url is one token
   // and a /* in it no comment: (x:u\72l(/*)), screen is two; #369 review)
-  for (const medium of splitMedia(sources === null ? value : urlNamesRead(value))) {
+  const own30 = MEDIA30.has(Object.getPrototypeOf(list));
+  for (const medium of splitMedia(sources === null ? value : urlNamesRead(value), own30)) {
     if (sources === null) items.push(normalizeMedium(medium, MEDIA30.has(Object.getPrototypeOf(list))));
     else {
       items.push(serializeMedium31(cssTrim(medium)));
@@ -3651,7 +3770,10 @@ export const CSSOM_INTERFACES = [
         const text = String(medium);
         const sources = state(this).sources;
         // (jsdom 31: split as the mediaText setter splits; #369 review)
-        const queries = splitMedia(sources === null ? text : urlNamesRead(text));
+        const queries = splitMedia(
+          sources === null ? text : urlNamesRead(text),
+          MEDIA30.has(Object.getPrototypeOf(this)),
+        );
         if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
         const m =
           sources === null

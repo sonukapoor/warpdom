@@ -10611,3 +10611,34 @@ differed, and `window.screen = {...}` threw in strict code.
   reads: 239.5 to 242.1 ms, within noise). Kept: the shape is what tests
   and libraries observe, the cost is once per window, and a window
   stays within its 2 to 3 ms budget.
+
+## 2026-12-02: media queries in the jsdom 29 and 30 profiles (branch fix/394-media-queries-30, #394)
+
+Black box, jsdom 29.1.1 and 30.1.3 (the same). warpdom normalized media
+queries as jsdom 31 does in every profile; jsdom 29 and 30 read them
+their own way:
+
+- A query is made of identifiers and parenthesized groups; a function,
+  number, string or other token at the top level makes it not all. One
+  that starts with a group (or not and a group) takes anything after it
+  (`(color) and width`, `(color) (width: 1px)`). Otherwise an optional
+  `not`/`only`, a media type (any identifier but `not`: `and`, `layer`,
+  `only only`), then nothing, a group, or `and` with something after it.
+  Inside a group: identifiers, numbers, functions (not first), groups
+  and `: < > =`; a string, hash, url token, `/ ! ; [ {` make it invalid.
+  A `;` ends what is read (`print;` is kept).
+- Commas split the list also inside parentheses (`(a, b)` is two queries).
+- An `@import` drops its rule for an invalid query that does not start
+  with a group (after the first: or a function) and for an empty query; a
+  last empty one is left out (`print,` is `print`). This also covers
+  `supports()` before `layer` (#366's last item): what follows
+  `supports()` is media there.
+
+- Done: `validMediaQuery30`, `splitMedia(text, every)` and
+  `importMedia30` (cssom.js), used where the MediaList is jsdom 29/30's.
+- Tests: `test/media-queries30.test.js` (parity, 29 and 30: `@media`,
+  `@import`, the `mediaText` setter; about 110 queries).
+- docs/differences.md: the MediaList sentence said jsdom 30's; it was
+  31's, kept for the profiles before 29.
+- Cost: a sheet of 2,000 `@media` rules parses in the same time (jsdom
+  30 profile, 5 interleaved runs, medians, Node 22: 2.76 vs 2.77 ms).
