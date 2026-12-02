@@ -10567,6 +10567,51 @@ rule after it.
   medians, Node 22; jsdom 26: 9.12 vs 8.93 ms, 30: 7.80 vs 7.88, 31: 22.08
   vs 21.95).
 
+## 2026-12-02: the window's attributes are its own properties (branch fix/361-window-own-attributes, #361)
+
+Black box, jsdom 20.0.3 to 31.0.1, with `runScripts` as the test
+environments create the window. Window is a [Global] interface, so jsdom
+defines its attributes on the window itself: the 106 event handler
+attributes, `location`, `history`, `navigator`, `localStorage`, the bars,
+`screen`, ... (179 own keys in jsdom 30 against warpdom's 52; its
+`Window.prototype` has only `constructor`). From jsdom 21, `top` and
+`location` are not configurable, and `length`, `frames`, `parent`,
+`screen`, the six bars and `external` are [Replaceable]: an assignment
+makes an own data property. warpdom had all of them on the per-window
+`Window.prototype`, so `Object.keys(window)`, `hasOwnProperty`,
+`getOwnPropertyDescriptor(window, ...)` and `delete window.localStorage`
+differed, and `window.screen = {...}` threw in strict code.
+
+- Done: `installGlobalMembers` (window.js, was installGlobalOperations)
+  moves each accessor from the window's `Window.prototype` onto the window,
+  with the jsdom 21 descriptors; methods are installed as before.
+- Corpus: react-spectrum's PreviewTrigger test reads
+  `Object.getOwnPropertyDescriptor(window, 'ontouchstart')` (undefined on
+  warpdom before); a GitHub code search of the 20 corpus repos found no
+  `Object.keys(window)`, `delete window.location` or `window.hasOwnProperty`.
+- Not modeled: jsdom 20 to 30's window is a VM global's proxy, which in
+  those versions gives false or undefined where warpdom's plain window
+  throws in strict code (docs/differences.md). Interface objects stay
+  accessors until their first read, as before.
+- Spreading an `about:blank` window (`{ ...window }`) now throws, as
+  `localStorage` throws there; so does jsdom 27 and later's.
+- Accessors act on their window whatever `this` is (a copied
+  descriptor's `get.call({})` gives the window's value; a setter called
+  so sets the window's), as jsdom's do from 24 (before 24: event
+  handlers and storages check `this`, `customElements` gives undefined,
+  and jsdom 20's setters act on `this`; #390 review). Each window gets
+  its own wrappers: the shared getters cannot know their window.
+  `bind()` was tried and made reads about 40% slower.
+- Cost (hot-path note): a window takes about 30 µs more to create, for
+  129 more own properties and their wrappers (bench:load, 5 interleaved
+  runs, medians of the 3 taken at low load, Node 22: first window 2.33
+  to 2.55 ms, next windows 0.210 to 0.239 ms; cold load 34.3 to 34.6
+  ms). Reading members on the window is unchanged (a loop of location,
+  localStorage, navigator, document, innerWidth and addEventListener
+  reads: 239.5 to 242.1 ms, within noise). Kept: the shape is what tests
+  and libraries observe, the cost is once per window, and a window
+  stays within its 2 to 3 ms budget.
+
 ## 2026-12-02: @import after @layer, and an escaped @import's base URL (branch fix/391-escaped-import-base, #391)
 
 Black box, jsdom 26.1.0 to 31.0.1.
