@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { createWindow } from '../src/node.js';
 
 test('element interfaces follow the current standard', () => {
-  const { document: d, ...w } = createWindow();
+  // (not spread: the window's attributes are its own, and localStorage
+  // throws on about:blank, as in jsdom 27 and later; #361)
+  const w = createWindow();
+  const d = w.document;
   const iface = (tag) => Object.getPrototypeOf(d.createElement(tag)).constructor.name;
   // search (HTMLElement) and selectedcontent (HTMLSelectedContentElement)
   // in the standard: HTMLUnknownElement in jsdom 20 to 30, which warpdom

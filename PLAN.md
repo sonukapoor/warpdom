@@ -10537,3 +10537,39 @@ written and always wrote `name: value`.
   warpdom keeps it as written (docs/differences.md).
 - Cost: only container rules with `style()` read a declaration; no hot
   path.
+
+## 2026-12-02: the window's attributes are its own properties (branch fix/361-window-own-attributes, #361)
+
+Black box, jsdom 20.0.3 to 31.0.1, with `runScripts` as the test
+environments create the window. Window is a [Global] interface, so jsdom
+defines its attributes on the window itself: the 106 event handler
+attributes, `location`, `history`, `navigator`, `localStorage`, the bars,
+`screen`, ... (179 own keys in jsdom 30 against warpdom's 52; its
+`Window.prototype` has only `constructor`). From jsdom 21, `top` and
+`location` are not configurable, and `length`, `frames`, `parent`,
+`screen`, the six bars and `external` are [Replaceable]: an assignment
+makes an own data property. warpdom had all of them on the per-window
+`Window.prototype`, so `Object.keys(window)`, `hasOwnProperty`,
+`getOwnPropertyDescriptor(window, ...)` and `delete window.localStorage`
+differed, and `window.screen = {...}` threw in strict code.
+
+- Done: `installGlobalMembers` (window.js, was installGlobalOperations)
+  moves each accessor from the window's `Window.prototype` onto the window,
+  with the jsdom 21 descriptors; methods are installed as before.
+- Corpus: react-spectrum's PreviewTrigger test reads
+  `Object.getOwnPropertyDescriptor(window, 'ontouchstart')` (undefined on
+  warpdom before); a GitHub code search of the 20 corpus repos found no
+  `Object.keys(window)`, `delete window.location` or `window.hasOwnProperty`.
+- Not modeled: jsdom 20 to 30's window is a VM global's proxy, which in
+  those versions gives false or undefined where warpdom's plain window
+  throws in strict code (docs/differences.md). Interface objects stay
+  accessors until their first read, as before.
+- Spreading an `about:blank` window (`{ ...window }`) now throws, as
+  `localStorage` throws there; so does jsdom 27 and later's.
+- Cost (hot-path note): a window takes about 9 µs more to create, for 129
+  more own properties (bench:load, 5 interleaved runs, medians, Node 22:
+  first window 2.43 to 2.50 ms, next windows 0.235 to 0.244 ms, cold load
+  34.4 to 34.6 ms). Reading members on the window got faster, as they are
+  own (a loop of location, localStorage, navigator, document, innerWidth
+  and addEventListener reads: 254.3 to 246.5 ms). Kept: the shape is
+  what tests and libraries observe, and the cost is once per window.

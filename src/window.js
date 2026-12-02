@@ -185,13 +185,34 @@ function interfaceFor(ns, tag, compat) {
   return 'Element';
 }
 
-// Window is a [Global] interface (WebIDL 3.7.6): its operations are own
-// properties of the window, and called without a this value (const
-// { getComputedStyle } = iframe.contentWindow) they act on that window.
-function installGlobalOperations(window, proto) {
+// Window is a [Global] interface (WebIDL 3.7.6): its members are own
+// properties of the window. Its operations, called without a this value
+// (const { getComputedStyle } = iframe.contentWindow), act on that
+// window. Its attributes (the event handlers, location, localStorage, ...)
+// move from this window's Window.prototype onto the window, as jsdom has
+// them (black box 20.0.3 to 31.0.1, #361): Object.keys(window) lists
+// them, and delete window.localStorage removes it. From jsdom 21, top and
+// location are not configurable, and the [Replaceable] attributes take an
+// assignment as an own data property (window.screen = {...}).
+function installGlobalMembers(window, proto) {
+  const modern = window[S].compat.jsdom >= 21;
+  const attributes = {};
+  let moved = 0;
   for (const name of Object.getOwnPropertyNames(proto)) {
     if (name === 'constructor') continue;
-    const { value } = Object.getOwnPropertyDescriptor(proto, name);
+    const descriptor = Object.getOwnPropertyDescriptor(proto, name);
+    const { value } = descriptor;
+    if (descriptor.get !== undefined) {
+      // (members the window already has, viewport ones and self, stay)
+      if (Object.hasOwn(window, name)) continue;
+      if (modern) {
+        if (UNFORGEABLE_ATTRIBUTES.has(name)) descriptor.configurable = false;
+        else if (descriptor.set === undefined && REPLACEABLE_SETTERS[name]) descriptor.set = REPLACEABLE_SETTERS[name];
+      }
+      attributes[name] = descriptor;
+      moved++;
+      continue;
+    }
     if (typeof value !== 'function') continue;
     const thisless = THISLESS.get(value);
     const operation = thisless
@@ -209,6 +230,31 @@ function installGlobalOperations(window, proto) {
     Object.defineProperty(operation, 'length', { value: value.length });
     Object.defineProperty(window, name, { value: operation, writable: true, enumerable: true, configurable: true });
   }
+  if (moved === 0) return;
+  Object.defineProperties(window, attributes);
+  for (const name in attributes) delete proto[name];
+}
+
+const UNFORGEABLE_ATTRIBUTES = new Set(['top', 'location']);
+// [Replaceable] (HTML): an assignment replaces the attribute with a data
+// property of that value (jsdom 21 and later).
+const REPLACEABLE_SETTERS = { __proto__: null };
+for (const name of [
+  'length',
+  'frames',
+  'parent',
+  'screen',
+  'locationbar',
+  'menubar',
+  'personalbar',
+  'scrollbars',
+  'statusbar',
+  'toolbar',
+  'external',
+]) {
+  REPLACEABLE_SETTERS[name] = function (value) {
+    Object.defineProperty(this, name, { value, writable: true, enumerable: true, configurable: true });
+  };
 }
 
 const DEVICE_AND_MEDIA_EVENTS = [
@@ -661,7 +707,7 @@ export function createWindow(options = {}) {
     Object.setPrototypeOf(protos.Window, namedPropertiesObject(window, window, Object.getPrototypeOf(protos.Window)));
   setupWindow(window, options);
   applyCompat(window, protos);
-  installGlobalOperations(window, protos.Window);
+  installGlobalMembers(window, protos.Window);
   Object.defineProperty(window, 'XPathException', {
     value: xpathException(),
     writable: true,
