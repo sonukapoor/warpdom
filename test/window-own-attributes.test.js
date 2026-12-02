@@ -91,3 +91,68 @@ for (const jsdom of [20, 21, 25, 27, 29, 30, 31]) {
     { jsdom },
   );
 }
+
+// (an attribute's getter and setter act on their window, whatever this is,
+// also copied to another object; before jsdom 24 the event handlers and
+// the storages check this, and customElements gives undefined; jsdom 20's
+// setters act on this; #390 review)
+const BOUND = [
+  'navigator',
+  'localStorage',
+  'sessionStorage',
+  'location',
+  'history',
+  'screen',
+  'length',
+  'parent',
+  'onclick',
+  'onmessage',
+  'frameElement',
+  'origin',
+  'event',
+  'customElements',
+  'performance',
+];
+
+for (const jsdom of [20, 21, 23, 24, 27, 30, 31]) {
+  parity(
+    `jsdom ${jsdom}: a window attribute's accessors with another this`,
+    (w) => {
+      const read = (f) => {
+        try {
+          const value = f();
+          if (value === undefined || value === null) return String(value);
+          return 'the window';
+        } catch (e) {
+          return e.name;
+        }
+      };
+      const out = BOUND.map((name) => {
+        const d = Object.getOwnPropertyDescriptor(w, name);
+        const copy = {};
+        Object.defineProperty(copy, name, d);
+        return [
+          name,
+          read(() => (d.get.call({}) === w[name] ? w : undefined)),
+          read(() => (copy[name] === w[name] ? w : undefined)),
+        ];
+      });
+      for (const [name, value] of [
+        ['screen', 5],
+        ['origin', 'x'],
+        ['onclick', null],
+        ...(jsdom === 20 ? [] : [['location', '#x']]),
+      ]) {
+        const other = {};
+        try {
+          Object.getOwnPropertyDescriptor(w, name).set.call(other, value);
+          out.push([name, Object.hasOwn(other, name), name === 'location' ? w.location.hash : w[name] === value]);
+        } catch (e) {
+          out.push([name, e.name]);
+        }
+      }
+      return out;
+    },
+    { jsdom },
+  );
+}

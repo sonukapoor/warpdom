@@ -10595,10 +10595,19 @@ differed, and `window.screen = {...}` threw in strict code.
   accessors until their first read, as before.
 - Spreading an `about:blank` window (`{ ...window }`) now throws, as
   `localStorage` throws there; so does jsdom 27 and later's.
-- Cost (hot-path note): a window takes about 9 µs more to create, for 129
-  more own properties (bench:load, 5 interleaved runs, medians, Node 22:
-  first window 2.43 to 2.50 ms, next windows 0.235 to 0.244 ms, cold load
-  34.4 to 34.6 ms). Reading members on the window got faster, as they are
-  own (a loop of location, localStorage, navigator, document, innerWidth
-  and addEventListener reads: 254.3 to 246.5 ms). Kept: the shape is
-  what tests and libraries observe, and the cost is once per window.
+- Accessors act on their window whatever `this` is (a copied
+  descriptor's `get.call({})` gives the window's value; a setter called
+  so sets the window's), as jsdom's do from 24 (before 24: event
+  handlers and storages check `this`, `customElements` gives undefined,
+  and jsdom 20's setters act on `this`; #390 review). Each window gets
+  its own wrappers: the shared getters cannot know their window.
+  `bind()` was tried and made reads about 40% slower.
+- Cost (hot-path note): a window takes about 30 µs more to create, for
+  129 more own properties and their wrappers (bench:load, 5 interleaved
+  runs, medians of the 3 taken at low load, Node 22: first window 2.33
+  to 2.55 ms, next windows 0.210 to 0.239 ms; cold load 34.3 to 34.6
+  ms). Reading members on the window is unchanged (a loop of location,
+  localStorage, navigator, document, innerWidth and addEventListener
+  reads: 239.5 to 242.1 ms, within noise). Kept: the shape is what tests
+  and libraries observe, the cost is once per window, and a window
+  stays within its 2 to 3 ms budget.

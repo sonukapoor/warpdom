@@ -195,7 +195,8 @@ function interfaceFor(ns, tag, compat) {
 // location are not configurable, and the [Replaceable] attributes take an
 // assignment as an own data property (window.screen = {...}).
 function installGlobalMembers(window, proto) {
-  const modern = window[S].compat.jsdom >= 21;
+  const { jsdom } = window[S].compat;
+  const modern = jsdom >= 21;
   const attributes = {};
   let moved = 0;
   for (const name of Object.getOwnPropertyNames(proto)) {
@@ -209,6 +210,7 @@ function installGlobalMembers(window, proto) {
         if (UNFORGEABLE_ATTRIBUTES.has(name)) descriptor.configurable = false;
         else if (descriptor.set === undefined && REPLACEABLE_SETTERS[name]) descriptor.set = REPLACEABLE_SETTERS[name];
       }
+      bindToWindow(descriptor, name, window, jsdom);
       attributes[name] = descriptor;
       moved++;
       continue;
@@ -234,6 +236,34 @@ function installGlobalMembers(window, proto) {
   Object.defineProperties(window, attributes);
   for (const name in attributes) delete proto[name];
 }
+
+// The window's accessors act on their window, whatever this is
+// (Object.getOwnPropertyDescriptor(window, 'navigator').get.call({}) is
+// the navigator; a setter called so sets the window's), as jsdom's do
+// (black box 20.0.3 to 31.0.1, #390 review). Before jsdom 24 the event
+// handler attributes and the storages check this (a TypeError, as
+// warpdom's own getters), and customElements gives undefined for
+// another this. Before jsdom 21 setters act on this.
+function bindToWindow(descriptor, name, window, jsdom) {
+  const { get, set } = descriptor;
+  if (jsdom < 24) {
+    if (RECEIVER_CHECKED.has(name) || name.startsWith('on')) return;
+    if (name === 'customElements') {
+      descriptor.get = function () {
+        return this === window ? get.call(window) : undefined;
+      };
+      return;
+    }
+  }
+  descriptor.get = function () {
+    return get.call(window);
+  };
+  if (set !== undefined && jsdom >= 21)
+    descriptor.set = function (value) {
+      set.call(window, value);
+    };
+}
+const RECEIVER_CHECKED = new Set(['localStorage', 'sessionStorage']);
 
 const UNFORGEABLE_ATTRIBUTES = new Set(['top', 'location']);
 // [Replaceable] (HTML): an assignment replaces the attribute with a data
