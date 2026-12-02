@@ -33,6 +33,14 @@ const SHEETS = [
   '@media print { ; p {} q {} }',
   '@supports (a:b) { p ; a {} q {} }',
   '@media print { @media tv { p ; a {} } }',
+  // (an at-rule after the ;: read in jsdom 20 to 28; #389 review)
+  '; @media print { p {} } q {}',
+  ';@media print { p {} } q {}',
+  'q {} ; @media print { p {} } r {}',
+  'p ; @media print { a {} } q {}',
+  '; ; @media print {} q {}',
+  '; @font-face { a: b } q {}',
+  '@media tv { ; @media print { p {} } }',
 ];
 
 const INSERTED = ['p ; a {}', '; a {}', 'p; {}'];
