@@ -57,7 +57,7 @@ import {
 } from './rules31.js';
 import { cssomDeclaration, cssomEntries, blockEntries, simpleText, withoutComments } from './cssom-declaration.js';
 import { liveList, iterate } from './collections.js';
-import { fallbackBaseURL } from './base-url.js';
+import { documentBaseURL, fallbackBaseURL } from './base-url.js';
 import { readEscapes, trimUnescaped, urlNamesRead, urlTokenEnd } from './css-values.js';
 import { compileRuleSelector, matchText31, ruleSelector31, scopeSelector31, supportsSelector31 } from './selectors.js';
 import { addAttributeStep } from './attributes.js';
@@ -2509,9 +2509,25 @@ function newSheet(protos, data) {
   return sheet;
 }
 
+const IMPORT_AT = /@import/i;
+
 export function createSheet(protos, { ownerNode = null, text = '', media = '', title = null } = {}) {
-  const sheet = newSheet(protos, { ownerNode, title, media: mediaList(protos, media) });
-  sheet[S].rules = ruleList(protos, text, sheet, null);
+  const doc = ownerNode && IMPORT_AT.test(text) ? ownerNode[S].doc : null;
+  const baseURL = doc ? String(documentBaseURL(doc)) : null;
+  const sheet = newSheet(protos, { ownerNode, baseURL, title, media: mediaList(protos, media) });
+  const list = (sheet[S].rules = ruleList(protos, text, sheet, null));
+  if (baseURL !== null && doc[S].window?.[S].compat.jsdom >= 27) {
+    for (const rule of list) {
+      if (!isImport(rule)) continue;
+      try {
+        new URL(rule[S].href, baseURL);
+      } catch {
+        doc[S].window[S].reportError(
+          `Could not parse CSS @import URL "${rule[S].href}" relative to base URL "${baseURL}"`,
+        );
+      }
+    }
+  }
   return sheet;
 }
 
@@ -2539,7 +2555,7 @@ function importedSheet(rule) {
       try {
         href = new URL(s.href, s.sheet ? sheetBase(s.sheet) : s.baseURL).href;
       } catch {
-        href = s.href; // kept as written
+        // unparsable URL: href stays null
       }
     s.styleSheet = newSheet(s.protos, { ownerRule: rule, parentSheet: s.sheet, href, media: s.media });
   }
