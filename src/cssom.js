@@ -874,7 +874,10 @@ function ruleList(protos, body, sheet, parent) {
         if (!prefixOnly) continue;
         namespaces = true;
         parsingPrefixes?.add(rule[S].prefix);
-      } else prefixOnly = false;
+      } else if (spec31 || !isLayerStatement(rule)) prefixOnly = false;
+      // (jsdom 27.1 to 30: a layer statement ends nothing, so @import
+      // url(r.css); @layer a; @import url(s.css); keeps both imports;
+      // black box 27.4.0 to 30.1.3, #391)
       rules.push(rule);
     }
   } finally {
@@ -2509,13 +2512,15 @@ function newSheet(protos, data) {
   return sheet;
 }
 
-const IMPORT_AT = /@import/i;
-
 export function createSheet(protos, { ownerNode = null, text = '', media = '', title = null } = {}) {
-  const doc = ownerNode && IMPORT_AT.test(text) ? ownerNode[S].doc : null;
-  const baseURL = doc ? String(documentBaseURL(doc)) : null;
-  const sheet = newSheet(protos, { ownerNode, baseURL, title, media: mediaList(protos, media) });
+  const sheet = newSheet(protos, { ownerNode, title, media: mediaList(protos, media) });
   const list = (sheet[S].rules = ruleList(protos, text, sheet, null));
+  // (the document's base URL, kept for the sheet's @import rules once it
+  // has no owner node: only where it has one, read from the rules, so an
+  // escaped keyword counts, @\69 mport in jsdom 31; #391)
+  const doc = ownerNode !== null && hasImport(list) ? ownerNode[S].doc : null;
+  const baseURL = doc ? String(documentBaseURL(doc)) : null;
+  sheet[S].baseURL = baseURL;
   if (baseURL !== null && doc[S].window?.[S].compat.jsdom >= 27) {
     for (const rule of list) {
       if (!isImport(rule)) continue;
@@ -2529,6 +2534,16 @@ export function createSheet(protos, { ownerNode = null, text = '', media = '', t
     }
   }
   return sheet;
+}
+
+// Whether a sheet's rules have an @import: they come first, after @layer
+// statements only, so the look stops at the first other rule.
+function hasImport(list) {
+  for (const rule of list) {
+    if (isImport(rule)) return true;
+    if (!isLayerStatement(rule)) return false;
+  }
+  return false;
 }
 
 // The URL a sheet's relative URLs resolve against.
