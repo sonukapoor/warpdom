@@ -10612,6 +10612,27 @@ differed, and `window.screen = {...}` threw in strict code.
   and libraries observe, the cost is once per window, and a window
   stays within its 2 to 3 ms budget.
 
+## 2026-12-02: @import after @layer, and an escaped @import's base URL (branch fix/391-escaped-import-base, #391)
+
+Black box, jsdom 26.1.0 to 31.0.1.
+
+- jsdom 27.1 to 30 keep an `@import` after `@layer` statements wherever
+  they are in the prefix (`@import url(r.css); @layer a; @import
+  url(s.css);` has both imports). jsdom 31 keeps one only after layers
+  that come first. warpdom applied 31's rule in every profile. Done:
+  `ruleList` lets a layer statement keep the prefix open before 31.
+- #388 kept the document's base URL for a `<style>` sheet whose text
+  matched `/@import/i`. In jsdom 31, `@\69 mport url(r.css)` is an import
+  too, and lost its base URL once its sheet had no owner (CodeRabbit on
+  #388). Done: `createSheet` decides from the parsed rules (`hasImport`,
+  which stops at the first rule that is not an import or a layer
+  statement).
+- Tests: test/cssom.test.js (parity, 27 to 31; 29 to 31).
+- Not part of this: before jsdom 29, `@import` and `@namespace` cssText,
+  and jsdom 29's `@import` after `@layer` then `@namespace`.
+- Cost: rewriting a 20-rule `<style>` sheet's text 20,000 times takes the
+  same time (5 interleaved runs, medians, Node 22: 343.9 vs 344.5 ms).
+
 ## 2026-12-02: media queries in the jsdom 29 and 30 profiles (branch fix/394-media-queries-30, #394)
 
 Black box, jsdom 29.1.1 and 30.1.3 (the same). warpdom normalized media
