@@ -48,6 +48,14 @@ const SELECTORS = [
   ':backdrop',
   ':hover',
   'div:not(.x)',
+  // (U+00A0 and a hex escape's white space are part of the name; #398
+  // review)
+  '::foo\u00a0bar',
+  ':foo\u00a0bar',
+  ':foo\\61 bar',
+  '::foo\\61 bar',
+  '::\\66oo',
+  '::foo\\ bar',
   // (::part() and ::slotted() with an argument only: without one, jsdom 27
   // to 30 throw a TypeError, children is not iterable)
   '::part(x)',

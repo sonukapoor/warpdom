@@ -541,7 +541,9 @@ class Parser {
     if (pseudoMode === API26) {
       // (an escaped hex digit in the name, or a known one with an
       // argument, is an invalid selector; an unknown name the message)
-      if (/\\[0-9a-fA-F]/.test(raw)) this.fail();
+      // (one at its start only: ::\66oo; ::foo\61 bar is unknown; #398
+      // review)
+      if (/^-?\\[0-9a-fA-F]/.test(raw)) this.fail();
       const lower = name.toLowerCase();
       if (ELEMENTS26.has(lower) || lower.startsWith('-webkit-')) {
         if (functional) this.fail();
@@ -900,24 +902,31 @@ const FUNCTIONAL_PSEUDOS = new Set([
   'lang',
   'dir',
 ]);
+const HEX_ESCAPE = /[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?/y;
+const CSS_SPACE = /[ \t\n\r\f]/;
 const knownPrefix = (name) => {
   const hyphen = name.indexOf('-', 1);
   for (let i = hyphen; i > 0; i = name.indexOf('-', i + 1)) if (SIMPLE_PSEUDOS.has(name.slice(0, i))) return true;
   return false;
 };
-// The end of the compound from i (at depth 0, before white space, a
-// comma or a combinator), skipping escapes, strings and brackets.
+// The end of the compound from i (at depth 0, before CSS white space, a
+// comma or a combinator), skipping escapes (a hex one with the white
+// space ending it: :foo\61 bar is one name), strings and brackets.
+// (U+00A0 is no white space: ::foo\u00a0bar is one name; #398 review)
 function compoundEnd(text, i) {
   let depth = 0;
   for (; i < text.length; i++) {
     const c = text[i];
-    if (c === '\\') i++;
-    else if (c === '"' || c === "'") {
+    if (c === '\\') {
+      HEX_ESCAPE.lastIndex = i + 1;
+      const hex = HEX_ESCAPE.exec(text);
+      i = hex === null ? i + 1 : i + hex[0].length;
+    } else if (c === '"' || c === "'") {
       const quote = c;
       for (i++; i < text.length && text[i] !== quote; i++) if (text[i] === '\\') i++;
     } else if (c === '(' || c === '[') depth++;
     else if ((c === ')' || c === ']') && depth > 0) depth--;
-    else if (depth === 0 && (c === ',' || c === '>' || c === '+' || c === '~' || /\s/.test(c))) break;
+    else if (depth === 0 && (c === ',' || c === '>' || c === '+' || c === '~' || CSS_SPACE.test(c))) break;
   }
   return i;
 }
