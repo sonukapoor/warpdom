@@ -97,8 +97,11 @@ feature-detects them takes jsdom's path; their objects exist. The option
 
 ### Styles
 
-Kept the same in every jsdom profile: `MediaList` normalization (jsdom
-30's) and writable style indexed properties (jsdom 26's).
+Kept the same in every jsdom profile before 29: `MediaList` normalization
+(jsdom 31's: lowercased, an invalid query `not all`), where jsdom 20 to
+28 keep media text as written. The jsdom 29 and 30 profiles read media
+queries as those versions do ([#394](https://github.com/sonukapoor/warpdom/issues/394)).
+Writable style indexed properties (jsdom 26's) in every profile.
 
 Style declarations: with cssstyle 5.3 and earlier (jsdom 20 to 28.0),
 jsdom's `setProperty()`, `cssText` and the `style` attribute (and its
