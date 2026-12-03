@@ -8,7 +8,10 @@
 // inside parentheses. An @import drops its rule for an invalid query
 // that does not start with a group (a later one: with a group or a
 // function), and for an empty one; a last empty one is left out.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { parity } from './parity.js';
+import { createWindow } from '../src/node.js';
 
 const QUERIES = [
   'screen',
@@ -124,6 +127,10 @@ const QUERIES = [
 ];
 
 const IMPORTED = [
+  // (not all with any white space; #395 review)
+  'not  all',
+  'not\tall',
+  'NOT ALL',
   // (#366: supports() before layer, which is then media)
   'supports(display:block) layer(x) print',
   'supports(display:block) layer',
@@ -241,3 +248,35 @@ for (const jsdom of [29, 30]) {
     { jsdom },
   );
 }
+
+// appendMedium() takes its whole argument as one query in jsdom 29 and 30:
+// a, b and (a, b) append not all (#395 review).
+for (const jsdom of [29, 30]) {
+  parity(
+    `jsdom ${jsdom}: appendMedium() with a comma`,
+    (w) => {
+      const d = w.document;
+      d.head.innerHTML = '<style>@media screen {}</style>';
+      const { media } = d.styleSheets[0].cssRules[0];
+      const out = [];
+      for (const medium of ['(a, b)', '(color)', 'a, b', 'a,', 'print']) {
+        media.appendMedium(medium);
+        out.push(media.mediaText);
+      }
+      return out;
+    },
+    { jsdom },
+  );
+}
+
+// Deeply nested media text is read without the call stack (#395 review).
+// (jsdom's own reading recurses: from a depth that depends on its stack,
+// about 1,400 in 29 and over 2,000 in 30, it gives not all; not modeled.)
+test('jsdom 30 profile: deeply nested media text does not exhaust the stack', () => {
+  const d = createWindow({ jsdom: '30.1.3' }).document;
+  d.head.innerHTML = '<style>@media screen {}</style>';
+  const { media } = d.styleSheets[0].cssRules[0];
+  const text = `${'('.repeat(100000)}a${')'.repeat(100000)}`;
+  media.mediaText = text;
+  assert.equal(media.mediaText, text);
+});

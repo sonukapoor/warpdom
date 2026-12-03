@@ -669,7 +669,7 @@ function validMediaQuery30(query) {
 
 const GROUP = {};
 const IDENT30 =
-  /^(?:--|-?(?:[a-z_\u0080-￿]|\\[0-9a-f]{1,6}[ \t\n]?|\\[^\n0-9a-f]))(?:[\w\u0080-￿-]|\\[0-9a-f]{1,6}[ \t\n]?|\\[^\n0-9a-f])*/;
+  /(?:--|-?(?:[a-z_\u0080-\uffff]|\\[0-9a-f]{1,6}[ \t\n]?|\\[^\n0-9a-f]))(?:[\w\u0080-\uffff-]|\\[0-9a-f]{1,6}[ \t\n]?|\\[^\n0-9a-f])*/y;
 // The top-level tokens of a query (idents, GROUP for a group), or null.
 function mediaTokens30(query) {
   const tokens = [];
@@ -689,7 +689,8 @@ function mediaTokens30(query) {
       i = end + 1;
       continue;
     }
-    const m = IDENT30.exec(query.slice(i));
+    IDENT30.lastIndex = i;
+    const m = IDENT30.exec(query);
     if (m === null || query[i + m[0].length] === '(') return null;
     tokens.push(m[0]);
     i += m[0].length;
@@ -700,39 +701,50 @@ function mediaTokens30(query) {
 // A group's content: identifiers, numbers, functions, groups and : < > =
 // (not one starting with a function; no string, hash, url token, / ! ; [ {).
 const GROUP_TOKEN30 =
-  /^(?:[ \t\n]+|[:<>=]|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|(?:--|-?(?:[a-z_\u0080-￿]|\\[^\n]))(?:[\w\u0080-￿-]|\\[^\n])*)?)/;
+  /(?:[ \t\n]+|[:<>=]|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|(?:--|-?(?:[a-z_\u0080-\uffff]|\\[^\n]))(?:[\w\u0080-\uffff-]|\\[^\n])*)?)/y;
+const URL_QUOTE = /\(\s*["']/y;
 function validGroup30(content) {
-  let first = true;
+  // (one pass, the groups opened kept on a stack: deep nesting takes no
+  // call stack; first: no token yet in that group; #395 review)
+  const first = [true];
   for (let i = 0; i < content.length;) {
     const c = content[i];
     if (c === '(') {
-      const end = groupEnd(content, i);
-      if (end < 0 || !validGroup30(content.slice(i + 1, end))) return false;
-      i = end + 1;
-      first = false;
+      first[first.length - 1] = false;
+      first.push(true);
+      i++;
       continue;
     }
-    const ident = IDENT30.exec(content.slice(i));
+    if (c === ')') {
+      if (first.length === 1) return false;
+      first.pop();
+      i++;
+      continue;
+    }
+    IDENT30.lastIndex = i;
+    const ident = IDENT30.exec(content);
     if (ident !== null) {
       const after = i + ident[0].length;
       if (content[after] === '(') {
         // (a function: not first; url( with an unquoted argument is a url
         // token, not one)
-        if (first) return false;
-        if (ident[0] === 'url' && !/^\(\s*["']/.test(content.slice(after))) return false;
+        if (first[first.length - 1]) return false;
+        URL_QUOTE.lastIndex = after;
+        if (ident[0] === 'url' && !URL_QUOTE.test(content)) return false;
         const end = groupEnd(content, after);
         if (end < 0) return false;
         i = end + 1;
       } else i = after;
-      first = false;
+      first[first.length - 1] = false;
       continue;
     }
-    const m = GROUP_TOKEN30.exec(content.slice(i));
+    GROUP_TOKEN30.lastIndex = i;
+    const m = GROUP_TOKEN30.exec(content);
     if (m === null) return false;
-    if (!/^[ \t\n]/.test(m[0])) first = false;
+    if (!/^[ \t\n]/.test(m[0])) first[first.length - 1] = false;
     i += m[0].length;
   }
-  return true;
+  return first.length === 1;
 }
 
 // Queries compare equal when they differ only in whitespace around
@@ -1176,7 +1188,8 @@ function importMedia30(media) {
   for (let i = 0; i < queries.length; i++) {
     const query = queries[i].trim();
     if (query === '') return null;
-    if (normalizeMedium(query, true) !== 'not all' || query.toLowerCase() === 'not all') continue;
+    // (not all as written, whatever its white space: not\tall; #395 review)
+    if (normalizeMedium(query, true) !== 'not all' || query.replace(/\s+/g, ' ').toLowerCase() === 'not all') continue;
     if (query[0] === '(' || (i > 0 && FUNCTION_START.test(query))) continue;
     return null;
   }
@@ -3785,10 +3798,11 @@ export const CSSOM_INTERFACES = [
         const text = String(medium);
         const sources = state(this).sources;
         // (jsdom 31: split as the mediaText setter splits; #369 review)
-        const queries = splitMedia(
-          sources === null ? text : urlNamesRead(text),
-          MEDIA30.has(Object.getPrototypeOf(this)),
-        );
+        // (jsdom 29 and 30: the whole argument one query, a, b is not all;
+        // #395 review)
+        const queries = MEDIA30.has(Object.getPrototypeOf(this))
+          ? [text]
+          : splitMedia(sources === null ? text : urlNamesRead(text));
         if ((sources === null ? text.trim() : cssTrim(text)) === '' || queries.length !== 1) return;
         const m =
           sources === null

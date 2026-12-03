@@ -10655,6 +10655,12 @@ their own way:
   `supports()` before `layer` (#366's last item): what follows
   `supports()` is media there.
 
+- `appendMedium()` takes its whole argument as one query there (`a, b`
+  appends not all), and `not all` keeps an `@import` whatever its white
+  space (#395 review).
+- Groups are read in one pass with a stack, so deep nesting takes no call
+  stack. jsdom recurses, and from a depth that depends on its stack
+  (about 1,400 in 29, over 2,000 in 30) gives not all; not modeled.
 - Done: `validMediaQuery30`, `splitMedia(text, every)` and
   `importMedia30` (cssom.js), used where the MediaList is jsdom 29/30's.
 - Tests: `test/media-queries30.test.js` (parity, 29 and 30: `@media`,
