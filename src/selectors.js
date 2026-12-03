@@ -106,6 +106,13 @@ let hostScoping = false;
 // (SIMPLE31, FUNCTIONAL31, ELEMENTS31), a pseudo-element only at the end
 // of its compound, the column combinator and & (nesting's, the scope).
 let grammar31 = false;
+// How the DOM API checks a pseudo-element or an unknown pseudo-class
+// before jsdom 31 (#333): API26 (jsdom 20 to 26), API30 (27 to 30), or
+// RULE: a style rule's selector, where all are taken (the cascade decides).
+const RULE = 0;
+const API26 = 1;
+const API30 = 2;
+let pseudoMode = RULE;
 // jsdom 31's selector() in @supports and CSS.supports: :is() and :where()
 // read unforgivingly, without pseudo-elements (supportsSelector31).
 let unforgiving31 = false;
@@ -322,11 +329,14 @@ class Parser {
         this.i++;
         tests.push(this.attribute());
       } else if (c === ':') {
+        const start = this.i;
         this.i++;
         if (this.peek() === ':') {
           this.i++;
+          const nameStart = this.i;
           const name = this.ident();
           if (name === null) this.fail();
+          if (pseudoMode !== RULE) this.checkElement(name, this.text.slice(nameStart, this.i), start);
           // (::slotted(<compound>): jsdom 31's cascade's, in a shadow
           // tree's rules, shadowRule; no element matches it here either.
           // In a pseudo-class's argument, and before jsdom 31, it is a
@@ -338,9 +348,11 @@ class Parser {
           if (slotted !== null) tests.push(slotted);
           else {
             if (this.peek() === '(') this.skipBalanced();
-            tests.push({ kind: 'never' }); // pseudo-elements match no element
+            // (pseudo-elements match no element; double: written with ::,
+            // which jsdom 27 to 30's cascade drops the rule for)
+            tests.push({ kind: 'never', double: true });
           }
-        } else tests.push(this.pseudo());
+        } else tests.push(this.pseudo(start));
       } else break;
     }
     if (type === null && tests.length === 0) this.fail();
@@ -522,6 +534,39 @@ class Parser {
     return null;
   }
 
+  // A pseudo-element's name in the DOM API before jsdom 31 (#333): raw,
+  // as written; start, the index of its first colon.
+  checkElement(name, raw, start) {
+    const functional = this.peek() === '(';
+    if (pseudoMode === API26) {
+      // (an escaped hex digit in the name, or a known one with an
+      // argument, is an invalid selector; an unknown name the message)
+      if (/\\[0-9a-fA-F]/.test(raw)) this.fail();
+      const lower = name.toLowerCase();
+      if (ELEMENTS26.has(lower) || lower.startsWith('-webkit-')) {
+        if (functional) this.fail();
+        return;
+      }
+      this.unknown('', start);
+    }
+    if (ELEMENTS30.has(name) || name.startsWith('-webkit-') || (functional && FUNCTIONAL_ELEMENTS30.has(name))) return;
+    throw domError(`Unknown pseudo-element ::${name}`, 'SyntaxError');
+  }
+
+  // An unknown pseudo-class or pseudo-element in the DOM API before jsdom
+  // 31, in that generation's words: jsdom 20 to 26 quote the selector from
+  // its colon to the end of its compound (::foo::bar, ::foo(x)); 27 to 30
+  // name it (text: :foo, :foo() for a functional one). Elsewhere, an
+  // invalid selector.
+  unknown(text, start) {
+    if (pseudoMode === API26) {
+      const end = compoundEnd(this.text, start);
+      throw domError(`unknown pseudo-class selector '${this.text.slice(start, end)}'`, 'SyntaxError');
+    }
+    if (pseudoMode === API30 && text !== '') throw domError(`Unknown pseudo-class ${text}`, 'SyntaxError');
+    this.fail();
+  }
+
   skipBalanced() {
     let depth = 0;
     do {
@@ -532,14 +577,25 @@ class Parser {
     } while (depth > 0);
   }
 
-  pseudo() {
+  // start: the index of its colon.
+  pseudo(start) {
     const name = this.ident();
     if (name === null) this.fail();
     const lower = name.toLowerCase();
     if (this.peek() !== '(') {
-      if (!SIMPLE_PSEUDOS.has(lower)) this.fail();
+      // (the legacy pseudo-elements with one colon, :before; from jsdom 27
+      // case-sensitively, and :-webkit-* too; #333)
+      if (LEGACY_ELEMENTS.has(pseudoMode === API30 ? name : lower)) return { kind: 'never' };
+      if (pseudoMode !== API26 && name.startsWith('-webkit-')) return { kind: 'never' };
+      if (!SIMPLE_PSEUDOS.has(lower)) {
+        // (jsdom 20 to 26: one named as a known one, then a hyphen, is an
+        // invalid selector: :hover-x, :target-text)
+        if (pseudoMode === API26 && knownPrefix(lower)) this.fail();
+        this.unknown(`:${name}`, start);
+      }
       return { kind: 'pseudo', name: lower };
     }
+    if (!FUNCTIONAL_PSEUDOS.has(lower)) this.unknown(`:${name}()`, start);
     this.i++;
     this.skipWs();
     let arg;
@@ -813,6 +869,58 @@ const ELEMENT_FUNCTIONS31 = new Set([
   'view-transition-old',
 ]);
 const LEGACY_ELEMENTS = new Set(['before', 'after', 'first-line', 'first-letter']);
+// The pseudo-elements the DOM API takes before jsdom 31, besides ::-webkit-*
+// (#333): 20 to 26 (any case, none with an argument) and 27 to 30
+// (case-sensitive, any of them with an argument, and ::part(), ::slotted()).
+const ELEMENTS26 = new Set([...LEGACY_ELEMENTS, 'placeholder', 'selection']);
+const ELEMENTS30 = new Set([
+  ...ELEMENTS26,
+  'backdrop',
+  'cue',
+  'cue-region',
+  'file-selector-button',
+  'marker',
+  'target-text',
+]);
+const FUNCTIONAL_ELEMENTS30 = new Set(['part', 'slotted']);
+// The pseudo-classes taken with an argument before jsdom 31.
+const FUNCTIONAL_PSEUDOS = new Set([
+  'is',
+  'where',
+  'not',
+  'matches',
+  '-webkit-any',
+  'host',
+  'host-context',
+  'has',
+  'nth-child',
+  'nth-last-child',
+  'nth-of-type',
+  'nth-last-of-type',
+  'lang',
+  'dir',
+]);
+const knownPrefix = (name) => {
+  const hyphen = name.indexOf('-', 1);
+  for (let i = hyphen; i > 0; i = name.indexOf('-', i + 1)) if (SIMPLE_PSEUDOS.has(name.slice(0, i))) return true;
+  return false;
+};
+// The end of the compound from i (at depth 0, before white space, a
+// comma or a combinator), skipping escapes, strings and brackets.
+function compoundEnd(text, i) {
+  let depth = 0;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") {
+      const quote = c;
+      for (i++; i < text.length && text[i] !== quote; i++) if (text[i] === '\\') i++;
+    } else if (c === '(' || c === '[') depth++;
+    else if ((c === ')' || c === ']') && depth > 0) depth--;
+    else if (depth === 0 && (c === ',' || c === '>' || c === '+' || c === '~' || /\s/.test(c))) break;
+  }
+  return i;
+}
 // What may follow a pseudo-element in its compound: after ::part() any
 // pseudo-class, after the others the user action ones; :is() and :where()
 // (forgiving) always, :not() of such pseudo-classes only (::before:not(.a)
@@ -1480,22 +1588,32 @@ function compileList(list) {
   return (el, ctx) => matchers.some((m) => m(el, ctx));
 }
 
+const hasDoubleColon = (part) => part.tests.some((t) => t.double === true);
+
 // --- cache and queries ----------------------------------------------------------
 
 const CACHE_LIMIT = 2000;
 const cache = new Map();
 // (jsdom 31's grammar: its own compiled selectors)
 const cache31 = new Map();
+// (jsdom 20 to 26's pseudo-elements: their own compiled selectors, #333)
+const cache26 = new Map();
 
-// spec31: a jsdom 31 window's (compat.specSelectors).
-export function compile(selector, spec31 = false) {
+// spec31: a jsdom 31 window's (compat.specSelectors). legacy: a jsdom 20
+// to 26 window's (its pseudo-elements and messages, #333).
+export function compile(selector, spec31 = false, legacy = false) {
   const text = String(selector);
-  const entries = spec31 ? cache31 : cache;
-  return entries.get(text) ?? compileEntry(text, spec31, entries);
+  let entries = cache;
+  if (spec31) entries = cache31;
+  else if (legacy) entries = cache26;
+  return entries.get(text) ?? compileEntry(text, spec31, entries, legacy);
 }
 
-function compileEntry(text, spec31, entries) {
+function compileEntry(text, spec31, entries, legacy) {
   grammar31 = spec31;
+  pseudoMode = API30;
+  if (spec31) pseudoMode = RULE;
+  else if (legacy) pseudoMode = API26;
   let list, match;
   try {
     const parser = new Parser(text);
@@ -1505,6 +1623,7 @@ function compileEntry(text, spec31, entries) {
     match = compileList(list);
   } finally {
     grammar31 = false;
+    pseudoMode = RULE;
   }
   const simpleId =
     list.length === 1 &&
@@ -1587,6 +1706,9 @@ export function compileRuleSelector(selector, scoping = false, spec31 = scoping)
         const match = compileComplex(complex);
         return { match, specificity: complexSpecificity(complex), text: compilingText, url: compilingURL };
       });
+      // (a pseudo-element written with :: in the list, which jsdom 27 to
+      // 30's cascade drops the rule for; #333)
+      entries.doubleColon = list.some((complex) => complex.parts.some(hasDoubleColon));
     } finally {
       hostScoping = false;
       grammar31 = false;
@@ -1755,13 +1877,22 @@ let windows31 = false;
 export function noteWindow31() {
   windows31 = true;
 }
+// Whether a jsdom 20 to 26 window was made: until then the queries read no
+// profile for their pseudo-elements either (#333).
+let windows26 = false;
+export function noteWindow26() {
+  windows26 = true;
+}
+const legacyWindow = (doc) => doc[S].window[S].compat.jsdom < 27;
 
 export function matches(el, selector) {
-  return compile(selector, windows31 && specSelectors(el)).match(el, { scope: el });
+  return compile(selector, windows31 && specSelectors(el), windows26 && legacyWindow(el[S].doc)).match(el, {
+    scope: el,
+  });
 }
 
 export function closest(el, selector) {
-  const { match } = compile(selector, windows31 && specSelectors(el));
+  const { match } = compile(selector, windows31 && specSelectors(el), windows26 && legacyWindow(el[S].doc));
   const ctx = { scope: el };
   for (let n = el; n; n = parentElement(n)) if (match(n, ctx)) return n;
   return null;
@@ -1779,7 +1910,11 @@ export function setQueryCache(on) {
 function uncachedQuerySelectorAll(root, selector, first = false) {
   const rs = root[S];
   const doc = rs.type === DOCUMENT_NODE ? root : rs.doc;
-  return query(root, compile(typeof selector === 'string' ? selector : String(selector), spec31Doc(doc)), first);
+  return query(
+    root,
+    compile(typeof selector === 'string' ? selector : String(selector), spec31Doc(doc), windows26 && legacyWindow(doc)),
+    first,
+  );
 }
 const spec31Doc = (doc) => windows31 && doc[S].window[S].compat.specSelectors === true;
 
@@ -1795,7 +1930,7 @@ function cachedQuerySelectorAll(root, selector, first = false) {
     const all = cache.get(text);
     if (all !== undefined) return all;
   }
-  const entry = compile(text, spec31Doc(doc));
+  const entry = compile(text, spec31Doc(doc), windows26 && legacyWindow(doc));
   if (entry.dynamic) return query(root, entry, first);
   if (!cache || rs.queryCacheRev !== rev || rs.queryCacheDoc !== doc || cache.size >= QUERY_CACHE_LIMIT) {
     cache = rs.queryCache = new Map();

@@ -23,7 +23,7 @@ import {
 import { dispatch, reportError } from './events.js';
 import { computedStyle, cssNamespace, supportsDeclarationOf } from './css.js';
 import { pseudoName31, pseudoNode31 } from './cascade.js';
-import { compile, noteWindow31, supportsSelector31 } from './selectors.js';
+import { compile, noteWindow26, noteWindow31, supportsSelector31 } from './selectors.js';
 import { QuotaExceededError } from './storage.js';
 import { navigate, traverse } from './navigation.js';
 import { VERSION } from './version.js';
@@ -1859,6 +1859,7 @@ export function profileCompat({ jsdom = LATEST_JSDOM, cssstyle, beyondJsdom = fa
     (css === null ? !before(version, [23, 1, 0]) : css[0] > 4 || (css[0] === 4 && !before(css, [4, 4, 0])));
   // (the queries read the profile once a jsdom 31 window exists)
   if (version[0] >= 31) noteWindow31();
+  else if (version[0] < 27) noteWindow26();
   return {
     version: jsdom,
     jsdom: version[0],

@@ -911,6 +911,9 @@ function buildIndex(sheets, mode, compat, lists, doc = null, root = null) {
     } catch {
       return false;
     }
+    // (jsdom 27 to 30: a rule whose selectors have a pseudo-element written
+    // with :: styles nothing, ::before too; black box 27.4.0 to 30.1.3, #333)
+    if (entries.doubleColon && compat?.jsdom >= 27 && compat.jsdom < 31) return false;
     for (const entry of entries) {
       if (entry.text) index.textDependent = true;
       if (entry.url) index.urlDependent = true;
