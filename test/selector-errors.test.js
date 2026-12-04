@@ -22,6 +22,10 @@ const CLOSED = [
   ':is()',
   ':where(',
   ':where()',
+  // (in jsdom 23, in an item of another too; #402 review)
+  ':is(:is(), a)',
+  ':where(:where(), a)',
+  ':is(a, :is())',
   'a[b]:is(',
   ':is(a',
   'a[b ',

@@ -233,6 +233,7 @@ class Parser {
     // unknownRule)
     this.forgiving = false;
     this.sawUnknown = false;
+    this.empty23 = false;
   }
 
   // Where position i of text is in source.
@@ -529,10 +530,14 @@ class Parser {
     // too: :is(1x, , b); black box, 31.0.1. order31: all of them, in order,
     // those it cannot read as text)
     const order = grammar31 ? [] : null;
-    // (jsdom 23: an empty one is invalid, :is(); #401)
+    // (jsdom 23: an empty one is invalid, :is(), in an item of another too,
+    // :is(:is(), a); #401, #402 review)
     if (strict23) {
       this.skipWs();
-      if (this.peek() === ')') this.fail();
+      if (this.peek() === ')') {
+        this.empty23 = true;
+        this.fail();
+      }
     }
     this.depth++;
     try {
@@ -546,7 +551,8 @@ class Parser {
           if (this.peek() !== ',' && this.peek() !== ')') this.fail();
           items.push(item);
           order?.push(item);
-        } catch {
+        } catch (e) {
+          if (this.empty23) throw e;
           this.i = start;
           this.skipItem();
           if (order !== null) {
