@@ -10669,3 +10669,39 @@ their own way:
   31's, kept for the profiles before 29.
 - Cost: a sheet of 2,000 `@media` rules parses in the same time (jsdom
   30 profile, 5 interleaved runs, medians, Node 22: 2.76 vs 2.77 ms).
+
+## 2026-12-03: pseudo-elements in selectors before jsdom 31 (branch fix/333-unknown-pseudo-elements, #333)
+
+Black box, jsdom 20.0.3 to 31.0.1 (31 already matched).
+
+- DOM API (querySelector[All], matches, closest): jsdom 20 to 26 know
+  ::before, ::after, ::first-line, ::first-letter (also with one colon,
+  any case), ::placeholder, ::selection and ::-webkit-*, none with an
+  argument; 27 to 30 add ::backdrop, ::cue, ::cue-region,
+  ::file-selector-button, ::marker and ::target-text, take them with any
+  argument, and ::part() and ::slotted(), case-sensitively, and
+  :-webkit-* with one colon. An unknown one throws a SyntaxError in that
+  generation's words: `unknown pseudo-class selector '::foo'` (the text
+  from its colon to the end of its compound) in 20 to 26, `Unknown
+  pseudo-element ::foo` (its name read) in 27 to 30; unknown
+  pseudo-classes too (`Unknown pseudo-class :foo`, `:foo()`). jsdom 20 to
+  26 give an invalid selector for a known pseudo-element with an
+  argument, an escaped hex digit in its name, and a pseudo-class named as
+  a known one then a hyphen (:hover-x). warpdom took every ::name, and
+  threw for :before.
+- Cascade: jsdom 27 to 30 drop a rule whose selector list has any
+  pseudo-element written with `::` (::before too); jsdom 20 to 26 apply
+  its other selectors.
+- Done: the pre-31 parser checks pseudo-elements by `pseudoMode` (API26,
+  API30, RULE for style rules); `compile(text, spec31, legacy)` with its
+  own cache for jsdom 20 to 26, read only once such a window exists
+  (`noteWindow26`, as for 31); `compileRuleSelector` marks
+  `doubleColon`, which the cascade checks for 27 to 30.
+- Tests: `test/pseudo-elements.test.js` (parity, 20 to 31: about 100
+  selectors in the DOM API, and the cascade).
+- Follow-ups (#397): jsdom's words for an invalid selector (warpdom's
+  are the browsers'), unknown pseudo-classes in the cascade, jsdom bugs
+  (::part without an argument).
+- Cost: matches, closest and querySelectorAll take the same time, with
+  and without a jsdom 26 window in the process (5 interleaved runs,
+  medians, Node 22: 1275.6 vs 1269.0 ms; mixed 1270.2 vs 1277.8 ms).
