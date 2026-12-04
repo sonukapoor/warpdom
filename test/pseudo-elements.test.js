@@ -68,10 +68,6 @@ const outcome = (f) => {
     if (value !== null && typeof value === 'object') return `${value.length}`;
     return String(value);
   } catch (e) {
-    // (an invalid selector's own message is not compared: warpdom writes
-    // the browsers' words, jsdom 20 to 26 have no period, 27 to 30 other
-    // words; #397)
-    if (/ is not a valid selector\.?$/.test(e.message) || /^Invalid selector /.test(e.message)) return e.name;
     return `${e.name}: ${e.message}`;
   }
 };

@@ -87,10 +87,36 @@ function decomment31(source, parser) {
   return out;
 }
 
-// (jsdom 31's engine says only Invalid selector, whatever the selector;
-// black box, 31.0.1)
+// An invalid selector's SyntaxError, in the words of the profile's jsdom
+// (black box): 31 says only Invalid selector; 27 to 30 Invalid selector
+// and the selector as given; 20 to 26 quote it, with no period (#397). A
+// style rule's selector (RULE) is never shown: the browsers' words.
 function invalid(selector) {
-  return domError(grammar31 ? 'Invalid selector' : `'${selector}' is not a valid selector.`, 'SyntaxError');
+  if (grammar31) return domError('Invalid selector', 'SyntaxError');
+  if (pseudoMode === API30) return domError(`Invalid selector ${selector}`, 'SyntaxError');
+  if (pseudoMode === API26) return domError(`'${selector}' is not a valid selector`, 'SyntaxError');
+  return domError(`'${selector}' is not a valid selector.`, 'SyntaxError');
+}
+
+// The selector with what is left open at its end closed, as CSS Syntax
+// closes it at the end of the input: a[b is a[b], :not(a is :not(a), a
+// string its quote (every jsdom profile; black box 20.0.3 to 31.0.1,
+// #397). The text itself when nothing is open.
+function closedAtEnd(text) {
+  let closers = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (quote !== '') {
+      if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') closers = `)${closers}`;
+    else if (c === '[') closers = `]${closers}`;
+    else if ((c === ')' || c === ']') && closers[0] === c) closers = closers.slice(1);
+  }
+  if (quote === '' && closers === '') return text;
+  return text + quote + closers;
 }
 
 // jsdom 31's cascade (compileRuleSelector's scoping, black box, 31.0.1;
@@ -118,7 +144,10 @@ let pseudoMode = RULE;
 let unforgiving31 = false;
 
 class Parser {
-  constructor(text) {
+  // shown: the selector its errors name (the text as given, where closers
+  // were added at its end; closedAtEnd).
+  constructor(text, shown = text) {
+    this.shown = shown === text ? null : shown;
     const source = preprocess(text);
     // (jsdom 31: comments separate tokens, decomment31; map: where each
     // character of text is in source, null where they are the same)
@@ -139,7 +168,7 @@ class Parser {
   }
 
   fail() {
-    throw invalid(this.source);
+    throw invalid(this.shown ?? this.source);
   }
 
   skipWs() {
@@ -1625,7 +1654,7 @@ function compileEntry(text, spec31, entries, legacy) {
   else if (legacy) pseudoMode = API26;
   let list, match;
   try {
-    const parser = new Parser(text);
+    const parser = new Parser(closedAtEnd(text), text);
     list = parser.list();
     if (parser.i < parser.text.length) throw invalid(text);
     compilingDynamic = false;
