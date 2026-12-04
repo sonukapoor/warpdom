@@ -76,13 +76,17 @@ for (const jsdom of [20, 22, 23, 24, 26, 27, 28, 29, 30, 31]) {
   parity(
     `jsdom ${jsdom}: a style rule with an unknown pseudo-class`,
     (w) => {
+      // (one rule at a time: jsdom 28 can throw a TypeError in
+      // getComputedStyle with many of them in the page, Specificity.max)
       const d = w.document;
-      d.head.innerHTML = RULES.map((r, i) => `<style>${r} { --r${i}: 1 }</style>`).join('');
       d.body.innerHTML = '<div class="k" id="k"></div><div id="x"><p id="p"></p></div>';
-      return ['k', 'x', 'p'].map((id) => {
-        const cs = w.getComputedStyle(d.getElementById(id));
-        return RULES.filter((_, i) => cs.getPropertyValue(`--r${i}`).trim() === '1');
-      });
+      const styled = { k: [], x: [], p: [] };
+      for (const rule of RULES) {
+        d.head.innerHTML = `<style>${rule} { --r: 1 }</style>`;
+        for (const id of ['k', 'x', 'p'])
+          if (w.getComputedStyle(d.getElementById(id)).getPropertyValue('--r').trim() === '1') styled[id].push(rule);
+      }
+      return [styled.k, styled.x, styled.p];
     },
     { jsdom },
   );
@@ -116,7 +120,7 @@ const outcome = (f) => {
 // (querySelectorAll: jsdom 30's matches() and closest() take :First-Child
 // and the others but :HOVER, and jsdom 20's matches('DIV') is false; not
 // modeled)
-for (const jsdom of [20, 24, 26, 27, 28, 29, 30, 31]) {
+for (const jsdom of [20, 23, 24, 26, 27, 28, 29, 30, 31]) {
   parity(
     `jsdom ${jsdom}: pseudo-class names in other cases in the DOM API`,
     (w) => {

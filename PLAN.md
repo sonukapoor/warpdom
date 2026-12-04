@@ -10769,3 +10769,28 @@ unknown pseudo-class in every profile, as browsers and jsdom 31 do.
 - Cost: style index builds, 300 rules, jsdom 30 profile, 100 windows,
   5 interleaved runs (Node 22.23.3): median 266.6 ms main, 268.0 ms
   branch (noise). Rules without an unknown pseudo-class match as before.
+
+## 2026-12-04: jsdom 23's DOM API selectors (branch fix/401-jsdom23-selectors, #401)
+
+Black box, jsdom 23.2.0. warpdom gave the jsdom 23 profile 20 to 26's
+reading of selectors in the DOM API; jsdom 23 reads them as 27 to 30 do
+(pseudo-elements, unknown pseudo-classes, names in lower case only),
+with three differences:
+
+- An empty `:is()` or `:where()` is invalid (`:is(`, `:is()`).
+- What is left open at the end is closed, except a string (`a[b="c`)
+  and an attribute selector with no operator yet (`a[b`, `a[ b`).
+- Not modeled: its messages are its parser's own (`Unexpected end of
+  input`, `Selector is expected`, `"]" is expected`, ...); warpdom
+  throws the same SyntaxError with 27 to 30's `Invalid selector …`.
+  jsdom 23 throws a TypeError for `a>` and `a b ~`.
+- Done: `compile`'s `legacy` is LEGACY26 or LEGACY23 (`legacyWindow`),
+  a cache of its own for 23, `strict23` in `closedAtEnd` and
+  `forgivingList`. The cascade test from #400 now applies one rule at a
+  time (jsdom 28's `Specificity.max` TypeError showed up once under load
+  with all of them in the page).
+- Tests: jsdom 23 added to `test/selector-errors.test.js` (errors by
+  name), `test/pseudo-elements.test.js` and the DOM API part of
+  `test/cascade-unknown-pseudo.test.js`.
+- Cost: none on cached selectors; `closedAtEnd` runs at a selector's
+  first compile only.
