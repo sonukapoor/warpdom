@@ -10722,8 +10722,15 @@ Black box, jsdom 20.0.3 to 31.0.1.
   own: `[a="]` throws in 30, `a:not(:is(b` and `a[b='c` in 27 to 30;
   jsdom 20 to 27 take empty list items (`,a`), 20 to 26 `:nth-child(2n+)`
   and `-`, 27 to 30 `:has(> )`.
-- Done: `invalid()` by `pseudoMode`, `closedAtEnd()` before parsing a
-  DOM API selector (the message keeps the text as given).
+- The selector in a message is as preprocessed (CR, CR LF, FF as LF);
+  jsdom 20 to 26 also make each run of spaces and line breaks one space
+  and trim it (`a\r[` is `'a ['`). jsdom 27 to 30 take a comment in a
+  DOM API selector as nothing (`a/*x*/b` is `ab`, `a/*` is `a`), which
+  warpdom rejected; 20 to 26 reject one, 31 reads it as a separator (as
+  before). A comment's text closes nothing (#399 review).
+- Done: `invalid()` by `pseudoMode`, `withoutComments()` (27 to 30) and
+  `closedAtEnd()` before parsing a DOM API selector (the message keeps
+  the text as given).
 - Tests: `test/selector-errors.test.js` (parity, 20 to 31);
   `test/pseudo-elements.test.js` now compares every message.
 - Cost: only a selector's first compile (and errors) do more; cached

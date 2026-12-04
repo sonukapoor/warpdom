@@ -22,6 +22,20 @@ const CLOSED = [
   'a[b]:not(c',
   ':has(>a',
   'a\\',
+  // (a comment's text closes nothing; jsdom 27 to 30 take a comment as
+  // nothing, 31 as a separator, 20 to 26 not at all; #399 review)
+  'a/*[*/',
+  'a/**/',
+  'a/*x*/b',
+  'div/**/>/**/a',
+  'a/**/,b',
+  '[b=/**/c]',
+  'a:not(/**/b)',
+  '.x/**/a',
+  'a/*',
+  'a/*(*/',
+  'a /*"*/',
+  'a[b/*]*/',
 ];
 
 // (left out, where jsdom 20 to 26 write something else: #1, .1, 1, 1a, a
@@ -65,6 +79,18 @@ const INVALID = [
   '..a',
   'a..b',
   'a b c d e f g h ++ i',
+  // (line breaks: as preprocessed, and in 20 to 26 as one space, trimmed;
+  // #399 review)
+  'a[\r=]',
+  'a\r[',
+  '#\r',
+  'a\n[',
+  'a\f[',
+  'a\r\n[',
+  'a  [',
+  'a\t[',
+  ' a[',
+  'a[ ',
 ];
 
 const outcome = (f) => {
