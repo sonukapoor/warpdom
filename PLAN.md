@@ -10705,3 +10705,33 @@ Black box, jsdom 20.0.3 to 31.0.1 (31 already matched).
 - Cost: matches, closest and querySelectorAll take the same time, with
   and without a jsdom 26 window in the process (5 interleaved runs,
   medians, Node 22: 1275.6 vs 1269.0 ms; mixed 1270.2 vs 1277.8 ms).
+
+## 2026-12-03: invalid selectors' messages, and selectors closed at their end (branch fix/397-selector-messages, part of #397)
+
+Black box, jsdom 20.0.3 to 31.0.1.
+
+- A selector's SyntaxError in the DOM API is now in the profile's jsdom's
+  words: 31 `Invalid selector`; 27 to 30 `Invalid selector <selector>`;
+  20 to 26 `'<selector>' is not a valid selector` (no period). warpdom
+  wrote the browsers' words (`... is not a valid selector.`) before 31.
+  Not modeled: jsdom 20 to 26's own text for a few (`#1` is `''`, `a,`
+  has no quotes, `a + + b` is `'a++ b'`).
+- What is left open at a selector's end is closed, as CSS Syntax closes
+  it at the end of the input: `a[b`, `a[b="c`, `:not(a`, `:is(`,
+  `:nth-child(2` (every version; warpdom threw). Not modeled, jsdom's
+  own: `[a="]` throws in 30, `a:not(:is(b` and `a[b='c` in 27 to 30;
+  jsdom 20 to 27 take empty list items (`,a`), 20 to 26 `:nth-child(2n+)`
+  and `-`, 27 to 30 `:has(> )`.
+- The selector in a message is as preprocessed (CR, CR LF, FF as LF);
+  jsdom 20 to 26 also make each run of spaces and line breaks one space
+  and trim it (`a\r[` is `'a ['`). jsdom 27 to 30 take a comment in a
+  DOM API selector as nothing (`a/*x*/b` is `ab`, `a/*` is `a`), which
+  warpdom rejected; 20 to 26 reject one, 31 reads it as a separator (as
+  before). A comment's text closes nothing (#399 review).
+- Done: `invalid()` by `pseudoMode`, `withoutComments()` (27 to 30) and
+  `closedAtEnd()` before parsing a DOM API selector (the message keeps
+  the text as given).
+- Tests: `test/selector-errors.test.js` (parity, 20 to 31);
+  `test/pseudo-elements.test.js` now compares every message.
+- Cost: only a selector's first compile (and errors) do more; cached
+  selectors are unchanged.

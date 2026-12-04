@@ -87,10 +87,72 @@ function decomment31(source, parser) {
   return out;
 }
 
-// (jsdom 31's engine says only Invalid selector, whatever the selector;
-// black box, 31.0.1)
+// An invalid selector's SyntaxError, in the words of the profile's jsdom
+// (black box): 31 says only Invalid selector; 27 to 30 Invalid selector
+// and the selector as given; 20 to 26 quote it, with no period (#397). A
+// style rule's selector (RULE) is never shown: the browsers' words.
+// The selector is written as preprocessed (CR, CR LF and FF as LF); 20 to
+// 26 also make each run of spaces and line breaks one space and trim it
+// (a\r[ is 'a [', #\r is '#'; tabs stay; #399 review).
 function invalid(selector) {
-  return domError(grammar31 ? 'Invalid selector' : `'${selector}' is not a valid selector.`, 'SyntaxError');
+  if (grammar31) return domError('Invalid selector', 'SyntaxError');
+  const text = preprocess(selector);
+  if (pseudoMode === API30) return domError(`Invalid selector ${text}`, 'SyntaxError');
+  if (pseudoMode === API26)
+    return domError(`'${text.replace(SPACES26, ' ').trim()}' is not a valid selector`, 'SyntaxError');
+  return domError(`'${text}' is not a valid selector.`, 'SyntaxError');
+}
+const SPACES26 = /[ \n]+/g;
+
+// The text without its comments (strings and escapes kept; one left open
+// runs to the end).
+function withoutComments(text) {
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') {
+      out += text.slice(i, i + 2);
+      i++;
+    } else if (quote !== '') {
+      if (c === quote) quote = '';
+      out += c;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) break;
+      i = end + 1;
+    } else {
+      if (c === '"' || c === "'") quote = c;
+      out += c;
+    }
+  }
+  return out;
+}
+
+// The selector with what is left open at its end closed, as CSS Syntax
+// closes it at the end of the input: a[b is a[b], :not(a is :not(a), a
+// string its quote (every jsdom profile; black box 20.0.3 to 31.0.1,
+// #397). The text itself when nothing is open.
+function closedAtEnd(text) {
+  let closers = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (quote !== '') {
+      if (c === quote) quote = '';
+    } else if (c === '/' && text[i + 1] === '*') {
+      // (a comment's text closes nothing: a/*[*/ is a; #399 review)
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) break;
+      i = end + 1;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') closers = `)${closers}`;
+    else if (c === '[') closers = `]${closers}`;
+    else if ((c === ')' || c === ']') && closers[0] === c) closers = closers.slice(1);
+  }
+  if (quote === '' && closers === '') return text;
+  return text + quote + closers;
 }
 
 // jsdom 31's cascade (compileRuleSelector's scoping, black box, 31.0.1;
@@ -118,7 +180,10 @@ let pseudoMode = RULE;
 let unforgiving31 = false;
 
 class Parser {
-  constructor(text) {
+  // shown: the selector its errors name, as given (closers may have been
+  // added at text's end; closedAtEnd).
+  constructor(text, shown = text) {
+    this.shown = shown;
     const source = preprocess(text);
     // (jsdom 31: comments separate tokens, decomment31; map: where each
     // character of text is in source, null where they are the same)
@@ -139,7 +204,7 @@ class Parser {
   }
 
   fail() {
-    throw invalid(this.source);
+    throw invalid(this.shown);
   }
 
   skipWs() {
@@ -1625,7 +1690,10 @@ function compileEntry(text, spec31, entries, legacy) {
   else if (legacy) pseudoMode = API26;
   let list, match;
   try {
-    const parser = new Parser(text);
+    // (jsdom 27 to 30 take a comment as nothing: a/*x*/b is ab, a/* is a;
+    // black box 27.4.0 to 30.1.3, #399 review)
+    const source = pseudoMode === API30 && text.includes('/*') ? withoutComments(text) : text;
+    const parser = new Parser(closedAtEnd(source), text);
     list = parser.list();
     if (parser.i < parser.text.length) throw invalid(text);
     compilingDynamic = false;
