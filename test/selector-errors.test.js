@@ -93,9 +93,14 @@ const INVALID = [
   'a[ ',
 ];
 
+// (a NodeList as its length, an element as its tag name, a boolean or null
+// as itself; an error as its name and message; #399 review)
 const outcome = (f) => {
   try {
-    return `${f().length}`;
+    const value = f();
+    if (value === null || typeof value === 'boolean') return value;
+    if (typeof value.length === 'number') return value.length;
+    return value.localName;
   } catch (e) {
     return `${e.name}: ${e.message}`;
   }
@@ -108,7 +113,13 @@ for (const jsdom of [20, 24, 26, 27, 28, 29, 30, 31]) {
       const d = w.document;
       d.body.innerHTML = '<div><a b="c"></a><p></p></div>';
       const a = d.querySelector('a');
-      return CLOSED.map((s) => [s, outcome(() => d.querySelectorAll(s)), outcome(() => [a.matches(s)])]);
+      return CLOSED.map((s) => [
+        s,
+        outcome(() => d.querySelectorAll(s)),
+        outcome(() => d.querySelector(s)),
+        outcome(() => a.matches(s)),
+        outcome(() => a.closest(s)),
+      ]);
     },
     { jsdom },
   );
@@ -121,9 +132,9 @@ for (const jsdom of [20, 24, 26, 27, 28, 29, 30, 31]) {
       return INVALID.map((s) => [
         s,
         outcome(() => d.querySelectorAll(s)),
-        outcome(() => d.querySelector(s) ?? []),
-        outcome(() => [div.matches(s)]),
-        outcome(() => [div.closest(s)]),
+        outcome(() => d.querySelector(s)),
+        outcome(() => div.matches(s)),
+        outcome(() => div.closest(s)),
       ]);
     },
     { jsdom },
