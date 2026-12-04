@@ -136,6 +136,9 @@ function withoutComments(text) {
 function closedAtEnd(text) {
   let closers = '';
   let quote = '';
+  // (jsdom 23 closes neither a string nor an attribute selector with no
+  // operator yet: a[b="c, a[b; black box 23.2.0, #401)
+  let operator = true;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '\\') i++;
@@ -148,10 +151,17 @@ function closedAtEnd(text) {
       i = end + 1;
     } else if (c === '"' || c === "'") quote = c;
     else if (c === '(') closers = `)${closers}`;
-    else if (c === '[') closers = `]${closers}`;
-    else if ((c === ')' || c === ']') && closers[0] === c) closers = closers.slice(1);
+    else if (c === '[') {
+      closers = `]${closers}`;
+      operator = false;
+    } else if (c === '=') operator = true;
+    else if ((c === ')' || c === ']') && closers[0] === c) {
+      if (c === ']') operator = true;
+      closers = closers.slice(1);
+    }
   }
   if (quote === '' && closers === '') return text;
+  if (strict23 && (quote !== '' || (closers[0] === ']' && !operator))) return text;
   return text + quote + closers;
 }
 
@@ -175,6 +185,9 @@ const RULE = 0;
 const API26 = 1;
 const API30 = 2;
 let pseudoMode = RULE;
+// jsdom 23's DOM API (#401; black box, 23.2.0): 27 to 30's (API30), but
+// an empty :is() or :where() is invalid, and closedAtEnd closes less.
+let strict23 = false;
 // A style rule's unknown pseudo-class before jsdom 31, as each generation's
 // cascade reads it (#397; black box, 20.0.3 to 31.0.1): UNKNOWN_FAILS
 // drops the rule (the browsers, jsdom 31, and the DOM API); UNKNOWN_NEVER
@@ -516,6 +529,11 @@ class Parser {
     // too: :is(1x, , b); black box, 31.0.1. order31: all of them, in order,
     // those it cannot read as text)
     const order = grammar31 ? [] : null;
+    // (jsdom 23: an empty one is invalid, :is(); #401)
+    if (strict23) {
+      this.skipWs();
+      if (this.peek() === ')') this.fail();
+    }
     this.depth++;
     try {
       for (;;) {
@@ -1720,13 +1738,22 @@ const cache31 = new Map();
 // (jsdom 20 to 26's pseudo-elements: their own compiled selectors, #333)
 const cache26 = new Map();
 
+// (jsdom 23's, #401)
+const cache23 = new Map();
+// A window's reading before jsdom 27 (legacyWindow): jsdom 20 to 22 and 24
+// to 26 (LEGACY26), or 23 (LEGACY23).
+const LEGACY26 = 1;
+const LEGACY23 = 2;
+
 // spec31: a jsdom 31 window's (compat.specSelectors). legacy: a jsdom 20
-// to 26 window's (its pseudo-elements and messages, #333).
-export function compile(selector, spec31 = false, legacy = false) {
+// to 26 window's (its pseudo-elements and messages, #333): LEGACY26, or
+// LEGACY23; 0 or false for others.
+export function compile(selector, spec31 = false, legacy = 0) {
   const text = String(selector);
   let entries = cache;
   if (spec31) entries = cache31;
-  else if (legacy) entries = cache26;
+  else if (legacy === LEGACY26) entries = cache26;
+  else if (legacy === LEGACY23) entries = cache23;
   return entries.get(text) ?? compileEntry(text, spec31, entries, legacy);
 }
 
@@ -1734,7 +1761,8 @@ function compileEntry(text, spec31, entries, legacy) {
   grammar31 = spec31;
   pseudoMode = API30;
   if (spec31) pseudoMode = RULE;
-  else if (legacy) pseudoMode = API26;
+  else if (legacy === LEGACY26) pseudoMode = API26;
+  else strict23 = legacy === LEGACY23;
   let list, match;
   try {
     // (jsdom 27 to 30 take a comment as nothing: a/*x*/b is ab, a/* is a;
@@ -1748,6 +1776,7 @@ function compileEntry(text, spec31, entries, legacy) {
   } finally {
     grammar31 = false;
     pseudoMode = RULE;
+    strict23 = false;
   }
   const simpleId =
     list.length === 1 &&
@@ -2026,7 +2055,11 @@ let windows26 = false;
 export function noteWindow26() {
   windows26 = true;
 }
-const legacyWindow = (doc) => doc[S].window[S].compat.jsdom < 27;
+const legacyWindow = (doc) => {
+  const { jsdom } = doc[S].window[S].compat;
+  if (jsdom >= 27) return 0;
+  return jsdom === 23 ? LEGACY23 : LEGACY26;
+};
 
 export function matches(el, selector) {
   return compile(selector, windows31 && specSelectors(el), windows26 && legacyWindow(el[S].doc)).match(el, {

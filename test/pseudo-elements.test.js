@@ -7,6 +7,7 @@
 // ::part() and ::slotted(), case-sensitively, and :-webkit-* with one
 // colon. An unknown one throws a SyntaxError in the DOM API (each
 // generation's message), and from 27 makes a style rule style nothing.
+// jsdom 23's DOM API reads them as 27 to 30 do (#401).
 import { parity } from './parity.js';
 
 const NAMES = [
@@ -72,7 +73,7 @@ const outcome = (f) => {
   }
 };
 
-for (const jsdom of [20, 24, 26, 27, 28, 29, 30, 31]) {
+for (const jsdom of [20, 23, 24, 26, 27, 28, 29, 30, 31]) {
   parity(
     `jsdom ${jsdom}: pseudo-elements in querySelectorAll, matches and closest`,
     (w) => {
