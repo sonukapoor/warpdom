@@ -175,9 +175,33 @@ const RULE = 0;
 const API26 = 1;
 const API30 = 2;
 let pseudoMode = RULE;
+// A style rule's unknown pseudo-class before jsdom 31, as each generation's
+// cascade reads it (#397; black box, 20.0.3 to 31.0.1): UNKNOWN_FAILS
+// drops the rule (the browsers, jsdom 31, and the DOM API); UNKNOWN_NEVER
+// matches no element, so :not() of one matches every element (jsdom 20 to
+// 22, 24 to 26, 29 and 30); UNKNOWN_THROWS stops matching where it is
+// reached (UNKNOWN_REACHED): the rule then applies to that element through
+// none of its selectors (jsdom 23, 27 and 28). An item of :is() or :where()
+// with one in its own compounds is dropped in all of them.
+const UNKNOWN_FAILS = 0;
+const UNKNOWN_NEVER = 1;
+const UNKNOWN_THROWS = 2;
+let unknownRule = UNKNOWN_FAILS;
+// Pseudo-class names read case-sensitively (:HOVER is unknown): jsdom 27
+// to 30's DOM API, and the cascade of jsdom 23, 27, 28 and 29.
+let casedNames = false;
+export const UNKNOWN_REACHED = Object.freeze({ unknownPseudoClass: true });
+const reachUnknown = () => {
+  throw UNKNOWN_REACHED;
+};
 // jsdom 31's selector() in @supports and CSS.supports: :is() and :where()
 // read unforgivingly, without pseudo-elements (supportsSelector31).
 let unforgiving31 = false;
+
+// A pseudo-element jsdom 27 to 30 know (#333): name as written, functional
+// when an argument follows.
+const knownElement30 = (name, functional) =>
+  ELEMENTS30.has(name) || name.startsWith('-webkit-') || (functional && FUNCTIONAL_ELEMENTS30.has(name));
 
 class Parser {
   // shown: the selector its errors name, as given (closers may have been
@@ -192,6 +216,10 @@ class Parser {
     this.text = grammar31 && source.includes('/*') ? decomment31(source, this) : source;
     this.i = 0;
     this.depth = 0; // selector lists open: 1 at the top level
+    // (in an item of :is() or :where(): an unknown pseudo-class drops it;
+    // unknownRule)
+    this.forgiving = false;
+    this.sawUnknown = false;
   }
 
   // Where position i of text is in source.
@@ -402,6 +430,9 @@ class Parser {
           const name = this.ident();
           if (name === null) this.fail();
           if (pseudoMode !== RULE) this.checkElement(name, this.text.slice(nameStart, this.i), start);
+          // (jsdom 23's cascade drops a rule with one 27 to 30 do not know,
+          // ::foo, ::BEFORE; #397. 27 and 28's drop any written with ::.)
+          else if (unknownRule === UNKNOWN_THROWS && !knownElement30(name, this.peek() === '(')) this.fail();
           // (::slotted(<compound>): jsdom 31's cascade's, in a shadow
           // tree's rules, shadowRule; no element matches it here either.
           // In a pseudo-class's argument, and before jsdom 31, it is a
@@ -490,6 +521,7 @@ class Parser {
       for (;;) {
         this.skipWs();
         const start = this.i;
+        this.forgiving = true;
         try {
           const item = this.complex(false);
           this.skipWs();
@@ -509,6 +541,7 @@ class Parser {
       }
     } finally {
       this.depth--;
+      this.forgiving = false;
     }
   }
 
@@ -616,22 +649,26 @@ class Parser {
       }
       this.unknown('', start);
     }
-    if (ELEMENTS30.has(name) || name.startsWith('-webkit-') || (functional && FUNCTIONAL_ELEMENTS30.has(name))) return;
+    if (knownElement30(name, functional)) return;
     throw domError(`Unknown pseudo-element ::${name}`, 'SyntaxError');
   }
 
   // An unknown pseudo-class or pseudo-element in the DOM API before jsdom
   // 31, in that generation's words: jsdom 20 to 26 quote the selector from
   // its colon to the end of its compound (::foo::bar, ::foo(x)); 27 to 30
-  // name it (text: :foo, :foo() for a functional one). Elsewhere, an
-  // invalid selector.
-  unknown(text, start) {
+  // name it (text: :foo, :foo() for a functional one). In a style rule
+  // before jsdom 31, a test of its own (unknownRule; functional: its
+  // argument follows, skipped). Elsewhere, an invalid selector.
+  unknown(text, start, functional = false) {
     if (pseudoMode === API26) {
       const end = compoundEnd(this.text, start);
       throw domError(`unknown pseudo-class selector '${this.text.slice(start, end)}'`, 'SyntaxError');
     }
     if (pseudoMode === API30 && text !== '') throw domError(`Unknown pseudo-class ${text}`, 'SyntaxError');
-    this.fail();
+    if (unknownRule === UNKNOWN_FAILS || this.forgiving) this.fail();
+    if (functional) this.skipBalanced();
+    this.sawUnknown = true;
+    return { kind: 'unknown', throws: unknownRule === UNKNOWN_THROWS };
   }
 
   skipBalanced() {
@@ -649,23 +686,30 @@ class Parser {
     const name = this.ident();
     if (name === null) this.fail();
     const lower = name.toLowerCase();
+    // (jsdom 27 to 30's DOM API, and some cascades, know only the names in
+    // lower case: casedNames)
+    const cased = name !== lower && (casedNames || pseudoMode === API30);
     if (this.peek() !== '(') {
       // (the legacy pseudo-elements with one colon, :before; from jsdom 27
       // case-sensitively, and :-webkit-* too; #333)
       if (LEGACY_ELEMENTS.has(pseudoMode === API30 ? name : lower)) return { kind: 'never' };
       if (pseudoMode !== API26 && name.startsWith('-webkit-')) return { kind: 'never' };
-      if (!SIMPLE_PSEUDOS.has(lower)) {
+      if (cased || !SIMPLE_PSEUDOS.has(lower)) {
         // (jsdom 20 to 26: one named as a known one, then a hyphen, is an
         // invalid selector: :hover-x, :target-text)
         if (pseudoMode === API26 && knownPrefix(lower)) this.fail();
-        this.unknown(`:${name}`, start);
+        return this.unknown(`:${name}`, start);
       }
       return { kind: 'pseudo', name: lower };
     }
-    if (!FUNCTIONAL_PSEUDOS.has(lower)) this.unknown(`:${name}()`, start);
+    if (cased || !FUNCTIONAL_PSEUDOS.has(lower)) return this.unknown(`:${name}()`, start, true);
     this.i++;
     this.skipWs();
     let arg;
+    // (an unknown pseudo-class in the argument of any other is no item of
+    // :is() or :where(): :is(:not(:foo)); forgivingList sets it again)
+    const forgiving = this.forgiving;
+    this.forgiving = false;
     if (lower === 'is' || lower === 'where') arg = this.forgivingList();
     else if (['not', 'matches', '-webkit-any', 'host'].includes(lower) || (lower === 'host-context' && hostScoping))
       arg = this.list();
@@ -676,6 +720,7 @@ class Parser {
       arg = this.ident() ?? (this.peek() === '"' || this.peek() === "'" ? this.string() : null);
       if (arg === null) this.fail();
     } else this.fail();
+    this.forgiving = forgiving;
     this.skipWs();
     if (this.peek() !== ')') this.fail();
     this.i++;
@@ -1186,6 +1231,8 @@ function compileTest(t) {
     case 'never':
     case 'slotted':
       return () => false;
+    case 'unknown':
+      return t.throws ? reachUnknown : () => false;
     case 'attr':
       return compileAttribute(t);
     case 'pseudo':
@@ -1762,17 +1809,33 @@ function complexSpecificity({ parts }) {
 // its own, with its specificity. Throws on an invalid selector.
 const ruleCache = new Map();
 
+// How the cascade of a jsdom version (compat.jsdom) reads an unknown
+// pseudo-class (#397): compileRuleSelector's unknownPseudo, unknownRule
+// and casedNames together; 0 for the browsers and jsdom 31.
+export function unknownPseudoRule(jsdom) {
+  if (jsdom === undefined || jsdom >= 31) return 0;
+  if (jsdom === 23 || jsdom === 27 || jsdom === 28) return 3;
+  return jsdom === 29 ? 2 : 1;
+}
+
 // (scoping: jsdom 31's cascade, hostScoping; spec31: jsdom 31's grammar,
-// without scoping for @scope's selectors)
-export function compileRuleSelector(selector, scoping = false, spec31 = scoping) {
+// without scoping for @scope's selectors; unknownPseudo, before jsdom 31:
+// unknownPseudoRule's. entries.throwing: a selector may throw
+// UNKNOWN_REACHED.)
+export function compileRuleSelector(selector, scoping = false, spec31 = scoping, unknownPseudo = 0) {
   const text = String(selector);
   let key = text;
   if (scoping) key = `\0${text}`;
   else if (spec31) key = `\u0001${text}`;
+  else if (unknownPseudo !== 0) key = `\u0002${unknownPseudo}${text}`;
   let entries = ruleCache.get(key);
   if (!entries) {
     hostScoping = scoping;
     grammar31 = spec31;
+    if (!spec31 && unknownPseudo !== 0) {
+      unknownRule = unknownPseudo === 3 ? UNKNOWN_THROWS : UNKNOWN_NEVER;
+      casedNames = unknownPseudo >= 2;
+    }
     try {
       const parser = new Parser(text);
       const list = parser.list();
@@ -1786,9 +1849,12 @@ export function compileRuleSelector(selector, scoping = false, spec31 = scoping)
       // (a pseudo-element written with :: in the list, which jsdom 27 to
       // 30's cascade drops the rule for; #333)
       entries.doubleColon = list.some((complex) => complex.parts.some(hasDoubleColon));
+      entries.throwing = parser.sawUnknown && unknownRule === UNKNOWN_THROWS;
     } finally {
       hostScoping = false;
       grammar31 = false;
+      unknownRule = UNKNOWN_FAILS;
+      casedNames = false;
     }
     if (ruleCache.size >= CACHE_LIMIT) ruleCache.clear();
     ruleCache.set(key, entries);

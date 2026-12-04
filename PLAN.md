@@ -10735,3 +10735,37 @@ Black box, jsdom 20.0.3 to 31.0.1.
   `test/pseudo-elements.test.js` now compares every message.
 - Cost: only a selector's first compile (and errors) do more; cached
   selectors are unchanged.
+
+## 2026-12-03: unknown pseudo-classes in the cascade before jsdom 31 (branch fix/397-cascade-unknown-pseudo, closes #397)
+
+Black box, jsdom 20.0.3 to 31.0.1. warpdom dropped a style rule with an
+unknown pseudo-class in every profile, as browsers and jsdom 31 do.
+
+- jsdom 20 to 22, 24 to 26, 29 and 30: an unknown pseudo-class matches
+  no element; the rule's other selectors apply (`.k, #x:foo` styles
+  `.k`), and `:not()` of one matches every element.
+- jsdom 23, 27 and 28: matching throws where it reaches one (compounds
+  right to left, a compound's tests in order), and the rule then applies
+  to that element through none of its selectors: `.k, #x:foo` styles
+  `.k`, `.k, .k:foo` and `.k:foo, #k` nothing, `.k, :foo #zz` `.k`.
+  Inside `:not()`, `:has()` and `:nth-child(… of …)` too.
+- Every version: an item of `:is()` or `:where()` with one in its own
+  compounds is dropped (`:is(:not(:foo))` is not).
+- Names: jsdom 23, 27, 28 and 29's cascade, and 27 to 30's DOM API, know
+  pseudo-class names in lower case only (`:HOVER`, `:NOT(.a)` are
+  unknown). jsdom 23's cascade drops a rule with a pseudo-element 27 to
+  30 do not know (`::foo`, `::BEFORE`).
+- Not modeled: jsdom 30's `matches()` and `closest()` take `:First-Child`
+  and the like; jsdom 20's `matches('DIV')` is false; jsdom 28 can throw
+  a TypeError in getComputedStyle for some sheets (`Specificity.max`);
+  jsdom 20 to 26 take `:nth-child(foo)` as matching nothing. jsdom 23's
+  DOM API is mostly 27 to 30's (its errors, pseudo-elements); warpdom
+  still gives it 20 to 26's (noted on #397).
+- Done: the parser's `unknown()` returns a test of its own in a rule's
+  selector (`unknownRule`, `casedNames`, set by `compileRuleSelector`'s
+  `unknownPseudo` from `unknownPseudoRule(compat.jsdom)`); the cascade
+  matches a 23/27/28 rule's selectors as one (`untilUnknown`).
+- Tests: `test/cascade-unknown-pseudo.test.js` (parity, 20 to 31).
+- Cost: style index builds, 300 rules, jsdom 30 profile, 100 windows,
+  5 interleaved runs (Node 22.23.3): median 266.6 ms main, 268.0 ms
+  branch (noise). Rules without an unknown pseudo-class match as before.

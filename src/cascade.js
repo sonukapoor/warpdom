@@ -49,7 +49,7 @@ import {
   backgroundComponents,
   topLevelCommaSplit,
 } from './shorthands.js';
-import { compileRuleSelector, documentURL, shadowRule } from './selectors.js';
+import { compileRuleSelector, documentURL, shadowRule, UNKNOWN_REACHED, unknownPseudoRule } from './selectors.js';
 import { directionality } from './directionality.js';
 import {
   absoluteLength,
@@ -204,6 +204,34 @@ function addDeclarations(index, decls, entries, counter, compat, layer = 0, scop
         });
     }
   }
+}
+
+// jsdom 23, 27 and 28 (black box, #397): an element is matched against
+// all of a rule's selectors, and an unknown pseudo-class that matching
+// reaches (UNKNOWN_REACHED) leaves the rule out for that element (.k,
+// #x:foo styles .k, not #x; .k, .k:foo nothing; .k:foo, #k nothing). One
+// entry with the list's highest specificity, made once per list.
+function untilUnknown(entries) {
+  if (entries.untilUnknown !== undefined) return entries.untilUnknown;
+  let specificity = 0;
+  for (const entry of entries) if (entry.specificity > specificity) specificity = entry.specificity;
+  const match = (element, ctx) => {
+    let matched = false;
+    try {
+      for (let i = 0; i < entries.length; i++) if (entries[i].match(element, ctx)) matched = true;
+    } catch (e) {
+      if (e === UNKNOWN_REACHED) return false;
+      throw e;
+    }
+    return matched;
+  };
+  entries.untilUnknown = {
+    match,
+    specificity,
+    text: entries.some((entry) => entry.text),
+    url: entries.some((entry) => entry.url),
+  };
+  return entries.untilUnknown;
 }
 
 const bySpecificityThenOrder = (a, b) => b.specificity - a.specificity || b.order - a.order;
@@ -907,13 +935,20 @@ function buildIndex(sheets, mode, compat, lists, doc = null, root = null) {
     }
     let entries;
     try {
-      entries = compileRuleSelector(scope === null ? text : scopedSelector(text), compat?.treeScopedSheets === true);
+      const scoping = compat?.treeScopedSheets === true;
+      entries = compileRuleSelector(
+        scope === null ? text : scopedSelector(text),
+        scoping,
+        scoping,
+        unknownPseudoRule(compat?.jsdom),
+      );
     } catch {
       return false;
     }
     // (jsdom 27 to 30: a rule whose selectors have a pseudo-element written
     // with :: styles nothing, ::before too; black box 27.4.0 to 30.1.3, #333)
     if (entries.doubleColon && compat?.jsdom >= 27 && compat.jsdom < 31) return false;
+    if (entries.throwing) entries = [untilUnknown(entries)];
     for (const entry of entries) {
       if (entry.text) index.textDependent = true;
       if (entry.url) index.urlDependent = true;
