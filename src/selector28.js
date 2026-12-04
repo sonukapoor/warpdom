@@ -240,9 +240,10 @@ function writeName(raw, next) {
     const digit = (c) => c >= 48 && c <= 57;
     if (!digit(first) && !(first === 45 && digit(raw.charCodeAt(1)))) return raw;
   }
-  const name = readEscapes(raw);
-  // (a control character escaped in, p\fq, is no name)
-  if (/[\x01-\x1f\x7f]/.test(name)) return null;
+  const name = readEscapes(raw, true);
+  // (a control character escaped in, p\fq, is no name, nor NUL, .x\0 y;
+  // #393)
+  if (/[\x00-\x1f\x7f]/.test(name)) return null;
   const out = escapeIdentifier(name);
   return (next === ':' || next === '.' || next === '#') && out.endsWith(' ') ? out.slice(0, -1) : out;
 }
@@ -390,7 +391,7 @@ function attributeSelector(content) {
   if (content[i] === '"' || content[i] === "'") {
     const close = stringEnd(content, i);
     if (content[close - 1] !== content[i] || close - 1 === i) return null;
-    value = readEscapes(content.slice(i + 1, close - 1));
+    value = readEscapes(content.slice(i + 1, close - 1), true);
     const rest = content.slice(close);
     if (rest.trim() !== '') {
       const m = FLAG.exec(rest);
@@ -405,7 +406,7 @@ function attributeSelector(content) {
       flag = m[2];
     }
     if (rest === '' || unescapedSpace(rest) || /(^|[^\\])(\\\\)*\\$/.test(rest)) return null;
-    value = readEscapes(rest);
+    value = readEscapes(rest, true);
     // (an unquoted value is written with its backslashes escaped,
     // [a=x\\y] as [a="x\\y"]; #384 review)
     if (value.includes('\n')) return null;

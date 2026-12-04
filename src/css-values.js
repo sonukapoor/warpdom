@@ -229,7 +229,7 @@ const isSpace = (c) => c === 32 || c === 9 || c === 10 || c === 13 || c === 12;
 const HEX = /^[0-9a-fA-F]{1,6}/;
 // An escape at text[i] (a backslash): the code point it stands for, to put;
 // returns the index after it (and the one whitespace after a hex escape).
-function readEscape(text, i, put) {
+function readEscape(text, i, put, raw = false) {
   const hex = HEX.exec(text.slice(i + 1, i + 7));
   if (hex === null) {
     const cp = text.codePointAt(i + 1);
@@ -237,7 +237,8 @@ function readEscape(text, i, put) {
     return i + 1 + (cp > 0xffff ? 2 : 1);
   }
   const cp = parseInt(hex[0], 16);
-  put(cp === 0 || (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff ? '\uFFFD' : String.fromCodePoint(cp));
+  if (raw) put(rawCodePoint(cp));
+  else put(cp === 0 || (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff ? '\uFFFD' : String.fromCodePoint(cp));
   let j = i + 1 + hex[0].length;
   if (text[j] === '\r' && text[j + 1] === '\n') j += 2;
   else if (j < text.length && isSpace(text.charCodeAt(j))) j++;
@@ -1624,7 +1625,8 @@ export function tokenizeValue(value) {
 }
 
 // An identifier's or string's text with its escapes read (CSS Syntax 3).
-export function readEscapes(text) {
+// raw: as jsdom 27.1 to 28's selectors read them, rawCodePoint.
+export function readEscapes(text, raw = false) {
   if (!text.includes('\\')) return text;
   let out = '';
   for (let i = 0; i < text.length;) {
@@ -1632,9 +1634,19 @@ export function readEscapes(text) {
     else if (i + 1 >= text.length) i++;
     else if (text[i + 1] === '\n' || text[i + 1] === '\f') i += 2;
     else if (text[i + 1] === '\r') i += text[i + 2] === '\n' ? 3 : 2;
-    else i = readEscape(text, i, (cp) => (out += cp));
+    else i = readEscape(text, i, (cp) => (out += cp), raw);
   }
   return out;
+}
+
+// A hex escape's code point as jsdom 27.1 to 28's selectors write it
+// (black box 27.4.0 and 28.1.0, #393): NUL and a surrogate as they are,
+// and past U+FFFF as two UTF-16 code units, even past U+10FFFF (\110000
+// is U+DC00 twice), each kept to 16 bits.
+function rawCodePoint(cp) {
+  if (cp <= 0xffff) return String.fromCharCode(cp);
+  const v = cp - 0x10000;
+  return String.fromCharCode((v >> 10) + 0xd800, (v & 0x3ff) + 0xdc00);
 }
 
 // The keywords a property's grammar reaches (lowercase), and the
