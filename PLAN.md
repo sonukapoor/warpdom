@@ -10794,3 +10794,14 @@ with three differences:
   `test/cascade-unknown-pseudo.test.js`.
 - Cost: none on cached selectors; `closedAtEnd` runs at a selector's
   first compile only.
+
+## 2026-12-05: a flaky jsdom 28 run in the cascade test (branch test/jsdom28-nth-of-crash)
+
+`test/cascade-unknown-pseudo.test.js` failed on CI (Node 24) with jsdom
+28's own `TypeError` in getComputedStyle (`Specificity.max(...)` is
+undefined), after the per-rule change in #402. Stressing the scenario
+on jsdom 28.1.0 alone: once it starts, every rule after
+`#x, :nth-child(2n of :foo)` throws for the rest of the window; 1 in 40
+runs, 3 in 10 with a garbage collection after each rule, none in 30
+collected runs without that rule. jsdom 28's run now leaves it out; the
+other versions keep it. No warpdom change.
