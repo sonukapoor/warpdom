@@ -162,14 +162,18 @@ export function domVersion(dir, runner, environment) {
 
 const DOCBLOCK = {
   vitest: /@(?:vitest|jest)-environment\s+([^\s*]+)/,
-  jest: /@jest-environment\s+([^\s*]+)/,
+  // (in the leading docblock, leadingDocblock, at a line's start only:
+  // after /**, after a * and spaces, or alone; not after other words or a
+  // tab; black box, Jest 30.5.2, #408 review)
+  jest: /^[ \t]*(?:\/\*\*?|\*)? *@jest-environment[ \t]+([^\s*]+)/m,
 };
 
 // The docblock Jest reads its pragmas from: the block comment the file
 // starts with, after white space only, however long it is; not one after
-// a shebang, 'use strict' or another comment, nor a line comment (black
-// box, Jest 30.5.2 with jest-environment-jsdom; #213).
-const LEADING_BLOCK = /^\s*(\/\*[\s\S]*?\*\/)/;
+// a shebang, 'use strict' or another comment, nor a line comment, nor one
+// with a U+2028, a U+2029 or a CR without an LF in it (black box, Jest
+// 30.5.2 with jest-environment-jsdom; #213, #408 review).
+const LEADING_BLOCK = /^\s*(\/\*(?:[^\r\n\u2028\u2029]|\r?\n)*?\*\/)/;
 const leadingDocblock = (text) => LEADING_BLOCK.exec(text)?.[1] ?? '';
 
 // Test files that choose a DOM environment with a comment

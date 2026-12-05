@@ -10838,4 +10838,8 @@ with, after white space only, however long (a 28 KB license header with
 the pragma at its end counts); not from a line comment, a second block
 comment, one after `'use strict';` or a shebang, or a string. compare now
 reads the whole file and takes that leading block (`leadingDocblock` in
-src/compare/detect.js). Test in test/compare.test.js.
+src/compare/detect.js). Test in test/compare.test.js. From the review
+(11 more files): a U+2028 or U+2029 anywhere in the block, or a CR
+without an LF, and Jest reads no docblock; the pragma counts only at a
+line's start (after `/**`, after a `*` and spaces, or alone), not after
+other words or a tab.
