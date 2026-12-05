@@ -2,10 +2,12 @@
 // area of the document, document.activeElement and hasFocus(), focus
 // events and tabIndex.
 //
-// A window has one document and no nested navigables, so a focus chain is
-// [element, document] or [document]: the focused area is an element, the
-// document's viewport, or nothing yet. That makes the focus update steps a
-// single blur and a single focus.
+// Before jsdom 30.1.1 each document's focus is its own: the focused area
+// is an element, the document's viewport, or nothing yet, so the focus
+// update steps are a single blur and a single focus (an element focused in
+// a frame makes the frame element its parent document's focused area).
+// From 30.1.1 (compat.frameFocus) focus moves along HTML's focus chain
+// through frames: focusChain.
 import { S, state, ELEMENT_NODE, DOCUMENT_NODE, HTML_NS, SVG_NS, rootOf, connected } from './internal.js';
 import { isDisabled, inputType } from './forms.js';
 import { isDisplayNone } from './cascade.js';
@@ -118,26 +120,38 @@ function fireFocusEvent(type, target, relatedTarget, bubbles) {
 // target. Old and new chains share the document, so only element entries
 // remain: blur (and UI Events' focusout) on the old element, focus (and
 // focusin) on the new one, each naming the other as relatedTarget.
-function updateFocus(doc, target) {
+// (blurRelated: the blur's relatedTarget when it is not the new element,
+// the document before jsdom 24.1.2's unfocusing steps)
+function updateFocus(doc, target, blurRelated = undefined) {
   const oldElement = doc[S].focused && doc[S].focused !== doc ? doc[S].focused : null;
   const newElement = target === doc ? null : target;
   if (oldElement) {
     // Cleared first, so activeElement is the body inside blur listeners; a
     // listener that moves focus decides where it ends up.
     doc[S].focused = null;
-    fireFocusEvent('blur', oldElement, newElement, false);
-    fireFocusEvent('focusout', oldElement, newElement, true);
+    const related = blurRelated === undefined ? newElement : blurRelated;
+    fireFocusEvent('blur', oldElement, related, false);
+    fireFocusEvent('focusout', oldElement, related, true);
     if (doc[S].focused) return;
   }
-  doc[S].focused = target;
-  // Focus inside a frame: the frame element is its parent document's focused
-  // area, up to the top window.
-  if (newElement) {
+  // Focus inside a frame, where the frame's document had no element
+  // focused: the frame element becomes its parent document's focused area,
+  // up to the top window, the element focused there before blurred (the
+  // frame element too; black box 20.0.3 to 30.1.0, #320).
+  if (newElement && !oldElement) {
     for (let w = doc[S].window; w && w[S].frameElement; w = w[S].parentWindow) {
       const frame = w[S].frameElement;
-      frame[S].doc[S].focused = frame;
+      const parentDoc = frame[S].doc;
+      const before = parentDoc[S].focused;
+      if (before && before !== parentDoc) {
+        parentDoc[S].focused = null;
+        fireFocusEvent('blur', before, null, false);
+        fireFocusEvent('focusout', before, null, true);
+      }
+      parentDoc[S].focused = frame;
     }
   }
+  doc[S].focused = target;
   // Platform convention at focus: the selection collapses to the element.
   if (newElement) selectionFocused(doc, newElement);
   if (newElement) {
@@ -146,28 +160,139 @@ function updateFocus(doc, target) {
   }
 }
 
+// --- jsdom 30.1.1 and later: the focus chain through frames (#320) --------------------
+//
+// Black box, 30.1.1 to 31.0.1 (HTML 6.6.4 and 6.6.6): focusing an iframe
+// focuses its document's viewport, and an element in a frame makes each
+// frame element above it its parent document's focused area. Moving focus
+// blurs the old chain's own entries, innermost first (an element: blur and
+// focusout; a frame's document: blur at its window), then focuses the new
+// one's, outermost first (a frame's document: focus at its window; the
+// element: focus and focusin). Frame elements and the top-level window get
+// no events. A document left out of the chain has no focused area
+// (hasFocus() is false, activeElement its body).
+
+const frameWindowOf = (el) => (el[S].type === ELEMENT_NODE ? (el[S].frameWindow ?? null) : null);
+const frameElementOf = (doc) => doc[S].window?.[S].frameElement ?? null;
+
+// The chain from area (an element or a document's viewport) up to the
+// top-level document: area, its document, the frame element, its
+// document, and so on.
+function chainOf(area) {
+  const chain = [area];
+  let doc = docOf(area);
+  if (area !== doc) chain.push(doc);
+  for (let frame = frameElementOf(doc); frame !== null; frame = frameElementOf(doc)) {
+    doc = frame[S].doc;
+    chain.push(frame, doc);
+  }
+  return chain;
+}
+
+// The focused area of the chain doc is in: from its top-level document
+// down through focused frame elements (null when nothing is focused).
+function deepestFocus(doc) {
+  for (let frame = frameElementOf(doc); frame !== null; frame = frameElementOf(doc)) doc = frame[S].doc;
+  let area = doc[S].focused;
+  for (let w = area ? frameWindowOf(area) : null; w !== null; w = area ? frameWindowOf(area) : null)
+    area = w.document[S].focused ?? w.document;
+  return area ?? null;
+}
+
+const fireAtWindow = (type, doc, relatedTarget = null) => {
+  const window = doc[S].window;
+  dispatch(window, new window.FocusEvent(type, { bubbles: type === 'focusin', view: window, relatedTarget }));
+};
+
+function focusChain(target) {
+  const next = chainOf(target);
+  const oldArea = deepestFocus(docOf(target));
+  if (oldArea === target) return;
+  const old = oldArea === null ? [] : chainOf(oldArea);
+  let o = old.length;
+  let n = next.length;
+  while (o > 0 && n > 0 && old[o - 1] === next[n - 1]) {
+    o--;
+    n--;
+  }
+  const oldElement = oldArea !== null && oldArea[S].type === ELEMENT_NODE ? oldArea : null;
+  const newElement = target[S].type === ELEMENT_NODE ? target : null;
+  // (relatedTarget: the other element in the same document, else null)
+  const sameDoc = oldElement !== null && newElement !== null && docOf(oldElement) === docOf(newElement);
+  const top = next[next.length - 1];
+  for (let i = 0; i < o; i++) {
+    const entry = old[i];
+    if (entry[S].type === DOCUMENT_NODE) {
+      entry[S].focused = null;
+      if (entry !== top) fireAtWindow('blur', entry);
+    } else if (i === 0) {
+      const doc = docOf(entry);
+      doc[S].focused = null;
+      fireFocusEvent('blur', entry, sameDoc ? newElement : null, false);
+      fireFocusEvent('focusout', entry, sameDoc ? newElement : null, true);
+      // (a listener that moves focus decides where it ends up)
+      if (deepestFocus(doc) !== null && doc[S].focused !== null) return;
+    }
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    const entry = next[i];
+    if (entry[S].type === DOCUMENT_NODE) {
+      if (i === 0) entry[S].focused = entry;
+      if (entry !== top) fireAtWindow('focus', entry);
+    } else docOf(entry)[S].focused = entry;
+  }
+  // (the viewport of a document already in the chain, documentElement.focus())
+  if (n === 0 && target[S].type === DOCUMENT_NODE) target[S].focused = target;
+  if (newElement) {
+    selectionFocused(docOf(newElement), newElement);
+    fireFocusEvent('focus', newElement, sameDoc ? oldElement : null, false);
+    fireFocusEvent('focusin', newElement, sameDoc ? oldElement : null, true);
+  }
+}
+
 // The focusing steps.
 function focus(target) {
   let area = target;
-  // Getting the focusable area: the document element's is the viewport.
-  if (!isFocusableArea(area)) {
-    const doc = docOf(area);
-    area = area === doc.documentElement && !doc[S].noView ? doc : null;
-  }
+  const doc = docOf(target);
+  const chained = doc[S].window?.[S].compat.frameFocus === true;
+  // Getting the focusable area: the document element's is the viewport
+  // (before jsdom 30.1.1 it is none), an iframe's its document's.
+  if (!isFocusableArea(area)) area = area === doc.documentElement && !doc[S].noView && chained ? doc : null;
   if (area === null) return;
-  const doc = docOf(area);
-  if (currentFocus(doc) === area) return;
-  updateFocus(doc, area);
+  if (!chained) {
+    if (currentFocus(doc) === area) return;
+    updateFocus(doc, area);
+    return;
+  }
+  const frameWindow = frameWindowOf(area);
+  if (frameWindow !== null) area = frameWindow.document;
+  focusChain(area);
 }
 
 // The unfocusing steps: only the focused element (or its document) can be
-// unfocused, which focuses the viewport.
+// unfocused, which focuses the viewport (from jsdom 30.1.1 the top-level
+// one; a frame element's blur() does nothing). Before 24.1.2, focus and
+// focusin then fire at the window.
 function unfocus(target) {
   const doc = docOf(target);
+  const compat = doc[S].window?.[S].compat;
+  if (compat?.frameFocus === true) {
+    if (frameWindowOf(target) !== null || deepestFocus(doc) !== target) return;
+    let top = doc;
+    for (let frame = frameElementOf(top); frame !== null; frame = frameElementOf(top)) top = frame[S].doc;
+    focusChain(top);
+    return;
+  }
   const current = currentFocus(doc);
   if (target !== current && target !== doc) return;
   if (!isFocusableArea(target)) return;
-  focus(doc);
+  const old = compat?.blurFocusesWindow === true ? doc[S].focused : null;
+  updateFocus(doc, doc, old ? doc : null);
+  // (the events naming the element blurred, it naming the document)
+  if (old && old !== doc) {
+    fireAtWindow('focus', doc, old);
+    fireAtWindow('focusin', doc, old);
+  }
 }
 
 const TABINDEX_ZERO = new Set(['a', 'area', 'button', 'frame', 'iframe', 'input', 'object', 'select', 'textarea']);
@@ -211,10 +336,11 @@ export const DOCUMENT_FOCUS_MEMBERS = {
   // From jsdom 31 the top-level window's document has focus from the
   // start, a frame's or a created document's only once something in it is
   // focused (compat.topDocumentFocused; black box, 30.1.3 and 31.0.1).
+  // Before jsdom 30.1.1, only while an element is focused (black box, #320).
   hasFocus() {
     const s = state(this);
-    if (s.focused) return true;
     const w = s.window;
+    if (s.focused && (s.focused !== this || w?.[S].compat.frameFocus === true)) return true;
     return w != null && w[S].compat.topDocumentFocused === true && !w[S].frameElement && w.document === this;
   },
 };
