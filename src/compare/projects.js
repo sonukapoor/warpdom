@@ -99,28 +99,34 @@ function splitOutside(text, separator) {
   return parts;
 }
 
-// An extglob's alternatives, which may span path segments (@(a|b/c)).
-const alternatives = (body) =>
+// An extglob's alternatives, which may span path segments (@(a|b/c)); a
+// segment after a / in one keeps dot names out as any other (noDot:
+// globRegExp's; @(.h/*) does not match .h/.x; #409 review).
+const alternatives = (body, noDot) =>
   splitOutside(body, '|')
-    .map((alt) => splitOutside(alt, '/').map(segmentSource).join('/'))
+    .map((alt) =>
+      splitOutside(alt, '/')
+        .map((seg, k) => (k > 0 && keepsDotOut(seg) ? noDot : '') + segmentSource(seg, noDot))
+        .join('/'),
+    )
     .join('|');
 
 const EXTGLOB = { '@': '', '?': '?', '*': '*', '+': '+' };
 
-function segmentSource(segment) {
+function segmentSource(segment, noDot = '') {
   let out = '';
   for (let i = 0; i < segment.length; i++) {
     const c = segment[i];
     const end = '@?*+!'.includes(c) && segment[i + 1] === '(' ? closing(segment, i + 1) : -1;
     if (end > 0) {
-      const alts = alternatives(segment.slice(i + 2, end));
+      const alts = alternatives(segment.slice(i + 2, end), noDot);
       if (c !== '!') {
         out += `(?:${alts})${EXTGLOB[c]}`;
         i = end;
         continue;
       }
       // !(a|b): any name part but those, given what follows in the segment.
-      const rest = segmentSource(segment.slice(end + 1));
+      const rest = segmentSource(segment.slice(end + 1), noDot);
       return `${out}(?:(?!(?:${alts})${rest}(?:/|$))[^/]*?)${rest}`;
     }
     if (c === '*') out += '[^/]*';
@@ -131,7 +137,10 @@ function segmentSource(segment) {
         out += '\\[';
         continue;
       }
-      out += `[${classSource(segment.slice(i + 1, close))}]`;
+      const body = segment.slice(i + 1, close);
+      // (a negated class never matches a path separator: [^...] as (?!/)
+      // before it, so its ranges stay as written, [^--0]; #409 review)
+      out += body[0] === '^' ? `(?!/)[${classSource(body)}]` : `[${classSource(body)}]`;
       i = close;
     } else if (c === '\\' && i + 1 < segment.length) out += escape(segment[++i]);
     else out += escape(c);
@@ -139,15 +148,15 @@ function segmentSource(segment) {
   return out;
 }
 
-// A character class's body as a regular expression's: [^...] is negated
-// and never matches a path separator; [!...] is not negated, ! is one of
+// A character class's body as a regular expression's: [^...] is negated;
+// [!...] is not negated, ! is one of
 // its characters ([!a] matches ! and a; black box, Vitest 2.1.9's
 // environmentMatchGlobs and picomatch 4.0.7); an escaped character, and
 // ], [, \ and ^ inside, stand for themselves (- stays a range unless
 // escaped).
 function classSource(body) {
   const negated = body[0] === '^';
-  let out = negated ? '^/' : '';
+  let out = negated ? '^' : '';
   for (let k = negated ? 1 : 0; k < body.length; k++) {
     let c = body[k];
     const escaped = c === '\\' && k + 1 < body.length;
@@ -176,10 +185,18 @@ export function globRegExp(pattern, { dot = true } = {}) {
   segments.forEach((segment, i) => {
     const last = i === segments.length - 1;
     if (segment === '**') source += last ? rest : `(?:${noDot}[^/]+/)*`;
-    else source += (keepsDotOut(segment) ? noDot : '') + segmentSource(segment) + (last ? '' : '/');
+    else source += (keepsDotOut(segment) ? noDot : '') + segmentSource(segment, noDot) + (last ? '' : '/');
   });
-  return new RegExp(`${source}/?$`);
+  // (a class that is no valid one, [\]-!] with its range backwards,
+  // matches nothing, as in micromatch and picomatch; #409 review)
+  try {
+    return new RegExp(`${source}/?$`);
+  } catch {
+    return NOTHING;
+  }
 }
+
+const NOTHING = /(?!)/;
 
 // {a..b} ranges as picomatch (Vitest 2 and 3) matches them: the ends (and
 // any commas beside them), sorted as strings, make a character class

@@ -1183,6 +1183,12 @@ test('compare runs (#181): the environment environmentMatchGlobs give each file,
     ['ax.ts', '[!a]x.ts', true],
     ['!]x.ts', '[!]]x.ts', true],
     ['ax.ts', '[!]]x.ts', false],
+    // (a class that is no valid one matches nothing; a negated one keeps
+    // its ranges; #409 review)
+    [']x.ts', '[\\]-!]x.ts', false],
+    ['ax.ts', '[^--0]x.ts', true],
+    ['-x.ts', '[^--0]x.ts', false],
+    ['0x.ts', '[^--0]x.ts', false],
     ['[]x.ts', '[]x.ts', true],
     [']x.ts', '[]x.ts', false],
   ];
@@ -1210,6 +1216,12 @@ test('compare runs (#181): the environment environmentMatchGlobs give each file,
     ['.y.ts', '?(x)y.ts', false],
     ['.h/x.ts', '*/x.ts', false],
     ['.h/x.ts', '**/x.ts', false],
+    // (after a / inside an extglob too; #409 review)
+    ['.h/.x.ts', '@(.h/*).ts', false],
+    ['.h/x.ts', '@(.h/*).ts', true],
+    ['.h/.x.ts', '@(a|.h/*).ts', false],
+    ['.h/x.ts', '@(*/x).ts', true],
+    ['h/.x.ts', '@(h/[.]x).ts', true],
   ];
   for (const [name, pattern, want] of dots) assert.equal(m(name, pattern), want, `${pattern} ${name}`);
   // Ranges, as Vitest 2 and 3 match them (picomatch): the sorted ends make
