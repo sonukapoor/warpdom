@@ -948,6 +948,32 @@ test('compare detection: environment comments, --config among runner arguments',
       ],
     );
     assert.deepEqual([...environmentComments([f, g], 'vitest')], [[g, 'jsdom']]);
+    // Jest reads the block comment the file starts with, after white space
+    // only, however long it is, and nothing else (black box, Jest 30.5.2
+    // with jest-environment-jsdom; #213).
+    const pragma = '@jest-environment jsdom';
+    const jest = {
+      long: `/**\n${' * a long license header line\n'.repeat(1000)} * ${pragma}\n */\ntest()`,
+      plain: `/* ${pragma} */\ntest()`,
+      blank: `\n\n\t/**\n * ${pragma}\n */\ntest()`,
+      line: `// ${pragma}\ntest()`,
+      second: `/** header */\n/**\n * ${pragma}\n */\ntest()`,
+      afterCode: `'use strict';\n/**\n * ${pragma}\n */\ntest()`,
+      shebang: `#!/usr/bin/env node\n/**\n * ${pragma}\n */\ntest()`,
+      string: `const s = '${pragma}';\ntest()`,
+      longThenSecond: `/** short */\n/**\n${' * line\n'.repeat(3000)} * ${pragma}\n */`,
+    };
+    const files = Object.fromEntries(
+      Object.entries(jest).map(([name, text]) => [name, write(path.join(dir, `jest-${name}.test.js`), text)]),
+    );
+    assert.deepEqual(
+      [...environmentComments(Object.values(files), 'jest')].map(([file, env]) => [path.basename(file), env]),
+      [
+        ['jest-long.test.js', 'jsdom'],
+        ['jest-plain.test.js', 'jsdom'],
+        ['jest-blank.test.js', 'jsdom'],
+      ],
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

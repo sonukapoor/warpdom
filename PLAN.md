@@ -10828,3 +10828,14 @@ Black box, jsdom 27.4.0 to 31.0.1.
   names in 27.1 to 28 against the measured result).
 - Cost: none measurable: the raw mode applies only where a 27.1 to 28
   selector has a backslash, the space only where a 29/30 one does.
+
+## 2026-12-05: compare reads Jest's environment pragma where Jest does (branch fix/213-jest-docblock, closes #213)
+
+`warpdom compare` looked for `@jest-environment` in a Jest file's first
+8 KB, anywhere. Measured with Jest 30.5.2 and jest-environment-jsdom
+(10 files): Jest reads it only from the block comment the file starts
+with, after white space only, however long (a 28 KB license header with
+the pragma at its end counts); not from a line comment, a second block
+comment, one after `'use strict';` or a shebang, or a string. compare now
+reads the whole file and takes that leading block (`leadingDocblock` in
+src/compare/detect.js). Test in test/compare.test.js.
