@@ -1625,8 +1625,18 @@ export function tokenizeValue(value) {
 }
 
 // An identifier's or string's text with its escapes read (CSS Syntax 3).
-// raw: as jsdom 27.1 to 28's selectors read them, rawCodePoint.
-export function readEscapes(text, raw = false) {
+export function readEscapes(text) {
+  return escapesRead(text, false);
+}
+
+// The same as jsdom 27.1 to 28's selectors read them (rawCodePoint; a
+// function of its own, so no callback's extra argument can ask for it,
+// .map(readEscapes); #403 review).
+export function readEscapesRaw(text) {
+  return escapesRead(text, true);
+}
+
+function escapesRead(text, raw) {
   if (!text.includes('\\')) return text;
   let out = '';
   for (let i = 0; i < text.length;) {

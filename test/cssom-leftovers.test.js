@@ -79,3 +79,16 @@ for (const jsdom of ['27.4.0', '28.1.0']) {
     }
   });
 }
+
+// (a layer name's escapes read as everywhere else: U+FFFD for a surrogate
+// in any of its parts; #403 review)
+parity(
+  'jsdom 31: escapes in the parts of a layer name',
+  (w) => {
+    const s = w.document.createElement('style');
+    s.textContent = '@layer a.\\d800, b\\0.c\\d800.d; @layer x.y\\dfff { p {} }';
+    w.document.head.append(s);
+    return [...s.sheet.cssRules].map((r) => [r.cssText, r.nameList ? [...r.nameList] : r.name]);
+  },
+  { jsdom: 31 },
+);

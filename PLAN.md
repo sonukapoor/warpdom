@@ -469,8 +469,9 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   filter removes (WPT NodeIterator-removal: 25/25; jsdom 6/25).
 - CSSOM rule lists follow CSS Cascade/Namespaces: @import and @namespace
   rules after other rules, and inside grouping rules, are dropped (jsdom 29
-  and 30 keep the late ones; 27.1 to 28 keep an @import after a @namespace
-  unless the sheet starts with it, #393); keyframes outside 0%-100% are dropped (jsdom keeps
+  and 30 keep the late ones; 27.1 to 28 drop an @import after a @namespace
+  only while that @namespace is the sheet's first rule and no @layer
+  statement has followed it, #393); keyframes outside 0%-100% are dropped (jsdom keeps
   120%); invalid @page selectors drop the rule (jsdom keeps `@page foo
   :left`); insertRule('{}') is a SyntaxError (jsdom 30 inserts it).
 - `new CSSStyleSheet({ media, disabled, baseURL })` applies its options
@@ -10821,7 +10822,7 @@ Black box, jsdom 27.4.0 to 31.0.1.
 - Found on the way, not in this branch: jsdom 20 to 26 do not know
   `@namespace` (dropped first in a sheet, read into the next selector
   later), and write `@import url(s.css)` without quotes (issue to file).
-- Done: `readEscapes(text, raw)` and `rawCodePoint` for selector28.js
+- Done: `readEscapesRaw` and `rawCodePoint` for selector28.js
   (names and attribute values); `HEX_ESCAPE_END` in cssom.js.
 - Tests: `test/cssom-leftovers.test.js` (parity 27 to 31, plus the NUL
   names in 27.1 to 28 against the measured result).
