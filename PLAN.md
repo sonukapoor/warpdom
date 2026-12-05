@@ -10828,3 +10828,25 @@ Black box, jsdom 27.4.0 to 31.0.1.
   names in 27.1 to 28 against the measured result).
 - Cost: none measurable: the raw mode applies only where a 27.1 to 28
   selector has a backslash, the space only where a 29/30 one does.
+
+## 2026-12-05: compare's built-in glob matcher, classes and dot names (branch fix/214-glob-classes-dots, closes #214)
+
+The built-in matcher (src/compare/projects.js) serves Vitest 2, whose
+environmentMatchGlobs call a bundled micromatch 4 (picomatch 2.3):
+`mm.isMatch(file, resolve(root, glob), { cwd: root })`. Black box: 37
+cases against micromatch 4.0.8 and picomatch 4.0.7 (they agree), and a
+real Vitest 2.1.9 run for the surprising ones.
+
+- A class's `]` may come first (`[]a]`, `[^]]`) or be escaped (`[\]]`);
+  `[]` alone is literal. The matcher ended a class at the first `]`.
+- `[!...]` is no negation: `!` is one of its characters (Vitest 2.1.9 ran
+  `src/!x.test.js` and `src/ax.test.js`, not `src/bx.test.js`, on the
+  environment of `src/[!a]x.test.js`). `[^...]` stays negated.
+- A leading dot is kept out only by a segment starting with a plain `*`
+  or `?`; `[.]foo`, `\.js`, `@(.a|b)`, `[^a]`, `?(x)` and `@(*)` may
+  match one (the matcher kept every segment not starting with `.` off
+  dot names).
+- compare looks up each glob-selected file's environment on warpdom in a
+  map by project and file, not with `Array.find()` over all of them.
+- Tests: test/compare.test.js (each row checked against micromatch 4 and
+  picomatch 4).
