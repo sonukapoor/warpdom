@@ -757,11 +757,12 @@ export async function compare(options = {}) {
           checkedSwitch = true;
           // Files the globs put on a DOM count as switched when their glob
           // gave them warpdom here.
-          const onWarpdom = globEnvironments(ran, cwd, globMatcher);
-          for (const g of globbed) {
-            const there = onWarpdom.find((w) => w.project === g.project && w.file === g.file);
-            g.switched = environmentLabel(there?.environment) === 'warpdom';
-          }
+          // (by project and file, one lookup each; #214)
+          const onWarpdom = new Map(
+            globEnvironments(ran, cwd, globMatcher).map((w) => [`${w.project}\0${w.file}`, w.environment]),
+          );
+          for (const g of globbed)
+            g.switched = environmentLabel(onWarpdom.get(`${g.project}\0${g.file}`)) === 'warpdom';
           for (const p of ran.projects) {
             const project = result.projects.find((x) => x.name === p.name);
             if (project?.dom && !p.browser && isDomEnvironment(runner, environmentLabel(p.environment))) {
