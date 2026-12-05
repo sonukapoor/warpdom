@@ -949,6 +949,9 @@ function tooDeep(text) {
   return false;
 }
 
+// A hex escape at the end of a text (its backslash not escaped itself).
+const HEX_ESCAPE_END = /(?:^|[^\\])(?:\\\\)*\\[0-9a-fA-F]{1,6}$/;
+
 function ruleList(protos, body, sheet, parent) {
   const rules = [];
   if (parent === null && MEDIA31.has(protos.MediaList) && tooDeep(body ?? '')) return rules;
@@ -1691,6 +1694,11 @@ function createRule(protos, record, sheet, parentRule) {
     // (comments too: they separate tokens, selectors.js decomment31)
     if (RULES31.has(protos.CSSRule)) written = record.raw ?? record.selector;
     let selectorText = written === null ? record.selector : ruleSelector31(written);
+    // (jsdom 29 and 30 end a selector that ends in a hex escape with the
+    // space that ends an escape, .x\31 and .x\31 { } both .x\31 with
+    // it; black box 29.1.1 and 30.1.3, #393)
+    if (MEDIA30.has(protos.MediaList) && selectorText.includes('\\') && HEX_ESCAPE_END.test(selectorText))
+      selectorText += ' ';
     // (jsdom 27.1 to 28: checked and partly rewritten too; selector28.js)
     if (ACEMIR_RULES.has(protos.CSSRule))
       selectorText = ruleSelector28(record.raw ?? record.selector, (prefix) => parsingPrefixes?.has(prefix) === true);
