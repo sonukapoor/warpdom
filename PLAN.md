@@ -468,8 +468,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 - NodeIterator follows the pre-removing steps, also for nodes its own
   filter removes (WPT NodeIterator-removal: 25/25; jsdom 6/25).
 - CSSOM rule lists follow CSS Cascade/Namespaces: @import and @namespace
-  rules after other rules, and inside grouping rules, are dropped (jsdom 30
-  keeps the late ones); keyframes outside 0%-100% are dropped (jsdom keeps
+  rules after other rules, and inside grouping rules, are dropped (jsdom 29
+  and 30 keep the late ones; 27.1 to 28 drop an @import after a @namespace
+  only while that @namespace is the sheet's first rule and no @layer
+  statement has followed it, #393); keyframes outside 0%-100% are dropped (jsdom keeps
   120%); invalid @page selectors drop the rule (jsdom keeps `@page foo
   :left`); insertRule('{}') is a SyntaxError (jsdom 30 inserts it).
 - `new CSSStyleSheet({ media, disabled, baseURL })` applies its options
@@ -10794,6 +10796,60 @@ with three differences:
   `test/cascade-unknown-pseudo.test.js`.
 - Cost: none on cached selectors; `closedAtEnd` runs at a selector's
   first compile only.
+
+## 2026-12-04: hex escapes in selectors, jsdom 27.1 to 30 (branch fix/393-cssom-leftovers, closes #393)
+
+Black box, jsdom 27.4.0 to 31.0.1.
+
+- jsdom 27.1 to 28 write a hex escape in a selector as the code point
+  read: NUL and surrogates as they are, past U+FFFF as two code units,
+  even past U+10FFFF (`\110000` is U+DC00 twice); a NUL in a type, class
+  or id name drops the rule (warpdom: U+FFFD, kept). jsdom 29 and 30 end
+  a selector ending in a hex escape with a space (`.x\31 `). #393 item 4.
+- Kept as a deliberate deviation (above: @import and @namespace after
+  other rules are dropped): #393 item 5. Measured: jsdom 29 and 30 keep a
+  sheet's `@import` and `@namespace` rules wherever they are (`p {}
+  @import url(s.css);`), and jsdom 27.1 to 28 drop an `@import` after
+  `@namespace` only while that `@namespace` is the sheet's first rule
+  and no `@layer` statement has followed it. No realistic test relies on
+  a late `@import` in `cssRules`.
+- Not modeled: #393 item 2, a `;` in a keyframe's prelude: jsdom 20 to
+  28 keep it in `keyText` (part of the documented keyframes difference
+  before 29, #208), and 29 and 30 write `NaN%`. jsdom 27.1 to 28 keep
+  `.\0` alone; their "Could not parse CSS stylesheet" reports are not
+  made (documented). Item 1 was closed as not modeled, item 3 belongs to
+  CSS Nesting.
+- Found on the way, not in this branch: jsdom 20 to 26 do not know
+  `@namespace` (dropped first in a sheet, read into the next selector
+  later), and write `@import url(s.css)` without quotes (issue to file).
+- Done: `readEscapesRaw` and `rawCodePoint` for selector28.js
+  (names and attribute values); `HEX_ESCAPE_END` in cssom.js.
+- Tests: `test/cssom-leftovers.test.js` (parity 27 to 31, plus the NUL
+  names in 27.1 to 28 against the measured result).
+- Cost: none measurable: the raw mode applies only where a 27.1 to 28
+  selector has a backslash, the space only where a 29/30 one does.
+
+## 2026-12-05: compare's built-in glob matcher, classes and dot names (branch fix/214-glob-classes-dots, closes #214)
+
+The built-in matcher (src/compare/projects.js) serves Vitest 2, whose
+environmentMatchGlobs call a bundled micromatch 4 (picomatch 2.3):
+`mm.isMatch(file, resolve(root, glob), { cwd: root })`. Black box: 37
+cases against micromatch 4.0.8 and picomatch 4.0.7 (they agree), and a
+real Vitest 2.1.9 run for the surprising ones.
+
+- A class's `]` may come first (`[]a]`, `[^]]`) or be escaped (`[\]]`);
+  `[]` alone is literal. The matcher ended a class at the first `]`.
+- `[!...]` is no negation: `!` is one of its characters (Vitest 2.1.9 ran
+  `src/!x.test.js` and `src/ax.test.js`, not `src/bx.test.js`, on the
+  environment of `src/[!a]x.test.js`). `[^...]` stays negated.
+- A leading dot is kept out only by a segment starting with a plain `*`
+  or `?`; `[.]foo`, `\.js`, `@(.a|b)`, `[^a]`, `?(x)` and `@(*)` may
+  match one (the matcher kept every segment not starting with `.` off
+  dot names).
+- compare looks up each glob-selected file's environment on warpdom in a
+  map by project and file, not with `Array.find()` over all of them.
+- Tests: test/compare.test.js (each row checked against micromatch 4 and
+  picomatch 4).
 
 ## 2026-12-05: @import and @namespace before jsdom 27.1, documented (branch docs/404-old-cssom-at-rules, closes #404)
 
