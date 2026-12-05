@@ -1183,7 +1183,7 @@ test('compare runs (#181): the environment environmentMatchGlobs give each file,
   assert.equal(matchesGlob('/r/src/b.ts', '/r/src/ui/**', '/r'), false);
   // Character classes never match a path separator.
   assert.equal(matchesGlob('/r/a/b.spec.js', '/r/a[^x]b.spec.js', '/r'), false, 'negated class and /');
-  assert.equal(matchesGlob('/r/a/b.spec.js', '/r/a[!x]b.spec.js', '/r'), false, 'negated class (!) and /');
+  assert.equal(matchesGlob('/r/a/b.spec.js', '/r/a[!x]b.spec.js', '/r'), false, 'a class with ! and /');
   assert.equal(matchesGlob('/r/ayb.spec.js', '/r/a[^x]b.spec.js', '/r'), true);
   assert.equal(matchesGlob('/r/axb.spec.js', '/r/a[^x]b.spec.js', '/r'), false);
   // Extglobs.
@@ -1202,6 +1202,71 @@ test('compare runs (#181): the environment environmentMatchGlobs give each file,
   assert.equal(matchesGlob('/r/a.dom.spec.js', '**/*.!(dom).spec.js', '/r'), false);
   assert.equal(matchesGlob('/r/src/a.dom.spec.js', 'src/**/!(*.node).spec.js', '/r'), true);
   assert.equal(matchesGlob('/r/src/a.node.spec.js', 'src/**/!(*.node).spec.js', '/r'), false);
+  // Character classes as Vitest 2's micromatch 4 and picomatch 4.0.7 read
+  // them (#214): a ] first in the class, or escaped, is one of its
+  // characters; [] alone is literal.
+  const m = (name, pattern) => matchesGlob(`/r/src/${name}`, `src/${pattern}`, '/r');
+  const classes = [
+    ['].ts', '[\\]]*.ts', true],
+    [']x.ts', '[]]*.ts', true],
+    ['a.ts', '[]a]*.ts', true],
+    [']x.ts', '[]a]*.ts', true],
+    ['a.ts', '[^]]*.ts', true],
+    [']x.ts', '[^]]*.ts', false],
+    ['-x.ts', '[a-]x.ts', true],
+    ['^x.ts', '[]-a]x.ts', true],
+    ['[x.ts', '[[]x.ts', true],
+    [']x.ts', '[a\\]b]x.ts', true],
+    ['\\x.ts', '[a\\]b]x.ts', false],
+    // ([!...] is no negation: ! is one of its characters; Vitest 2.1.9
+    // ran src/!x.test.js and src/ax.test.js, not src/bx.test.js, on the
+    // environment of src/[!a]x.test.js)
+    ['bx.ts', '[!a]x.ts', false],
+    ['!x.ts', '[!a]x.ts', true],
+    ['ax.ts', '[!a]x.ts', true],
+    ['!]x.ts', '[!]]x.ts', true],
+    ['ax.ts', '[!]]x.ts', false],
+    // (a class that is no valid one matches nothing; a negated one keeps
+    // its ranges; #409 review)
+    [']x.ts', '[\\]-!]x.ts', false],
+    ['ax.ts', '[^--0]x.ts', true],
+    ['-x.ts', '[^--0]x.ts', false],
+    ['0x.ts', '[^--0]x.ts', false],
+    ['[]x.ts', '[]x.ts', true],
+    [']x.ts', '[]x.ts', false],
+  ];
+  for (const [name, pattern, want] of classes) assert.equal(m(name, pattern), want, `${pattern} ${name}`);
+  // A leading dot: only a segment starting with a plain * or ? keeps a
+  // name with one out; [.]foo, \.ts, @(.a|b), [^a], ?(x) and @(*) match
+  // it (Vitest 2.1.9's micromatch 4, picomatch 4.0.7; #214).
+  const dots = [
+    ['.foo.ts', '[.]foo.ts', true],
+    ['.js', '\\.[jt]s', true],
+    ['.ax.ts', '@(.a|b)*.ts', true],
+    ['.ax.ts', '*(.a)x.ts', true],
+    ['.ax.ts', '+(.a)x.ts', true],
+    ['.x.ts', '[.a]x.ts', true],
+    ['.x.ts', '[^a]x.ts', true],
+    ['.foo.ts', '[^]]*.ts', true],
+    ['.ts', '?(x).ts', true],
+    ['.x.ts', '@(*)x.ts', true],
+    ['.x.ts', '@(a|*)x.ts', true],
+    ['.x.ts', '!(a)*.ts', true],
+    ['.x.ts', '*.ts', false],
+    ['.x.ts', '?*.ts', false],
+    ['.x.ts', '[!a]*.ts', false],
+    ['.x.ts', '[!.]*.ts', true],
+    ['.y.ts', '?(x)y.ts', false],
+    ['.h/x.ts', '*/x.ts', false],
+    ['.h/x.ts', '**/x.ts', false],
+    // (after a / inside an extglob too; #409 review)
+    ['.h/.x.ts', '@(.h/*).ts', false],
+    ['.h/x.ts', '@(.h/*).ts', true],
+    ['.h/.x.ts', '@(a|.h/*).ts', false],
+    ['.h/x.ts', '@(*/x).ts', true],
+    ['h/.x.ts', '@(h/[.]x).ts', true],
+  ];
+  for (const [name, pattern, want] of dots) assert.equal(m(name, pattern), want, `${pattern} ${name}`);
   // Ranges, as Vitest 2 and 3 match them (picomatch): the sorted ends make
   // a character class; one that is not a valid class is matched literally.
   const range = (name, pattern) => matchesGlob(`/r/${name}.spec.js`, `**/${pattern}.spec.js`, '/r');
@@ -1333,9 +1398,9 @@ test('compare runs (#181): environmentMatchGlobs matched with the picomatch Vite
     assert.equal(isMatch('/r/a.dom.spec.js', '**/*.@(dom|web).spec.js', '/r'), true);
     assert.equal(isMatch('/r/a/b.spec.js', '/r/a[^x]b.spec.js', '/r'), false);
     assert.equal(isMatch('/x/a.dom.spec.js', '**/*.dom.spec.js', '/r'), false);
-    // picomatch's own reading, not the built-in matcher's.
+    // (the built-in matcher reads [!x] as picomatch does since #214, so
+    // the notEqual above is what tells the two apart)
     assert.equal(isMatch('/r/axb.spec.js', '/r/a[!x]b.spec.js', '/r'), true);
-    assert.equal(matchesGlob('/r/axb.spec.js', '/r/a[!x]b.spec.js', '/r'), false);
 
     // Vitest 2 bundles its matcher: the built-in one.
     write(path.join(vitest, 'package.json'), JSON.stringify({ name: 'vitest', dependencies: {} }));
