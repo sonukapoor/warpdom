@@ -10794,3 +10794,15 @@ with three differences:
   `test/cascade-unknown-pseudo.test.js`.
 - Cost: none on cached selectors; `closedAtEnd` runs at a selector's
   first compile only.
+
+## 2026-12-05: @import and @namespace before jsdom 27.1, documented (branch docs/404-old-cssom-at-rules, closes #404)
+
+Black box, jsdom 20.0.3 and 26.1.0. cssom writes an `@import` rule's URL
+unquoted, as written inside `url()` or the string (`url( a.css )` keeps
+its spaces; `"a\"b.css"` becomes `url(a\) b.css`; `supports(...)` becomes
+`spports(...)`), and does not know `@namespace`: dropped when it comes
+first and nothing else follows it, otherwise read into the next style
+rule's selector, or dropped after another at-rule. Both are rare in test
+CSS and partly cssom's own bugs, so they are documented in
+docs/differences.md (the before-27.1 CSSOM item), not modeled (1.0
+triage: document narrow items).
