@@ -165,15 +165,12 @@ const DOCBLOCK = {
   jest: /@jest-environment\s+([^\s*]+)/,
 };
 
-function fileHead(file, bytes) {
-  const fd = fs.openSync(file, 'r');
-  try {
-    const buffer = Buffer.alloc(bytes);
-    return buffer.toString('utf8', 0, fs.readSync(fd, buffer, 0, buffer.length, 0));
-  } finally {
-    fs.closeSync(fd);
-  }
-}
+// The docblock Jest reads its pragmas from: the block comment the file
+// starts with, after white space only, however long it is; not one after
+// a shebang, 'use strict' or another comment, nor a line comment (black
+// box, Jest 30.5.2 with jest-environment-jsdom; #213).
+const LEADING_BLOCK = /^\s*(\/\*[\s\S]*?\*\/)/;
+const leadingDocblock = (text) => LEADING_BLOCK.exec(text)?.[1] ?? '';
 
 // Test files that choose a DOM environment with a comment
 // (`// @vitest-environment jsdom`, `@jest-environment jsdom`): such a
@@ -181,15 +178,16 @@ function fileHead(file, bytes) {
 // warpdom: files choosing warpdom count too (--baseline on a migrated project).
 // any: every file with an environment comment (it overrides
 // environmentMatchGlobs as well).
-// Vitest finds the comment anywhere in the file, so the whole file is read
-// (Jest: the first 8 KB).
+// Vitest finds the comment anywhere in the file; Jest only in the file's
+// leading docblock (leadingDocblock).
 // Returns Map(file -> environment).
 export function environmentComments(files, runner, { warpdom = false, any = false } = {}) {
   const pinned = new Map();
   for (const file of files) {
     let head;
     try {
-      head = runner === 'jest' ? fileHead(file, 8192) : fs.readFileSync(file, 'utf8');
+      head = fs.readFileSync(file, 'utf8');
+      if (runner === 'jest') head = leadingDocblock(head);
     } catch {
       continue;
     }
