@@ -975,6 +975,14 @@ test('compare detection: environment comments, --config among runner arguments',
       noStar: `/**\n${pragma}\n */\ntest()`,
       spaces: `/**\n *   ${pragma}\n */\ntest()`,
       tab: `/**\n *\t${pragma}\n */\ntest()`,
+      // (a value on the following lines; #408 review)
+      nextLine: `/**\n@jest-environment\njsdom\n*/\ntest()`,
+      nextLineStar: `/**\n * @jest-environment\n * jsdom\n */\ntest()`,
+      trailingSpace: `/**\n * @jest-environment \n * jsdom\n */\ntest()`,
+      blankBetween: `/**\n * @jest-environment\n *\n * jsdom\n */\ntest()`,
+      pragmaNext: `/**\n * @jest-environment\n * @other x\n */\ntest()`,
+      openingLine: `/** @jest-environment\n * jsdom */\ntest()`,
+      moreWords: `/**\n * ${pragma}\n * more words\n */\ntest()`,
     };
     const files = Object.fromEntries(
       Object.entries(jest).map(([name, text]) => [name, write(path.join(dir, `jest-${name}.test.js`), text)]),
@@ -989,6 +997,11 @@ test('compare detection: environment comments, --config among runner arguments',
         ['jest-oneLine.test.js', 'jsdom'],
         ['jest-noStar.test.js', 'jsdom'],
         ['jest-spaces.test.js', 'jsdom'],
+        ['jest-nextLine.test.js', 'jsdom'],
+        ['jest-nextLineStar.test.js', 'jsdom'],
+        ['jest-trailingSpace.test.js', 'jsdom'],
+        // (Jest fails the file: no environment jsdom more words)
+        ['jest-moreWords.test.js', 'jsdom more words'],
       ],
     );
   } finally {

@@ -10864,4 +10864,8 @@ src/compare/detect.js). Test in test/compare.test.js. From the review
 (11 more files): a U+2028 or U+2029 anywhere in the block, or a CR
 without an LF, and Jest reads no docblock; the pragma counts only at a
 line's start (after `/**`, after a `*` and spaces, or alone), not after
-other words or a tab.
+other words or a tab. Its value runs on over the following lines that are
+not blank and do not start with `@`, joined with spaces (`@jest-environment`
+then `jsdom` on the next line is jsdom; `jsdom` then `more words` is
+"jsdom more words", which Jest cannot find), though not from the opening
+`/**` line (`jestEnvironment`).
