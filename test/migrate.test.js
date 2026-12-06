@@ -2937,3 +2937,29 @@ test('migrate (#233, review 3): a root on warpdom by path keeps its pin note bes
     },
   );
 });
+
+test('migrate (#240): a project whose options name only cssstyle is not credited with the pin another project got', async () => {
+  // jsdom 26.1.0 with cssstyle 4.2.1: the pin names both. Project a names
+  // only cssstyle, so migrate leaves its options alone and b gets the pin;
+  // the sub-package's file runs in a by its comment: not kept.
+  const config =
+    "export default {\n  test: {\n    projects: [\n      { test: { name: 'a', environment: 'jsdom', environmentOptions: { warpdom: { cssstyle: '4.2.1' } }, include: ['**/a/**'] } },\n      { test: { name: 'b', environment: 'jsdom', include: ['**/b/**'] } },\n    ],\n  },\n};\n";
+  await tempProject(
+    {
+      'package.json': `{\n  "private": true,\n  "workspaces": ["packages/*"],\n  "devDependencies": {\n    "jsdom": "^26.1.0",\n    "vitest": "^5.0.0"\n  }\n}\n`,
+      'vitest.config.js': config,
+      'packages/c/package.json': `{\n  "name": "c",\n  "private": true,\n  "devDependencies": {\n    "warpdom": "^${VERSION}"\n  }\n}\n`,
+      'packages/c/a/y.spec.js': "// @vitest-environment jsdom\nimport { test } from 'vitest';\n",
+    },
+    async (dir) => {
+      installed(dir, 'jsdom', { version: '26.1.0' });
+      installed(dir, 'cssstyle', { version: '4.2.1' });
+      const r = await run(dir);
+      const notes = r.profile.join('\n');
+      assert.match(notes, /already names a jsdom version/);
+      const c = r.profiles.find((p) => p.package === 'packages/c/package.json');
+      assert.equal(c?.same, false, notes);
+      assert.doesNotMatch(c?.after ?? '', /pinned at/);
+    },
+  );
+});
