@@ -149,6 +149,7 @@ function forgetMediaQueryLists(frames) {
     const fs = frame[S];
     fs.mediaQueryLists = null;
     fs.resizeObservers = null;
+    fs.resizeEpoch++;
     forgetMediaQueryLists(fs.childFrames);
     forgetMediaQueryLists(fs.shadowFrames);
   }
@@ -183,6 +184,7 @@ export function resetWindow(window) {
   // (matchMedia's lists of the file before report no more changes)
   ws.mediaQueryLists = null;
   ws.resizeObservers = null;
+  ws.resizeEpoch++;
   clearWindowTimers(window);
   abortWindowRequests(window);
   forgetLastList();

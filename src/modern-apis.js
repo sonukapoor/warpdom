@@ -36,7 +36,29 @@ function evaluate(list) {
 // changed since it was made or last reported fires change, in the order
 // the lists were made. Lists are held weakly: React hooks make one per
 // render.
+// A report started while one runs (a change listener dispatches resize)
+// runs after it, so lists report in order and each result once (#415
+// review): windows reporting, and those asked again meanwhile.
+const reporting = new Set();
+const reportAgain = new Set();
 function reportMediaChanges(window) {
+  if (reporting.has(window)) {
+    reportAgain.add(window);
+    return;
+  }
+  reporting.add(window);
+  try {
+    do {
+      reportAgain.delete(window);
+      reportOnce(window);
+    } while (reportAgain.has(window));
+  } finally {
+    reporting.delete(window);
+    reportAgain.delete(window);
+  }
+}
+
+function reportOnce(window) {
   const refs = window[S].mediaQueryLists;
   if (refs === null) return;
   let live = 0;
@@ -48,13 +70,15 @@ function reportMediaChanges(window) {
     const matches = evaluate(list);
     if (matches !== list[S].matches) {
       list[S].matches = matches;
-      changed.push(list);
+      changed.push(list, matches);
     }
   }
   refs.length = live;
   const Event = window[S].interfaceObject('MediaQueryListEvent');
-  for (const list of changed) {
-    dispatch(list, new Event('change', { media: list[S].media, matches: list[S].matches }));
+  // (each with the result found here; a listener can change the window
+  // meanwhile, which the next report shows)
+  for (let i = 0; i < changed.length; i += 2) {
+    dispatch(changed[i], new Event('change', { media: changed[i][S].media, matches: changed[i + 1] }));
   }
 }
 
@@ -111,11 +135,28 @@ function broadcast(window) {
   const ws = window[S];
   const ready = [...ws.resizeObservers].sort((a, b) => a[S].order - b[S].order);
   ws.resizeObservers = null;
-  for (const observer of ready) {
+  // The observations to report are taken before any callback runs: one
+  // made in a callback reports at the next update (#415 review). An
+  // observation made before a per-file reset (an older resizeEpoch) is
+  // dropped.
+  const due = ready.map((observer) => {
+    const records = [];
+    for (const [target, observation] of observer[S].observations) {
+      if (observation.epoch !== ws.resizeEpoch) observer[S].observations.delete(target);
+      else if (!observation.reported) records.push(target, observation);
+    }
+    return records;
+  });
+  for (let o = 0; o < ready.length; o++) {
+    const observer = ready[o];
     const s = observer[S];
+    const records = due[o];
     const entries = [];
-    for (const [target, observation] of s.observations) {
-      if (observation.reported) continue;
+    for (let i = 0; i < records.length; i += 2) {
+      const target = records[i];
+      const observation = records[i + 1];
+      // (unobserve(), disconnect() or a new observe() in a callback before)
+      if (s.observations.get(target) !== observation || observation.reported) continue;
       observation.reported = true;
       entries.push(newEntry(window, target));
     }
@@ -171,7 +212,7 @@ const RESIZE_OBSERVER_INTERFACES = [
         // (observing a target again replaces its observation, which then
         // reports again)
         s.observations.delete(target);
-        s.observations.set(target, { box, reported: false });
+        s.observations.set(target, { box, reported: false, epoch: s.window[S].resizeEpoch });
         pending(this);
       },
       unobserve(target) {
@@ -224,9 +265,17 @@ const MEDIA_QUERY_LIST_EVENT_FIELDS = { media: '', matches: false };
 const constructMediaQueryListEvent = eventConstruct('MediaQueryListEvent', MEDIA_QUERY_LIST_EVENT_FIELDS);
 // MediaQueryListEventInit: media a DOMString ('' when missing), matches a
 // boolean.
+// The members are read, not spread, so inherited ones count (#415 review).
 function mediaQueryListEventInit(init) {
   if (init === undefined || init === null) return init;
-  return { ...init, media: init.media === undefined ? '' : String(init.media), matches: Boolean(init.matches) };
+  const media = init.media;
+  return {
+    bubbles: init.bubbles,
+    cancelable: init.cancelable,
+    composed: init.composed,
+    matches: Boolean(init.matches),
+    media: media === undefined ? '' : String(media),
+  };
 }
 
 export const MODERN_INTERFACES = [

@@ -11032,8 +11032,14 @@ through hooks.resizeObservers); observe() asks for that update
 (window-features.js requestRendering) on the beat rAF uses, so fastFrames
 and fake timers apply. A frame made only for observers stops the beat
 afterwards. Observers report in creation order; a callback's error goes
-to reportError. One made in a callback reports at the same update when
-the beat has not run yet, else at the next one (no depth loop: sizes never
-change). The option's name table moved to window-features.js (MODERN_APIS),
+to reportError. An observation made in an observer's callback reports at the next
+update (the observations due are taken before any callback runs; #415
+review); one made in a rAF callback reports at that frame's update. An
+observer kept across a per-file reset reports only what it observed since
+(observations carry the window's resizeEpoch, which the reset counts up).
+matchMedia (#415 review): a report started from a change listener (a
+resize dispatched there) runs after the current one; each change event
+carries the result found when its report ran. MediaQueryListEvent reads
+its init members, inherited ones included. The option's name table moved to window-features.js (MODERN_APIS),
 so modern-apis.js can import requestRendering without an import cycle.
 

@@ -210,3 +210,52 @@ test('ResizeObserver: the reset drops the observations of a frame it keeps (#7)'
   await frame(child);
   assert.equal(calls, 0);
 });
+
+test("ResizeObserver: an observation made in another observer's callback waits for the next update (#7, #415 review)", async () => {
+  const w = createWindow({ modernApis: true, fastFrames: true });
+  const [a, b] = ['a', 'b'].map((id) => Object.assign(w.document.createElement('div'), { id }));
+  const seen = [];
+  let second = null;
+  const first = new w.ResizeObserver(() => {
+    seen.push(['first']);
+    second.observe(b);
+  });
+  second = new w.ResizeObserver((entries) => seen.push(['second', ...entries.map((e) => e.target.id)]));
+  first.observe(a);
+  second.observe(a);
+  await frame(w);
+  assert.deepEqual(seen, [['first'], ['second', 'a']]);
+  await frame(w);
+  assert.deepEqual(seen, [['first'], ['second', 'a'], ['second', 'b']]);
+});
+
+test("ResizeObserver: a callback that unobserves a later observer's target drops it (#7, #415 review)", async () => {
+  const w = createWindow({ modernApis: true, fastFrames: true });
+  const a = w.document.createElement('div');
+  const seen = [];
+  let second;
+  const first = new w.ResizeObserver(() => {
+    seen.push('first');
+    second.unobserve(a);
+  });
+  second = new w.ResizeObserver(() => seen.push('second'));
+  first.observe(a);
+  second.observe(a);
+  await frame(w);
+  await frame(w);
+  assert.deepEqual(seen, ['first']);
+});
+
+test('ResizeObserver: after a reset, an observer kept reports only what it observed since (#7, #415 review)', async () => {
+  const w = createWindow({ modernApis: true, fastFrames: true });
+  snapshotWindow(w);
+  const [a, b] = ['a', 'b'].map((id) => Object.assign(w.document.createElement('div'), { id }));
+  const seen = [];
+  const observer = new w.ResizeObserver((entries) => seen.push(entries.map((e) => e.target.id)));
+  observer.observe(a);
+  resetWindow(w);
+  observer.observe(b);
+  await frame(w);
+  await frame(w);
+  assert.deepEqual(seen, [['b']]);
+});
