@@ -10820,8 +10820,8 @@ Black box, jsdom 27.4.0 to 31.0.1.
   made (documented). Item 1 was closed as not modeled, item 3 belongs to
   CSS Nesting.
 - Found on the way, not in this branch: jsdom 20 to 26 do not know
-  `@namespace` (dropped first in a sheet, read into the next selector
-  later), and write `@import url(s.css)` without quotes (issue to file).
+  `@namespace` (dropped before an at-rule or the sheet's end, else read
+  into the next selector), and write `@import url(s.css)` without quotes (issue to file).
 - Done: `readEscapesRaw` and `rawCodePoint` for selector28.js
   (names and attribute values); `HEX_ESCAPE_END` in cssom.js.
 - Tests: `test/cssom-leftovers.test.js` (parity 27 to 31, plus the NUL
@@ -10920,3 +10920,17 @@ then jsdom 30.1.2) it was reported as keeping jsdom 25.0.1, pinned at
 the other project. Now only an object whose jsdom option is a version
 string counts, and it does not take the shared pin (its file is named by
 its project, as before). Test: test/migrate.test.js (#240).
+
+## 2026-12-05: @import and @namespace before jsdom 27.1, documented (branch docs/404-old-cssom-at-rules, closes #404)
+
+Black box, jsdom 20.0.3 and 26.1.0. cssom writes an `@import` rule's URL
+unquoted, as written inside `url()` or the string (`url( a.css )` keeps
+its spaces; `"a\"b.css"` becomes `url(a\) b.css`; `supports(...)` becomes
+`spports(...)`), and does not know `@namespace`: dropped when an
+at-rule or the end of the sheet follows it (`@namespace x url(y);
+@media all {} q {}` has `@media all {}` and `q`), otherwise read into
+the next style rule's selector, first in a sheet too (`@namespace x
+url(y); q {}` is one style rule; #405 review). Both are rare in test
+CSS and partly cssom's own bugs, so they are documented in
+docs/differences.md (the before-27.1 CSSOM item), not modeled (1.0
+triage: document narrow items).
