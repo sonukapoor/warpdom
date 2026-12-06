@@ -76,7 +76,7 @@ every modeled jsdom version, and every measured suite gives jsdom's results.
 standards, behind an opt-in so default results stay jsdom's.
 - #5: the opt-in design (an environment option, per API and all at once):
   option `modernApis` (2026-12-06), true or a list of names.
-- #6-#12: matchMedia, ResizeObserver, IntersectionObserver, dialog
+- #6-#12: matchMedia (done 2026-12-06), ResizeObserver (done 2026-12-06), IntersectionObserver, dialog
   show/showModal/close, scrollIntoView, Web Animations, structuredClone; then
   the remaining core gaps that DOMParity (#17) lists, by measured usage.
 - Each API ships with its WPT area passing (as far as possible without
@@ -11021,3 +11021,19 @@ so not the extra module); first and next windows unchanged (2.55 / 0.25
 ms). Within the 30 to 40 ms budget.
 Next: ResizeObserver (#7) on its own branch, with one initial entry with zero sizes per
 observed element after the rAF callbacks of the next frame.
+
+## 2026-12-06: ResizeObserver behind modernApis (branch feat/7-resize-observer, closes #7)
+
+As approved on 2026-12-06: without layout every box is 0 x 0, and each
+observation reports once with zero sizes (an observation starts with no
+size reported, as browsers report a hidden element), never again. The
+broadcast runs at the rendering update after the rAF callbacks (runFrame,
+through hooks.resizeObservers); observe() asks for that update
+(window-features.js requestRendering) on the beat rAF uses, so fastFrames
+and fake timers apply. A frame made only for observers stops the beat
+afterwards. Observers report in creation order; a callback's error goes
+to reportError. One made in a callback reports at the same update when
+the beat has not run yet, else at the next one (no depth loop: sizes never
+change). The option's name table moved to window-features.js (MODERN_APIS),
+so modern-apis.js can import requestRendering without an import cycle.
+

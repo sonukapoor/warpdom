@@ -171,6 +171,7 @@ export function resetWindow(window) {
   ws.frames = undefined;
   // (matchMedia's lists of the file before report no more changes)
   ws.mediaQueryLists = null;
+  ws.resizeObservers = null;
   clearWindowTimers(window);
   abortWindowRequests(window);
   forgetLastList();

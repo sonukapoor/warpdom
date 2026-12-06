@@ -40,6 +40,7 @@ keeps working with the option on: the mock replaces warpdom's.
 | Name | Brings | Standard |
 |---|---|---|
 | `matchMedia` | `window.matchMedia()`, `MediaQueryList`, `MediaQueryListEvent` | [CSSOM View](https://drafts.csswg.org/cssom-view/#dom-window-matchmedia) |
+| `ResizeObserver` | `ResizeObserver`, `ResizeObserverEntry`, `ResizeObserverSize` | [Resize Observer](https://drafts.csswg.org/resize-observer/) |
 
 ### matchMedia
 
@@ -72,3 +73,27 @@ warpdom has no layout, so the viewport is the window's `innerWidth` and
   default 1024 × 768 viewport.
 - In fast mode (no isolation), each test file starts without the lists that
   earlier files made: their `change` events stop.
+
+### ResizeObserver
+
+warpdom has no layout, so every box is 0 × 0:
+
+- **One entry per observation.** Each observed element reports once, with
+  every size 0 (`contentRect` is a `DOMRectReadOnly` of zeros, and
+  `borderBoxSize`, `contentBoxSize` and `devicePixelContentBoxSize` each hold
+  one `ResizeObserverSize` of 0 × 0), as browsers report a hidden element.
+  The sizes never change, so nothing is reported after that.
+- **When:** at the next rendering update, after that frame's
+  `requestAnimationFrame` callbacks, whether or not the page asked for a
+  frame. The frame runs on the same timer as animation frames, so the
+  `fastFrames` option and fake timers apply to it the same way.
+- **Order:** observers report in the order they were made, each with its
+  entries in the order its elements were observed. An error thrown in a
+  callback is reported on the window, as from an event listener, and the
+  other observers still run.
+- `unobserve()` and `disconnect()` drop observations not reported yet.
+  Observing an element again (after `unobserve()`, or with `observe()`
+  while it is observed) reports it again.
+- In fast mode (no isolation), observations an earlier test file left
+  unreported are dropped.
+

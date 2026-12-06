@@ -727,6 +727,8 @@ export function createWindow(options = {}) {
     parentWindow: options.nested?.parent ?? null,
     // The MediaQueryLists of matchMedia (modern-apis.js), once there is one.
     mediaQueryLists: null,
+    // The ResizeObservers with an observation to report (modern-apis.js).
+    resizeObservers: null,
     frameElement: options.nested?.frameElement ?? null,
   };
   // The profile first: interfaces' members can depend on it (variants).
