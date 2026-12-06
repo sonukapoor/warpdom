@@ -192,3 +192,21 @@ test('ResizeObserver: an element observed in a callback reports at the next upda
     assert.equal(frames?.timer ?? null, null, 'the beat stopped');
   }
 });
+
+test('ResizeObserver: the reset drops the observations of a frame it keeps (#7)', async () => {
+  const w = createWindow({ modernApis: true, fastFrames: true });
+  snapshotWindow(w);
+  const d = w.document;
+  const body = d.body;
+  body.remove();
+  const kept = body.attachShadow({ mode: 'open' }).appendChild(d.createElement('iframe'));
+  d.documentElement.append(body);
+  const child = kept.contentWindow;
+  let calls = 0;
+  new child.ResizeObserver(() => calls++).observe(child.document.body);
+  resetWindow(w);
+  assert.equal(kept.contentWindow, child);
+  await frame(child);
+  await frame(child);
+  assert.equal(calls, 0);
+});

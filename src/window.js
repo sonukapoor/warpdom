@@ -719,7 +719,7 @@ export function createWindow(options = {}) {
         jsdom: parent[S].compat.version,
         cssstyle: parent[S].compat.cssstyle,
         beyondJsdom: parent[S].compat.beyondJsdom,
-        modernApis: [...parent[S].compat.modernApis],
+        modernApis: parent[S].compat.modernApis,
         fastFrames: parent[S].fastFrames,
         xhr: parent[S].xhr,
         nested: { parent, frameElement },

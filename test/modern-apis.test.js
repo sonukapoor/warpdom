@@ -180,3 +180,50 @@ test('matchMedia: the per-file reset drops the lists made before (#6)', () => {
   assert.equal(changes, 0);
   assert.equal(mql.matches, true);
 });
+
+test('MediaQueryListEvent: init members converted (#6, #414 review)', () => {
+  const w = createWindow({ modernApis: true });
+  const e = new w.MediaQueryListEvent('change', { media: 5, matches: 1 });
+  assert.deepEqual([e.media, e.matches], ['5', true]);
+  const n = new w.MediaQueryListEvent('change', { media: null, matches: '' });
+  assert.deepEqual([n.media, n.matches], ['null', false]);
+});
+
+test('matchMedia: the reset drops the lists of a frame it keeps (#6, #414 review)', () => {
+  const w = createWindow({ modernApis: true });
+  snapshotWindow(w);
+  const d = w.document;
+  const body = d.body;
+  body.remove();
+  const kept = body.attachShadow({ mode: 'open' }).appendChild(d.createElement('iframe'));
+  d.documentElement.append(body);
+  const child = kept.contentWindow;
+  const mql = child.matchMedia('(max-width: 600px)');
+  let changes = 0;
+  mql.addEventListener('change', () => changes++);
+  resetWindow(w);
+  assert.equal(kept.contentWindow, child);
+  child.innerWidth = 500;
+  child.dispatchEvent(new child.Event('resize'));
+  assert.equal(changes, 0);
+  // Lists made after the reset report.
+  const next = child.matchMedia('(min-width: 600px)');
+  let nextChanges = 0;
+  next.addEventListener('change', () => nextChanges++);
+  child.innerWidth = 700;
+  child.dispatchEvent(new child.Event('resize'));
+  assert.equal(nextChanges, 1);
+});
+
+test('modernApis: windows share the resolved selection and hidden names (#5, #414 review)', () => {
+  const S = Object.getOwnPropertySymbols(createWindow()).find((k) => createWindow()[k]?.compat);
+  const of = (options) => createWindow(options)[S].compat;
+  for (const options of [{}, { modernApis: true }, { modernApis: ['matchMedia'] }, { jsdom: 26 }]) {
+    const [a, b] = [of(options), of(options)];
+    assert.equal(a.hiddenGlobals, b.hiddenGlobals, JSON.stringify(options));
+    assert.equal(a.modernApis, b.modernApis, JSON.stringify(options));
+  }
+  const w = createWindow({ modernApis: ['matchMedia'] });
+  const iframe = w.document.body.appendChild(w.document.createElement('iframe'));
+  assert.equal(iframe.contentWindow[S].compat.modernApis, w[S].compat.modernApis);
+});

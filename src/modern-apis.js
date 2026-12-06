@@ -221,6 +221,13 @@ const RESIZE_OBSERVER_INTERFACES = [
 ];
 
 const MEDIA_QUERY_LIST_EVENT_FIELDS = { media: '', matches: false };
+const constructMediaQueryListEvent = eventConstruct('MediaQueryListEvent', MEDIA_QUERY_LIST_EVENT_FIELDS);
+// MediaQueryListEventInit: media a DOMString ('' when missing), matches a
+// boolean.
+function mediaQueryListEventInit(init) {
+  if (init === undefined || init === null) return init;
+  return { ...init, media: init.media === undefined ? '' : String(init.media), matches: Boolean(init.matches) };
+}
 
 export const MODERN_INTERFACES = [
   {
@@ -249,7 +256,8 @@ export const MODERN_INTERFACES = [
   {
     name: 'MediaQueryListEvent',
     parent: 'Event',
-    construct: eventConstruct('MediaQueryListEvent', MEDIA_QUERY_LIST_EVENT_FIELDS),
+    construct: (window, self, [type, init]) =>
+      constructMediaQueryListEvent(window, self, [type, mediaQueryListEventInit(init)]),
     members: fieldGetters(MEDIA_QUERY_LIST_EVENT_FIELDS),
   },
   ...RESIZE_OBSERVER_INTERFACES,
