@@ -408,7 +408,9 @@ const MARK = Symbol.for('warpdom.vitest.mark');
 // (on the global) with the key mocked and { original }, the member before
 // the first of the key's mocks in place, which Vitest's cleanup puts back
 // (#201); and with null after a cleanup (vi.unstubAllGlobals,
-// vi.restoreAllMocks, mockRestore) ended them all (#230).
+// vi.restoreAllMocks, mockRestore) ended them all (#230), with the mocks
+// (or Vitest's getters in front of one) the cleanup left in the member's
+// accessors (#241).
 const MOCKING = Symbol.for('warpdom.vitest.mocking');
 
 // The descriptors of the global's window members.
@@ -439,6 +441,20 @@ const KEPT_GLOBAL_KEYS = new Set(['__VITEST_COVERAGE__', '__coverage__']);
 
 // restoreGlobal's member left as it is.
 const KEEP = Symbol('keep');
+
+// The descriptor with the accessors Vitest's cleanup left of the setup's
+// ended mocks (its mocks, or a getter it put in front of one, as
+// vitest-reset.js reports them: the getter spy of a member spied on
+// through both accessors, Vitest 4 and 5) put back to the original's:
+// what changed the member since (a module changing only the setter)
+// stays (#241, #411 review).
+function withoutLeftovers(descriptor, { original, end }) {
+  if (!descriptor || !original || !('get' in original) || !end.leftovers?.length) return descriptor;
+  let result = descriptor;
+  for (const slot of ['get', 'set'])
+    if (end.leftovers.includes(descriptor[slot])) result = { ...result, [slot]: original[slot] };
+  return result;
+}
 
 // Puts the global back as marked: properties added since are deleted, and
 // window members a test redefined or deleted (Object.defineProperty(window,
@@ -471,8 +487,9 @@ function restoreGlobal(global, mark, start, mocked, members) {
     const marked = mark?.members.get(key);
     if (mock && (!mock.end || mock.end.marked || sameDescriptor(mark ? marked : current, mock.end.restored)))
       return mock.original;
-    if (!mark?.members.has(key) || (start?.has(key) && sameDescriptor(current, start.get(key)))) return KEEP;
-    return marked;
+    if (!mark?.members.has(key) || (start?.has(key) && sameDescriptor(current, start.get(key))))
+      return mock?.end ? withoutLeftovers(current, mock) : KEEP;
+    return mock?.end ? withoutLeftovers(marked, mock) : marked;
   };
   for (const key of members) {
     const current = Object.getOwnPropertyDescriptor(global, key);
@@ -699,12 +716,18 @@ export default {
     };
     // Between a reset and the mark (the setup files and imports): mocks
     // made later are a test's, undone to what the mark keeps.
-    global[MOCKING] = (key, mock) => {
+    global[MOCKING] = (key, mock, leftovers) => {
       const setupMock = state.mocked.get(key);
       if (mock) {
         if (!state.mark) state.mocked.set(key, { original: mock.original, end: null });
-      } else if (setupMock && !setupMock.end)
-        setupMock.end = { marked: state.mark !== null, restored: Object.getOwnPropertyDescriptor(global, key) };
+      } else if (setupMock && (!setupMock.end || (!setupMock.end.marked && !state.mark)))
+        // (again when a spy ended with another changes the member as it
+        // restores, before the mark: Vitest 4 and 5 put a getter spy back; #241)
+        setupMock.end = {
+          marked: state.mark !== null,
+          restored: Object.getOwnPropertyDescriptor(global, key),
+          leftovers: leftovers ?? [],
+        };
     };
     global[RESET] = ablated('fresh-window')
       ? // Ablation: a new window per file instead of the in-place reset.

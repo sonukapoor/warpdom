@@ -10921,6 +10921,29 @@ the other project. Now only an object whose jsdom option is a version
 string counts, and it does not take the shared pin (its file is named by
 its project, as before). Test: test/migrate.test.js (#240).
 
+## 2026-12-06: fast mode, the accessor spies Vitest 4 and 5 leave (branch fix/241-leftover-spies, closes #241)
+
+Three leftovers of the setup's spies the reset kept for the next file,
+measured with @vitest/spy 4.1.12 and 5.0.3 and reproduced in the
+fast-mode fixture on both: (1) a spy of an accessor member's function
+sits behind a getter Vitest puts in front of it, which restoreAllMocks
+leaves; a later vi.spyOn returns the old spy, and the wrapper was taken
+as its original (vitest-reset.js now knows each wrapper's spy); (2)
+restoring the getter spy ends both accessors' spies, and the setter
+spy's restore then puts the getter spy back, unreported (a restore of a
+spy already ended reports the member again, before the mark); (3) after
+restoreAllMocks left the getter spy, a module changing only the setter
+made the descriptors differ, and the reset kept the whole marked
+descriptor (it now puts the original's accessor back where the cleanup
+left one, keeping the module's setter: withoutLeftovers in vitest.js).
+Fixture: fixtures/vitest-fast (print, menubar, toolbar). Review (#411):
+none of this may undo what a module changed after the mocks ended, so
+a leftover is replaced only in its own accessor (`clean` keeps the
+other), a detached restore reports only when it changed the member, and
+the end report names the leftovers (mocks, or Vitest's getters in front
+of one) that `withoutLeftovers` may replace, not any accessor differing
+from the original (fixture: blur, focus, captureEvents).
+
 ## 2026-12-05: @import and @namespace before jsdom 27.1, documented (branch docs/404-old-cssom-at-rules, closes #404)
 
 Black box, jsdom 20.0.3 and 26.1.0. cssom writes an `@import` rule's URL

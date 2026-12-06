@@ -20,3 +20,14 @@ Object.defineProperty(window, 'moveBy', { value: Object.assign(() => {}, { fromD
 // accessors setup.js spied on and restored (#236 review).
 Object.defineProperty(window, 'resizeBy', { value: Object.assign(() => {}, { fromDep: true }), writable: true, configurable: true });
 Object.defineProperty(window, 'scrollX', { value: 900, writable: true, configurable: true });
+// Changes only the setter of a member whose getter spy setup.js's
+// restoreAllMocks left (#241).
+const toolbarDescriptor = Object.getOwnPropertyDescriptor(window, 'toolbar');
+Object.defineProperty(window, 'toolbar', { ...toolbarDescriptor, set: Object.assign(function () {}, { fromDep: true }) });
+// For setup.js's sequences of the #411 review: a new setter on blur, a new
+// focus, and captureEvents made an accessor.
+const later = (f) => Object.assign(f, { fromLaterDep: true });
+Object.defineProperty(window, 'blur', { ...Object.getOwnPropertyDescriptor(window, 'blur'), set: later(function () {}) });
+Object.defineProperty(window, 'focus', { value: later(() => {}), writable: true, configurable: true });
+const capture = () => {};
+Object.defineProperty(window, 'captureEvents', { get: later(() => capture), set() {}, configurable: true });

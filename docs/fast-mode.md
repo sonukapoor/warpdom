@@ -205,7 +205,16 @@ was 3-8% slower than the drop-in on 5 of 11 tuning suites).
   Vitest 4 and 5's `vi.restoreAllMocks` leaves the getter spy when both
   accessors of one member are spied on (measured: 4.1.12, 5.0.3), which
   the reset used to put back with the setter spy; it now gives the
-  member its original, also after a file whose tests all skipped. Not
+  member its original, also after a file whose tests all skipped. The
+  same holds for the other leftovers Vitest 4 and 5 make (measured:
+  4.1.12, 5.0.3; #241): the getter Vitest puts in front of a spy of an
+  accessor member's function, which `vi.restoreAllMocks` leaves and
+  through which a later `vi.spyOn` returns the old spy (that spy's
+  original stays the member before it); the getter spy that restoring
+  the setter spy puts back after the getter's own restore ended both
+  (reported again, so the reset puts the original back); and a leftover
+  getter spy on a member a module then changed only the setter of (the
+  reset drops the spy and keeps the module's setter). Not
   covered: Vitest 3's `vi.restoreAllMocks` restores a spy restored before
   (`mockRestore()`) again, to the member before that spy (measured:
   3.2.4, without warpdom), after the cleanup the wrappers follow; on
