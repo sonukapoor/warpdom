@@ -127,6 +127,10 @@ The window has the globals that jsdom version has; interfaces warpdom
 has before it (`ToggleEvent`, `TimeRanges`, the CSS rule interfaces
 before jsdom 29, ...) get their globals with `beyondJsdom: true`, set
 where `jsdom` is.
+Web APIs no jsdom has, written from their standards (`matchMedia`), are
+off by default and turned on with `modernApis: true` or a list of names,
+set there too:
+[docs/modern-apis.md](https://github.com/sonukapoor/warpdom/blob/main/docs/modern-apis.md).
 
 warpdom models jsdom 20.0.3 to 31.0.1. With a newer jsdom installed (a
 later minor or major release), tests get jsdom 31.0.1's behavior and

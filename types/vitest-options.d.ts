@@ -2,7 +2,7 @@
 // Vitest's own config types: imported by the types of every warpdom/vitest
 // entry point, so a vitest.config.ts that imports one of them checks
 // test.environmentOptions.warpdom.
-import type { JsdomVersion } from './index.js';
+import type { JsdomVersion, ModernApi } from './index.js';
 
 /** `test.environmentOptions.warpdom` in a Vitest config. */
 export interface WarpdomVitestOptions {
@@ -33,6 +33,13 @@ export interface WarpdomVitestOptions {
    * Default `false`: the window has the globals that jsdom version has.
    */
   beyondJsdom?: boolean;
+  /**
+   * Web APIs jsdom lacks, written from their standards (docs/modern-apis.md):
+   * `true` turns on all of them, a list only those named (`['matchMedia']`).
+   * Default `false`: the window has jsdom's APIs. An unknown name throws a
+   * `TypeError`.
+   */
+  modernApis?: boolean | ModernApi[];
 }
 
 /** Vitest's `test.environmentOptions`, as warpdom's environment reads it. */

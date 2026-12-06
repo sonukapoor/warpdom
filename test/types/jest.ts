@@ -7,6 +7,7 @@ const testEnvironmentOptions: WarpdomJestEnvironmentOptions = {
   fastFrames: true,
   xhr: false,
   beyondJsdom: true,
+  modernApis: ['matchMedia'],
   customExportConditions: ['browser'],
 };
 export const config = { testEnvironment: 'warpdom/jest', testEnvironmentOptions };

@@ -110,6 +110,10 @@ export const hooks = {
   named: null,
   // Custom element reactions (custom-elements.js); set once something is defined.
   ce: null,
+  // Evaluate media queries and report changes (modern-apis.js): set once
+  // matchMedia made a list; called at the rendering update and after a
+  // resize event at a window.
+  mediaQueries: null,
   // Windows of removed iframes so far (frames.js): while there are none,
   // dispatch does not look for targets whose document is not fully active.
   discardedWindows: 0,

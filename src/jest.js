@@ -177,6 +177,7 @@ export default class WarpdomEnvironment {
       fastFrames: options.fastFrames === true,
       xhr: options.xhr !== false,
       beyondJsdom: options.beyondJsdom === true,
+      modernApis: options.modernApis ?? false,
     });
     if (ablated('eager-interfaces')) materializeAll(window);
     // An error thrown in an event listener fails the test, unless the test

@@ -143,6 +143,16 @@ export function snapshotWindow(window) {
   };
 }
 
+function forgetMediaQueryLists(frames) {
+  if (!frames) return;
+  for (const frame of frames) {
+    const fs = frame[S];
+    fs.mediaQueryLists = null;
+    forgetMediaQueryLists(fs.childFrames);
+    forgetMediaQueryLists(fs.shadowFrames);
+  }
+}
+
 export function resetWindow(window) {
   const ws = window[S];
   const doc = window.document;
@@ -169,6 +179,8 @@ export function resetWindow(window) {
   // beat's interval cleared).
   stopFrames(window);
   ws.frames = undefined;
+  // (matchMedia's lists of the file before report no more changes)
+  ws.mediaQueryLists = null;
   clearWindowTimers(window);
   abortWindowRequests(window);
   forgetLastList();
@@ -237,6 +249,10 @@ export function resetWindow(window) {
   insert(html, body, null);
   // The frame windows of the iframes now out of the document go (#173).
   if (hooks.frames !== null) hooks.frames.reset(window);
+  // The frames kept (iframes in the kept body's shadow root) drop their
+  // matchMedia lists too (#414 review).
+  forgetMediaQueryLists(ws.childFrames);
+  forgetMediaQueryLists(ws.shadowFrames);
 
   // Document state.
   ds.listeners = undefined;

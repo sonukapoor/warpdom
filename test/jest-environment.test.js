@@ -141,6 +141,30 @@ test('Jest environment: testEnvironmentOptions.beyondJsdom', async () => {
   rmSync(rootDir, { recursive: true, force: true });
 });
 
+// Web APIs jsdom lacks, on with testEnvironmentOptions.modernApis (#5).
+test('Jest environment: testEnvironmentOptions.modernApis', async () => {
+  const rootDir = fakeJestProject();
+  for (const [options, expected] of [
+    [{}, 'undefined,undefined'],
+    [{ modernApis: true }, 'function,true'],
+    [{ modernApis: ['matchMedia'] }, 'function,true'],
+  ]) {
+    const env = new WarpdomEnvironment(
+      { globalConfig: {}, projectConfig: { rootDir, testEnvironmentOptions: options } },
+      { console, docblockPragmas: {}, testPath: join(rootDir, 'a.test.js') },
+    );
+    await env.setup();
+    try {
+      const code =
+        '[typeof matchMedia, typeof matchMedia === "function" && matchMedia("(min-width: 1px)").matches].join()';
+      assert.equal(vm.runInContext(code, env.getVmContext()).replace('false', 'undefined'), expected);
+    } finally {
+      await env.teardown();
+    }
+  }
+  rmSync(rootDir, { recursive: true, force: true });
+});
+
 // Animation frames under Jest's fake timers (#249), black box against
 // jest-environment-jsdom's setup (the jsdom window as the global, Jest's
 // fake timers installed on it; jsdom 20.0.3 and 30.1.3): modern and

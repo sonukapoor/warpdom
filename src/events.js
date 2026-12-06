@@ -471,8 +471,12 @@ function eventTargetMembers(window) {
     },
     dispatchEvent(event) {
       const target = this ?? window;
-      state(target);
-      return dispatch(target, event, false);
+      const ts = state(target);
+      const result = dispatch(target, event, false);
+      // (a resize of the window: matchMedia's lists report changes)
+      if (hooks.mediaQueries !== null && ts.mediaQueryLists != null && eventState(event).type === 'resize')
+        hooks.mediaQueries(target);
+      return result;
     },
   };
   // WebIDL lengths: the required arguments (options is optional).

@@ -424,12 +424,28 @@ const TRUE = 1,
 // Whether the query being read uses prefers-color-scheme.
 let usesScheme = false;
 
-const actualOf = (name) => (RANGE[name] !== undefined ? RANGE[name][1] : DISCRETE[name][1]);
+// The viewport the query being read is evaluated in: jsdom 31's 1024 x 768,
+// or a window's size (matchMedia, viewportMatches31). Features of the
+// viewport's size are evaluated as the query is read.
+let viewport = VIEWPORT;
+function actualOf(name) {
+  if (viewport !== VIEWPORT) {
+    if (name === 'width') return viewport.width;
+    if (name === 'height') return viewport.height;
+    if (name === 'aspect-ratio') return viewport.width / viewport.height;
+    // (Media Queries 4: portrait when the height is at least the width)
+    if (name === 'orientation') return viewport.height >= viewport.width ? 'portrait' : 'landscape';
+  }
+  return RANGE[name] !== undefined ? RANGE[name][1] : DISCRETE[name][1];
+}
 
 function booleanOf(name) {
   if (name === 'device-aspect-ratio') return TRUE;
-  if (RANGE[name] !== undefined) return RANGE[name][1] !== 0 ? TRUE : FALSE;
-  return OFF.has(DISCRETE[name][1]) ? FALSE : TRUE;
+  if (RANGE[name] !== undefined) {
+    const actual = actualOf(name);
+    return actual !== 0 && !Number.isNaN(actual) ? TRUE : FALSE;
+  }
+  return OFF.has(actualOf(name)) ? FALSE : TRUE;
 }
 
 function compare(a, op, b, name) {
@@ -691,6 +707,28 @@ export function mediumMatches31(text, dark = NO_DARK) {
     queries.set(text, entry);
   }
   if (entry.result !== null) return entry.result;
+  return entry.node !== null && evaluate(entry.node, dark) === TRUE;
+}
+
+// Whether one query matches in a viewport of the given size (matchMedia:
+// the window's innerWidth and innerHeight), otherwise as mediumMatches31.
+// Viewport units in the query's values stay those of 1024 x 768. Read
+// queries are kept by size and text.
+const sized = new Map();
+export function viewportMatches31(text, dark, width, height) {
+  if (width === VIEWPORT.width && height === VIEWPORT.height) return mediumMatches31(text, dark);
+  const key = `${width} ${height} ${text}`;
+  let entry = sized.get(key);
+  if (entry === undefined) {
+    viewport = { width, height };
+    try {
+      entry = read(text);
+    } finally {
+      viewport = VIEWPORT;
+    }
+    if (sized.size > 1000) sized.clear();
+    sized.set(key, entry);
+  }
   return entry.node !== null && evaluate(entry.node, dark) === TRUE;
 }
 

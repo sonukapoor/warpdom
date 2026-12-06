@@ -90,6 +90,7 @@ import { XHR_INTERFACES } from './xhr.js';
 import { BLOB_INTERFACES } from './file-reader.js';
 import { ENCODING_INTERFACES } from './encoding.js';
 import { ABORT_INTERFACES } from './abort.js';
+import { MODERN_INTERFACES, MODERN_WINDOW_MEMBERS } from './modern-apis.js';
 import { IFRAME_MEMBERS, IFRAME_ONLY_MEMBERS, WINDOW_FRAME_MEMBERS } from './frames.js';
 import './scripts.js';
 import { STORAGE_INTERFACE, STORAGE_WINDOW_MEMBERS } from './storage.js';
@@ -692,6 +693,7 @@ export const INTERFACES = [
   ...BLOB_INTERFACES,
   ...ENCODING_INTERFACES,
   ...ABORT_INTERFACES,
+  ...MODERN_INTERFACES,
   ...URL_INTERFACES,
   STORAGE_INTERFACE,
   TIME_RANGES_INTERFACE,
@@ -711,6 +713,7 @@ export const INTERFACES = [
       GLOBAL_HANDLER_MEMBERS,
       WINDOW_HANDLER_MEMBERS,
       WINDOW_MEMBERS,
+      MODERN_WINDOW_MEMBERS,
       WINDOW_FRAME_MEMBERS,
       STORAGE_WINDOW_MEMBERS,
     ),
@@ -719,6 +722,8 @@ export const INTERFACES = [
     adjust: (descriptors, variant) => adjustHandlers(descriptors, variant, true),
     compat(proto, compat) {
       if (!(compat.jsdom >= 31)) delete proto.reportError;
+      // (option modernApis, #5)
+      if (!compat.modernApis.has('matchMedia')) delete proto.matchMedia;
     },
   },
   {
