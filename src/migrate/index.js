@@ -1823,7 +1823,13 @@ function run(result, { cwd, registry, keepJsdomVersion }) {
             `${pin.base}. ${where}: ${optionKey} is not an object literal or already names a jsdom version; check that it says ${pin.version}.`,
           );
           pinned.add(key);
-          pinnedFrames.set(prop.frame, pin);
+          // (no pin goes here: a frame whose options name a version is
+          // pinned by its own, not credited with the pin another project
+          // got; jsdom: null or options migrate cannot read are no pin;
+          // #240)
+          const named = obj && a.properties.find((x) => x.frame === obj && x.key === 'jsdom');
+          if (named && a.tokens[named.valueStart]?.type === 'string')
+            pinnedFrames.set(prop.frame, { option: pin.option });
           continue;
         }
         const first = a.properties.find((x) => x.frame === obj);
