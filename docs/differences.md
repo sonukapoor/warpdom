@@ -147,10 +147,12 @@ Not modeled:
   red;}}`). So do `@import` and `@namespace` rules: cssom writes an
   `@import` rule's URL without quotes, as written inside `url()`
   (`@import url(a.css);`; warpdom: `url("a.css")`), and does not know
-  `@namespace`, which it drops when it comes first in a sheet and
-  otherwise reads into the next style rule's selector (`p {} @namespace x
-  url(y); q {}` has the rules `p` and `@namespace x url(y); q`; warpdom:
-  `p`, and `q` after a dropped `@namespace`;
+  `@namespace`, which it drops when an at-rule or the end of the sheet
+  follows it and otherwise reads into the next style rule's selector,
+  first in a sheet too (`p {} @namespace x url(y); q {}` has the rules
+  `p` and `@namespace x url(y); q`; `@namespace x url(y); @media all {}
+  q {}` has `@media all {}` and `q`; warpdom: `p`, and `q` after a
+  dropped `@namespace`;
   [#404](https://github.com/sonukapoor/warpdom/issues/404))
 - CSS Nesting: warpdom's style sheets keep only the declarations before a
   nested rule and drop the rule (`.a { color: red; & .b {} margin: 0 }`),
