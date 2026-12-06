@@ -12,6 +12,7 @@ const warpdom: WarpdomVitestOptions = {
   fastFrames: true,
   xhr: false,
   beyondJsdom: true,
+  modernApis: ['matchMedia'],
 };
 export default defineConfig(
   withFastMode(

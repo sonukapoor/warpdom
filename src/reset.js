@@ -169,6 +169,8 @@ export function resetWindow(window) {
   // beat's interval cleared).
   stopFrames(window);
   ws.frames = undefined;
+  // (matchMedia's lists of the file before report no more changes)
+  ws.mediaQueryLists = null;
   clearWindowTimers(window);
   abortWindowRequests(window);
   forgetLastList();

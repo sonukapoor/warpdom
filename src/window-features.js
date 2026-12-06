@@ -19,6 +19,7 @@ import {
   PlatformURL,
   PlatformURL as URL,
   hiddenSlot,
+  hooks,
 } from './internal.js';
 import { dispatch, reportError } from './events.js';
 import { computedStyle, cssNamespace, supportsDeclarationOf } from './css.js';
@@ -29,6 +30,7 @@ import { navigate, traverse } from './navigation.js';
 import { VERSION } from './version.js';
 import { typedArrayName, realmOf, webidlString } from './encoding.js';
 import { staticList, forgetLastList } from './collections.js';
+import { MODERN_APIS } from './modern-apis.js';
 
 // forEach callbacks are called with Reflect.apply, captured at load: not
 // through their own call property, as jsdom calls them.
@@ -299,6 +301,8 @@ function runFrame(window, frames) {
   const last = frames.next - 1;
   const pending = frames.pending;
   const t = windowNow(window);
+  // (the rendering update evaluates media queries before the callbacks)
+  if (hooks.mediaQueries !== null) hooks.mediaQueries(window);
   for (const [id, callback] of pending) {
     if (id > last) break;
     pending.delete(id);
@@ -1827,6 +1831,33 @@ function laterGlobalsOf(version) {
 }
 const NO_GLOBALS = [];
 
+// Option modernApis (#5): web APIs jsdom lacks, off by default (false or
+// []), all (true) or those named (['matchMedia']): a Set of the names on.
+// The globals of the others are left out (hiddenGlobals).
+const MODERN_NAMES = Object.keys(MODERN_APIS);
+const NO_APIS = new Set();
+const ALL_APIS = new Set(MODERN_NAMES);
+function modernApisOf(option) {
+  if (option === undefined || option === false) return NO_APIS;
+  if (option === true) return ALL_APIS;
+  if (!Array.isArray(option))
+    throw new TypeError(
+      `warpdom: option modernApis takes true, false or a list of API names (${MODERN_NAMES.join(', ')})`,
+    );
+  for (const name of option) {
+    if (!Object.hasOwn(MODERN_APIS, name))
+      throw new TypeError(
+        `warpdom: option modernApis names an unknown API '${String(name)}' (known: ${MODERN_NAMES.join(', ')})`,
+      );
+  }
+  return option.length === 0 ? NO_APIS : new Set(option);
+}
+function modernGlobalsHidden(apis) {
+  const names = [];
+  for (const name of MODERN_NAMES) if (!apis.has(name)) names.push(...MODERN_APIS[name].globals);
+  return names;
+}
+
 // compat.legacyInherited: one set per release range before 22.1.0, null
 // (all of them) from it.
 const INHERITED_20 = new Set(['visibility']);
@@ -1836,12 +1867,13 @@ function legacyInherited(version) {
   return before(version, [22, 1, 0]) ? INHERITED_21 : null;
 }
 
-export function profileCompat({ jsdom = LATEST_JSDOM, cssstyle, beyondJsdom = false } = {}) {
+export function profileCompat({ jsdom = LATEST_JSDOM, cssstyle, beyondJsdom = false, modernApis } = {}) {
   // Behaviors that changed between versions in ways tests observe. jsdom
   // before 29 left most computed style values empty, and before 28 let
   // tests write to computed styles; before 30.1.2 focus() ignored
   // display: none and the hidden attribute.
   const version = parseJsdomVersion(jsdom);
+  const apis = modernApisOf(modernApis);
   // jsdom 26 and earlier parse CSS with cssstyle 4, whose behavior changed
   // between its minor releases; the installed one (option cssstyle, found
   // by the adapters next to jsdom) decides, else the latest 4.x. Before
@@ -2133,7 +2165,9 @@ export function profileCompat({ jsdom = LATEST_JSDOM, cssstyle, beyondJsdom = fa
     // Option beyondJsdom: true keeps the interfaces the profile's jsdom does
     // not expose yet (LATER_GLOBALS); else hiddenGlobals names them.
     beyondJsdom: beyondJsdom === true,
-    hiddenGlobals: beyondJsdom === true ? NO_GLOBALS : laterGlobalsOf(version),
+    hiddenGlobals: [...(beyondJsdom === true ? NO_GLOBALS : laterGlobalsOf(version)), ...modernGlobalsHidden(apis)],
+    // Option modernApis: the names of the web APIs on (#5).
+    modernApis: apis,
     // The shape of the CSS rule interfaces (cssom.js CSSOM_SHAPE and ACEMIR_SHAPE), black box
     // per release, by the CSSOM library jsdom loads: before 27.1.0 cssom and
     // rrweb-cssom ('cssom': CSSStyleRule extends CSSRule, data members on

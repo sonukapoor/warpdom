@@ -1,6 +1,6 @@
 // warpdom's Jest environment (src/jest.js): `testEnvironment: 'warpdom/jest'`,
 // or `'warpdom'` with the jest-environment-warpdom package.
-import type { JsdomVersion, WarpdomWindow } from './index.js';
+import type { JsdomVersion, ModernApi, WarpdomWindow } from './index.js';
 
 /** `testEnvironmentOptions` in a Jest config (or a `@jest-environment-options` comment). */
 export interface WarpdomJestEnvironmentOptions {
@@ -28,6 +28,13 @@ export interface WarpdomJestEnvironmentOptions {
    * Default `false`: the window has the globals that jsdom version has.
    */
   beyondJsdom?: boolean;
+  /**
+   * Web APIs jsdom lacks, written from their standards (docs/modern-apis.md):
+   * `true` turns on all of them, a list only those named (`['matchMedia']`).
+   * Default `false`: the window has jsdom's APIs. An unknown name throws a
+   * `TypeError`.
+   */
+  modernApis?: boolean | ModernApi[];
   /** Export conditions for resolving packages. Default `['browser']`, as jest-environment-jsdom's. */
   customExportConditions?: string[];
   [key: string]: unknown;

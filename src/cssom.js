@@ -65,6 +65,7 @@ import { ruleSelector28 } from './selector28.js';
 import {
   serializeMedium31,
   mediumMatches31,
+  viewportMatches31,
   parseSupports31,
   serializeSupports31,
   supportsHold31,
@@ -2601,6 +2602,31 @@ export function mediaMatches(list, doc = null, readsScheme = null) {
     return false;
   }
   return items.includes('all') || items.includes('screen');
+}
+
+// A media query list as matchMedia reads it (modern-apis.js): its
+// queries as written (sources) and in standard form, as jsdom 31 reads a
+// media list.
+export function readMediaQueryList(text) {
+  const sources = [];
+  const items = [];
+  if (cssTrim(blankComments(text)) !== '') {
+    for (const medium of splitMedia(urlNamesRead(text), false)) {
+      items.push(serializeMedium31(cssTrim(medium)));
+      sources.push(cssTrim(medium));
+    }
+  }
+  return { media: items.join(', '), sources };
+}
+
+// Whether a list read so matches in a viewport of the given size; doc's
+// color scheme answers prefers-color-scheme. An empty list matches.
+export function mediaQueryListMatches(sources, doc, width, height) {
+  if (sources.length === 0) return true;
+  let dark;
+  const isDark = () => (dark ??= darkScheme(doc));
+  for (const source of sources) if (viewportMatches31(source, isDark, width, height)) return true;
+  return false;
 }
 
 // Whether a document's color scheme is dark (black box, 31.0.1): its first

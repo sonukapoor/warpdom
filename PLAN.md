@@ -74,7 +74,8 @@ every modeled jsdom version, and every measured suite gives jsdom's results.
 
 **M2: Modern APIs, opt-in (0.2).** The web APIs jsdom lacks, written from the
 standards, behind an opt-in so default results stay jsdom's.
-- #5: the opt-in design (an environment option, per API and all at once).
+- #5: the opt-in design (an environment option, per API and all at once):
+  option `modernApis` (2026-12-06), true or a list of names.
 - #6-#12: matchMedia, ResizeObserver, IntersectionObserver, dialog
   show/showModal/close, scrollIntoView, Web Animations, structuredClone; then
   the remaining core gaps that DOMParity (#17) lists, by measured usage.
@@ -10991,3 +10992,32 @@ interleaved fixture runs; noise). Fixture: setup-dep.js sets two
 globals, a-sets.spec.js replaces and deletes them, c-clean.spec.js
 expects setup-dep.js's.
 
+## 2026-12-06: the modernApis option and matchMedia (branch feat/5-modern-apis, #5, closes #6)
+
+Design approved by Sonu on 2026-12-06. The option is `modernApis`: `false` by default, `true` for all, or a
+list of names, so a project can pin the set it tested with. An unknown name
+throws a TypeError. It stays separate from `beyondJsdom`, which only keeps
+globals a later jsdom has, so projects that use beyondJsdom get no new
+APIs. When an API is off, its globals are hidden (hiddenGlobals) and its
+Window members deleted (Window's compat), so `'matchMedia' in window` is
+false as on jsdom. Frames inherit the option; Vitest and Jest pass it
+through.
+
+matchMedia (src/modern-apis.js): queries read and written as the jsdom
+31 profile reads media lists (cssom.js readMediaQueryList), evaluated in a
+viewport of the window's innerWidth and innerHeight, as read from
+document.defaultView, the global tests assign (conditions31.js
+viewportMatches31: the size features are evaluated as a query is read, so
+read queries are kept per size). `matches` is evaluated on each read. Change
+events fire at the rendering update before the rAF callbacks (runFrame)
+and after a resize event dispatched at a window (EventTarget's
+dispatchEvent, through hooks.mediaQueries, set once matchMedia made a
+list). Lists are held by WeakRef (React hooks make one per render). The
+per-file reset drops them. Limit: viewport units in a query use 1024 x 768.
+Load (bench/load.js, Node 22.23.3, five interleaved runs, each the median
+of 7 fresh processes): cold load 34.1 ms on main, 34.7 ms on the branch
+(+0.6 ms, the new code: the same with it folded into window-features.js,
+so not the extra module); first and next windows unchanged (2.55 / 0.25
+ms). Within the 30 to 40 ms budget.
+Next: ResizeObserver (#7) on its own branch, with one initial entry with zero sizes per
+observed element after the rAF callbacks of the next frame.

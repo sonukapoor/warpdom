@@ -8,6 +8,7 @@ const options: CreateWindowOptions = {
   fastFrames: true,
   xhr: false,
   beyondJsdom: true,
+  modernApis: ['matchMedia'],
 };
 const window: WarpdomWindow = createWindow(options);
 createWindow();
@@ -38,6 +39,9 @@ createWindow({ fastFrames: 'yes' });
 createWindow({ xhr: 'off' });
 // @ts-expect-error: beyondJsdom is a boolean
 createWindow({ beyondJsdom: 'yes' });
+// @ts-expect-error: an API warpdom does not have
+createWindow({ modernApis: ['matchMeda'] });
+createWindow({ modernApis: true });
 
 // XMLHttpRequest is the DOM's.
 const xhr: XMLHttpRequest = new window.XMLHttpRequest();

@@ -19,6 +19,9 @@ export type WarpdomWindow = Window & typeof globalThis;
 /** A jsdom version, as `'30.1.2'` or a major version (`26`, `'26'`). */
 export type JsdomVersion = string | number;
 
+/** A web API jsdom lacks that option `modernApis` can turn on. */
+export type ModernApi = 'matchMedia';
+
 export interface CreateWindowOptions {
   /**
    * The document's URL (`location.href`, `document.URL`, the base URL of
@@ -59,6 +62,13 @@ export interface CreateWindowOptions {
    * Default `false`: the window has the globals that jsdom version has.
    */
   beyondJsdom?: boolean;
+  /**
+   * Web APIs jsdom lacks, written from their standards (docs/modern-apis.md):
+   * `true` turns on all of them, a list only those named (`['matchMedia']`).
+   * Default `false`: the window has jsdom's APIs. An unknown name throws a
+   * `TypeError`.
+   */
+  modernApis?: boolean | ModernApi[];
 }
 
 /**

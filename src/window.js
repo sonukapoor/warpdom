@@ -719,11 +719,14 @@ export function createWindow(options = {}) {
         jsdom: parent[S].compat.version,
         cssstyle: parent[S].compat.cssstyle,
         beyondJsdom: parent[S].compat.beyondJsdom,
+        modernApis: [...parent[S].compat.modernApis],
         fastFrames: parent[S].fastFrames,
         xhr: parent[S].xhr,
         nested: { parent, frameElement },
       }),
     parentWindow: options.nested?.parent ?? null,
+    // The MediaQueryLists of matchMedia (modern-apis.js), once there is one.
+    mediaQueryLists: null,
     frameElement: options.nested?.frameElement ?? null,
   };
   // The profile first: interfaces' members can depend on it (variants).
