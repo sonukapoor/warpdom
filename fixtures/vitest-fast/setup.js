@@ -35,6 +35,10 @@ if (globalThis.__setupRuns > 1)
     vi.isMockFunction(getterOf('menubar')),
     vi.isMockFunction(getterOf('toolbar')),
     Object.getOwnPropertyDescriptor(window, 'toolbar').set?.fromDep === true,
+    // (#411 review: what modules changed after the mocks ended stays)
+    Object.getOwnPropertyDescriptor(window, 'blur').set?.fromLaterDep === true && window.blur.fromDep === true,
+    window.focus.fromLaterDep === true,
+    getterOf('captureEvents')?.fromLaterDep === true,
   ]);
 // A spy of an accessor member's function (behind a getter Vitest puts in
 // front of it), and of the member's setter: Vitest 4 and 5's
@@ -49,9 +53,23 @@ vi.spyOn(window, 'toolbar', 'set');
 // Spies on both accessors of one member, Vitest's restoreAllMocks (4 and
 // 5 leave the getter spy), and a spy of the getter again, which returns
 // that spy: their original is the member before the first spies (#236 review).
+// The getter Vitest leaves in front of a spy, a setter setup-later-dep.js
+// then puts on the member, and a stub after it: the stub's original keeps
+// that setter (#411 review).
+vi.spyOn(window, 'blur');
+vi.spyOn(window, 'blur', 'set');
+// A spy of a vi.fn() a member holds, ended by restoreAllMocks, then
+// restored after setup-later-dep.js replaced the member: the module's
+// function stays (#411 review).
+const focusMock = vi.spyOn(window, 'focus');
 vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1);
 vi.spyOn(window, 'scrollY', 'set');
 vi.restoreAllMocks();
+// A spy of a vi.fn() a member holds, restored after setup-later-dep.js
+// made the member an accessor, whose setter then changes: the module's
+// getter stays (#411 review).
+// (guarded: the reset used to leave captureEvents without a getter)
+const captureMock = typeof window.captureEvents === 'function' ? vi.spyOn(window, 'captureEvents') : null;
 vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1);
 vi.spyOn(window, 'print');
 // Spies on both accessors of menubar, restored the getter's first: the
@@ -93,6 +111,13 @@ const scrollXGetter = vi.spyOn(window, 'scrollX', 'get');
 vi.spyOn(window, 'scrollX', 'set');
 scrollXGetter.mockRestore();
 await import('./setup-later-dep.js');
+vi.stubGlobal('blur', () => {});
+focusMock.mockRestore();
+captureMock?.mockRestore();
+Object.defineProperty(window, 'captureEvents', {
+  ...Object.getOwnPropertyDescriptor(window, 'captureEvents'),
+  set: function () {},
+});
 vi.stubGlobal('scrollX', 500);
 vi.stubGlobal('devicePixelRatio', 500);
 // Stubs whose originals are the import's, equal to the earlier stubs (#230).

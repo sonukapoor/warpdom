@@ -24,3 +24,9 @@ for (const key of ['resizeBy', 'resizeTo'])
 // spies on (#241).
 const print = Object.assign(() => {}, { fromDep: true });
 Object.defineProperty(window, 'print', { get: () => print, set() {}, configurable: true });
+// An accessor returning an ordinary function, and two members holding a
+// vi.fn(), for setup.js's sequences of the #411 review.
+const blur = Object.assign(() => {}, { fromDep: true });
+Object.defineProperty(window, 'blur', { get: () => blur, set() {}, configurable: true });
+Object.defineProperty(window, 'focus', { value: vi.fn(), writable: true, configurable: true });
+Object.defineProperty(window, 'captureEvents', { value: vi.fn(), writable: true, configurable: true });

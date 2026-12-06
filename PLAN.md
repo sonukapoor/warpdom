@@ -10936,7 +10936,13 @@ restoreAllMocks left the getter spy, a module changing only the setter
 made the descriptors differ, and the reset kept the whole marked
 descriptor (it now puts the original's accessor back where the cleanup
 left one, keeping the module's setter: withoutLeftovers in vitest.js).
-Fixture: fixtures/vitest-fast (print, menubar, toolbar).
+Fixture: fixtures/vitest-fast (print, menubar, toolbar). Review (#411):
+none of this may undo what a module changed after the mocks ended, so
+a leftover is replaced only in its own accessor (`clean` keeps the
+other), a detached restore reports only when it changed the member, and
+the end report names the leftovers (mocks, or Vitest's getters in front
+of one) that `withoutLeftovers` may replace, not any accessor differing
+from the original (fixture: blur, focus, captureEvents).
 
 ## 2026-12-05: @import and @namespace before jsdom 27.1, documented (branch docs/404-old-cssom-at-rules, closes #404)
 
