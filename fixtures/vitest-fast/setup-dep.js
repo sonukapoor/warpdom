@@ -20,3 +20,7 @@ const shared = vi.fn();
 // One vi.fn() held by two members with different descriptors (#236 review).
 for (const key of ['resizeBy', 'resizeTo'])
   Object.defineProperty(window, key, { value: shared, writable: true, enumerable: key === 'resizeTo', configurable: true });
+// Globals a module loaded once sets (a polyfill), which a test of
+// a-sets.spec.js replaces and deletes: the next file has them as set here (#192).
+globalThis.__polyfill = Object.assign(() => {}, { fromDep: true });
+globalThis.__polyfillDeleted = Object.assign(() => {}, { fromDep: true });

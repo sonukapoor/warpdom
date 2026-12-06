@@ -16,6 +16,8 @@ test("c: no globals a previous file's tests added; its setup's and modules' stay
   ]);
   expect(Symbol.for('warpdom.fixture') in window).toBe(false);
   expect([window.innerWidth, typeof window.scrollTo]).toEqual([1024, 'function']);
+  // Set by a module loaded once, then replaced or deleted by a test (#192).
+  expect([globalThis.__polyfill?.fromDep, globalThis.__polyfillDeleted?.fromDep]).toEqual([true, true]);
   // Set once, when the modules were first loaded (shared between files).
   expect([helper, globalThis.__helperLoaded, globalThis.__setupLoaded]).toEqual([1, 1, 1]);
   expect(globalThis.__setupRuns).toBeGreaterThan(0);
