@@ -10973,3 +10973,21 @@ later entries are skipped before matching already) and was reverted.
 bench:hot unchanged (no cascade member; single runs within noise).
 Test: test/pending-order-skip.test.js (parity, jsdom 28 to 31).
 
+## 2026-12-06: fast mode, a global a module loaded once set and a test replaced (branch fix/192-module-globals, closes #192)
+
+The mark now records every own property of the global, not only the
+window members, and the reset puts back any a test replaced or deleted
+(a polyfill's global, `global.fetch = vi.fn()`), with the members' rules
+(a setup's mocks get their originals). Left alone: Istanbul's coverage
+objects and Vitest's per-file state (`__vitest_*`, `vitest:` symbols),
+the concern that kept #192 open; measured with a probe in the fast-mode
+fixture plus files using vi.mock, fake timers, inline snapshots,
+expect.extend and vi.stubEnv, no global other than the window members
+changes between one file's mark and the next reset on Vitest 4.1.12 or
+5.0.3, so they are excluded as a precaution only. Vitest 3 (setup() per
+file) keeps no descriptors across setups, as before. Cost: mark plus
+reset 0.21 ms per file against 0.25 ms on main (medians of 12, six
+interleaved fixture runs; noise). Fixture: setup-dep.js sets two
+globals, a-sets.spec.js replaces and deletes them, c-clean.spec.js
+expects setup-dep.js's.
+

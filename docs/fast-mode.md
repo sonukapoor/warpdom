@@ -224,10 +224,13 @@ was 3-8% slower than the drop-in on 5 of 11 tuning suites).
   (a polyfill, a test helper's `global.ResizeObserver = ...`) would be
   gone for every later file. A test file's top-level code runs in that
   phase too, so what it adds stays; a property made non-configurable
-  stays, as in `resetWindow()`. Node's and Vitest's own globals that a
-  test reassigns (`global.fetch = vi.fn()`) are not restored, nor is a
-  global a module loaded once set (a polyfill's `IntersectionObserver`)
-  when a test replaces it; use `vi.stubGlobal`. A file whose tests all
+  stays, as in `resetWindow()`. A global the file's tests replace or
+  delete gets its descriptor at the mark back: a window member, Node's
+  (`global.fetch = vi.fn()`), or one a module loaded once set (a
+  polyfill's `IntersectionObserver`; #192). Vitest's own per-file
+  globals (`__vitest_worker__`, `Symbol(vitest:SAFE_TIMERS)`, ...) and
+  the coverage objects are left alone (measured: none changes between
+  files on Vitest 4.1.12 and 5.0.3). A file whose tests all
   skip runs no `beforeAll`, so the next reset deletes nothing; it only
   gives the members that file's setup mocked their originals. The fast
   project runs its setup files in order (`sequence.setupFiles: 'list'`,
@@ -241,7 +244,8 @@ was 3-8% slower than the drop-in on 5 of 11 tuning suites).
   changed between `setup()` and the reset get the new window's back:
   Vitest's cleanup restores a member the previous file stubbed as it
   was then (the previous window's `document`), and the mark lacks one
-  the previous file's imports deleted. About 0.1 ms per file.
+  the previous file's imports deleted. About 0.2 ms per file (the mark
+  and the reset, Vitest 5.0.3).
 - **Same files and tests as the project's run.** Vitest passes only a few
   command-line options to the projects of `test.projects` (isolate, pool,
   retry, testTimeout, ...); the split's projects stood for the root

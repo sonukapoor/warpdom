@@ -418,9 +418,15 @@ const memberDescriptors = (global, members) =>
   new Map(members.map((key) => [key, Object.getOwnPropertyDescriptor(global, key)]));
 
 // The global's own properties when a file's tests start (MARK), and the
-// descriptors of its window members then.
+// descriptors then of its window members and its other properties but
+// Vitest's own and the coverage objects (the reset puts back a global a
+// module loaded once set and a test replaced, #192).
 function markGlobal(global, members) {
-  return { keys: new Set(Reflect.ownKeys(global)), members: memberDescriptors(global, members) };
+  const keys = new Set(Reflect.ownKeys(global));
+  const descriptors = memberDescriptors(global, members);
+  for (const key of keys)
+    if (!descriptors.has(key) && restorable(key)) descriptors.set(key, Object.getOwnPropertyDescriptor(global, key));
+  return { keys, members: descriptors };
 }
 
 const sameDescriptor = (a, b) =>
@@ -438,6 +444,15 @@ const sameDescriptor = (a, b) =>
 // name): created by the first instrumented module loaded, possibly in a
 // test (a dynamic import), and collected when the worker ends.
 const KEPT_GLOBAL_KEYS = new Set(['__VITEST_COVERAGE__', '__coverage__']);
+
+// Vitest's per-file state on the global (__vitest_worker__,
+// __vitest_mocker__, Symbol(vitest:SAFE_TIMERS), ...): left alone, never
+// put back as an earlier file had it. (Measured: none changes between
+// files on 4.1.12 and 5.0.3, with vi.mock, fake timers, snapshots,
+// expect.extend and vi.stubEnv; #192.)
+const restorable = (key) =>
+  !KEPT_GLOBAL_KEYS.has(key) &&
+  (typeof key === 'string' ? !key.startsWith('__vitest_') : key.description?.startsWith('vitest:') !== true);
 
 // restoreGlobal's member left as it is.
 const KEEP = Symbol('keep');
@@ -457,11 +472,11 @@ function withoutLeftovers(descriptor, { original, end }) {
 }
 
 // Puts the global back as marked: properties added since are deleted, and
-// window members a test redefined or deleted (Object.defineProperty(window,
-// 'innerWidth', { value: 500 })) get their descriptor back. Other
-// properties the global had are Node's and Vitest's (fetch, the worker's
-// state), left alone. A property made non-configurable stays (as in
-// resetWindow). A member that is again as it was before the file's setup
+// window members and other properties a test redefined or deleted
+// (Object.defineProperty(window, 'innerWidth', { value: 500 }), a global a
+// polyfill loaded once set, #192) get their descriptor back; Vitest's own
+// and the coverage objects are left alone. A property made
+// non-configurable stays (as in resetWindow). A member that is again as it was before the file's setup
 // files ran (start) stays. One the setup mocked (vi.stubGlobal,
 // vi.spyOn(window, 'innerWidth', 'get')) gets back what its mocks replaced
 // (original), not the mark's mock: Vitest's cleanup (vitest-reset.js,
@@ -491,7 +506,9 @@ function restoreGlobal(global, mark, start, mocked, members) {
       return mock?.end ? withoutLeftovers(current, mock) : KEEP;
     return mock?.end ? withoutLeftovers(marked, mock) : marked;
   };
-  for (const key of members) {
+  const keys = new Set(members);
+  if (mark) for (const key of mark.members.keys()) keys.add(key);
+  for (const key of keys) {
     const current = Object.getOwnPropertyDescriptor(global, key);
     const descriptor = target(key, current);
     if (descriptor === KEEP || sameDescriptor(current, descriptor)) continue;

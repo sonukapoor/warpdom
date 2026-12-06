@@ -19,6 +19,9 @@ test('a: leaves globals behind', () => {
   window[Symbol.for('warpdom.fixture')] = 1;
   Object.defineProperty(window, 'innerWidth', { value: 500, writable: true, configurable: true });
   delete window.scrollTo;
+  // Globals a module loaded once set (#192).
+  globalThis.__polyfill = 'replaced';
+  delete globalThis.__polyfillDeleted;
 });
 
 // Undone during the file: the next file's reset must not put them back.
