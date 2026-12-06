@@ -204,10 +204,21 @@ const fireAtWindow = (type, doc, relatedTarget = null) => {
   dispatch(window, new window.FocusEvent(type, { bubbles: type === 'focusin', view: window, relatedTarget }));
 };
 
+// Each focus move along the chain counts here; a listener that starts
+// another one supersedes the move it interrupts.
+let operations = 0;
+
+// Both halves set focus state before firing: listeners see what focus
+// left already unfocused (a blur listener, the parent's activeElement its
+// body) and what it enters already focused (the frame window's focus
+// listener, the frame's hasFocus() true and activeElement its body). The
+// blur events all fire; after a listener moved focus, nothing more is
+// focused (black box 30.1.1 to 31.0.1, #406 review).
 function focusChain(target) {
   const next = chainOf(target);
   const oldArea = deepestFocus(docOf(target));
   if (oldArea === target) return;
+  const operation = ++operations;
   const old = oldArea === null ? [] : chainOf(oldArea);
   let o = old.length;
   let n = next.length;
@@ -222,28 +233,36 @@ function focusChain(target) {
   const top = next[next.length - 1];
   for (let i = 0; i < o; i++) {
     const entry = old[i];
+    if (entry[S].type === DOCUMENT_NODE) entry[S].focused = null;
+    else docOf(entry)[S].focused = null;
+  }
+  for (let i = 0; i < o; i++) {
+    const entry = old[i];
     if (entry[S].type === DOCUMENT_NODE) {
-      entry[S].focused = null;
       if (entry !== top) fireAtWindow('blur', entry);
     } else if (i === 0) {
-      const doc = docOf(entry);
-      doc[S].focused = null;
       fireFocusEvent('blur', entry, sameDoc ? newElement : null, false);
       fireFocusEvent('focusout', entry, sameDoc ? newElement : null, true);
-      // (a listener that moves focus decides where it ends up)
-      if (deepestFocus(doc) !== null && doc[S].focused !== null) return;
     }
+  }
+  if (operation !== operations) return;
+  // (a document entered focuses its viewport until the element is focused)
+  for (let i = n - 1; i > 0; i--) {
+    const entry = next[i];
+    if (entry[S].type === DOCUMENT_NODE) entry[S].focused = entry;
+    else docOf(entry)[S].focused = entry;
   }
   for (let i = n - 1; i >= 0; i--) {
     const entry = next[i];
-    if (entry[S].type === DOCUMENT_NODE) {
-      if (i === 0) entry[S].focused = entry;
-      if (entry !== top) fireAtWindow('focus', entry);
-    } else docOf(entry)[S].focused = entry;
+    if (entry[S].type !== DOCUMENT_NODE || entry === top) continue;
+    if (i === 0) entry[S].focused = entry;
+    fireAtWindow('focus', entry);
+    if (operation !== operations) return;
   }
   // (the viewport of a document already in the chain, documentElement.focus())
-  if (n === 0 && target[S].type === DOCUMENT_NODE) target[S].focused = target;
+  if (target[S].type === DOCUMENT_NODE) target[S].focused = target;
   if (newElement) {
+    docOf(newElement)[S].focused = newElement;
     selectionFocused(docOf(newElement), newElement);
     fireFocusEvent('focus', newElement, sameDoc ? oldElement : null, false);
     fireFocusEvent('focusin', newElement, sameDoc ? oldElement : null, true);
