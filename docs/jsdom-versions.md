@@ -155,6 +155,20 @@ takes the window's Blobs), as with jsdom.
 - From 31.0.0 `document.hasFocus()` is `true` for the top-level document
   from the start; a frame's or a created document's only once something
   in it is focused.
+- Focus and frames
+  ([#320](https://github.com/sonukapoor/warpdom/issues/320)): from
+  30.1.1 focus moves along the chain of frames. Focus entering a frame's
+  document fires `focus` at its window, and leaving it fires `blur` there.
+  `iframe.focus()` focuses the frame's document, `iframe.blur()` does
+  nothing, an element's `blur()` returns focus to the top-level document,
+  and a document left out of the chain has no focus. Events between
+  documents have no `relatedTarget`. Before 30.1.1 a document's viewport
+  focused is no focus: `hasFocus()` is `false` and
+  `documentElement.focus()` does nothing. Focusing an element in a frame
+  whose document had none focused makes the iframe the parent's focused
+  element, blurring the one before (the iframe too). Before 24.1.2 an
+  element's `blur()` also fires `focus` and `focusin` at its window, naming
+  the element, and the element's `blur` names the document.
 - From 31.0.0 an iframe fires `load` for each insertion, also when it is
   removed before the load: an iframe removed at once fires one, a moved
   one two. Before, a removal cancels it.
