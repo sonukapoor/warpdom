@@ -25,6 +25,27 @@ const leftMocks = [window.moveTo, window.scrollBy, window.moveBy, ...accessors('
   .filter((f) => typeof f === 'function')
   .map((f) => vi.isMockFunction(f));
 globalThis.__mocksAtSetup = (globalThis.__mocksAtSetup ?? leftMocks.map(() => false)).map((left, i) => left || leftMocks[i]);
+// Whether the reset left a spy of the three sequences below, for each file
+// after the first, and kept the setter setup-later-dep.js put on toolbar (#241).
+const getterOf = (key) => Object.getOwnPropertyDescriptor(window, key)?.get;
+globalThis.__leftoversAtSetup ??= [];
+if (globalThis.__setupRuns > 1)
+  globalThis.__leftoversAtSetup.push([
+    vi.isMockFunction(window.print),
+    vi.isMockFunction(getterOf('menubar')),
+    vi.isMockFunction(getterOf('toolbar')),
+    Object.getOwnPropertyDescriptor(window, 'toolbar').set?.fromDep === true,
+  ]);
+// A spy of an accessor member's function (behind a getter Vitest puts in
+// front of it), and of the member's setter: Vitest 4 and 5's
+// restoreAllMocks leaves the getter, so the vi.spyOn after it returns the
+// spy; its original is the member before the first spy (#241).
+vi.spyOn(window, 'print');
+vi.spyOn(window, 'print', 'set');
+// Spies on both accessors of toolbar: restoreAllMocks leaves the getter spy,
+// and setup-later-dep.js then changes only the setter (#241).
+vi.spyOn(window, 'toolbar', 'get');
+vi.spyOn(window, 'toolbar', 'set');
 // Spies on both accessors of one member, Vitest's restoreAllMocks (4 and
 // 5 leave the getter spy), and a spy of the getter again, which returns
 // that spy: their original is the member before the first spies (#236 review).
@@ -32,6 +53,13 @@ vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1);
 vi.spyOn(window, 'scrollY', 'set');
 vi.restoreAllMocks();
 vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1);
+vi.spyOn(window, 'print');
+// Spies on both accessors of menubar, restored the getter's first: the
+// setter's restore puts the getter spy back (Vitest 4 and 5) (#241).
+const menubarGetter = vi.spyOn(window, 'menubar', 'get');
+const menubarSetter = vi.spyOn(window, 'menubar', 'set');
+menubarGetter.mockRestore();
+menubarSetter.mockRestore();
 // A spy of a global vi.fn() a module loaded once set returns that vi.fn().
 vi.spyOn(window, '__persistentMock');
 // The same vi.fn() through a member whose descriptor changes after the first run.

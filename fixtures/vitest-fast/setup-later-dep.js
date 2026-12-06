@@ -20,3 +20,7 @@ Object.defineProperty(window, 'moveBy', { value: Object.assign(() => {}, { fromD
 // accessors setup.js spied on and restored (#236 review).
 Object.defineProperty(window, 'resizeBy', { value: Object.assign(() => {}, { fromDep: true }), writable: true, configurable: true });
 Object.defineProperty(window, 'scrollX', { value: 900, writable: true, configurable: true });
+// Changes only the setter of a member whose getter spy setup.js's
+// restoreAllMocks left (#241).
+const toolbarDescriptor = Object.getOwnPropertyDescriptor(window, 'toolbar');
+Object.defineProperty(window, 'toolbar', { ...toolbarDescriptor, set: Object.assign(function () {}, { fromDep: true }) });

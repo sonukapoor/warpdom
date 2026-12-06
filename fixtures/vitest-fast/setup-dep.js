@@ -20,3 +20,7 @@ const shared = vi.fn();
 // One vi.fn() held by two members with different descriptors (#236 review).
 for (const key of ['resizeBy', 'resizeTo'])
   Object.defineProperty(window, key, { value: shared, writable: true, enumerable: key === 'resizeTo', configurable: true });
+// An accessor whose getter returns an ordinary function, which setup.js
+// spies on (#241).
+const print = Object.assign(() => {}, { fromDep: true });
+Object.defineProperty(window, 'print', { get: () => print, set() {}, configurable: true });

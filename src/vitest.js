@@ -440,6 +440,21 @@ const KEPT_GLOBAL_KEYS = new Set(['__VITEST_COVERAGE__', '__coverage__']);
 // restoreGlobal's member left as it is.
 const KEEP = Symbol('keep');
 
+// The descriptor with the accessors Vitest's cleanup left of the setup's
+// ended mocks (an accessor it left differing from the original's: the
+// getter spy of a member spied on through both accessors, Vitest 4 and 5)
+// put back to the original's: what changed the member since (a module
+// changing only the setter) stays (#241).
+function withoutLeftovers(descriptor, { original, end }) {
+  if (!descriptor || !original) return descriptor;
+  let result = descriptor;
+  for (const slot of ['get', 'set']) {
+    const left = end.restored?.[slot];
+    if (left && left !== original[slot] && descriptor[slot] === left) result = { ...result, [slot]: original[slot] };
+  }
+  return result;
+}
+
 // Puts the global back as marked: properties added since are deleted, and
 // window members a test redefined or deleted (Object.defineProperty(window,
 // 'innerWidth', { value: 500 })) get their descriptor back. Other
@@ -471,8 +486,9 @@ function restoreGlobal(global, mark, start, mocked, members) {
     const marked = mark?.members.get(key);
     if (mock && (!mock.end || mock.end.marked || sameDescriptor(mark ? marked : current, mock.end.restored)))
       return mock.original;
-    if (!mark?.members.has(key) || (start?.has(key) && sameDescriptor(current, start.get(key)))) return KEEP;
-    return marked;
+    if (!mark?.members.has(key) || (start?.has(key) && sameDescriptor(current, start.get(key))))
+      return mock?.end ? withoutLeftovers(current, mock) : KEEP;
+    return mock?.end ? withoutLeftovers(marked, mock) : marked;
   };
   for (const key of members) {
     const current = Object.getOwnPropertyDescriptor(global, key);
@@ -703,7 +719,9 @@ export default {
       const setupMock = state.mocked.get(key);
       if (mock) {
         if (!state.mark) state.mocked.set(key, { original: mock.original, end: null });
-      } else if (setupMock && !setupMock.end)
+      } else if (setupMock && (!setupMock.end || (!setupMock.end.marked && !state.mark)))
+        // (again when a spy ended with another changes the member as it
+        // restores, before the mark: Vitest 4 and 5 put a getter spy back; #241)
         setupMock.end = { marked: state.mark !== null, restored: Object.getOwnPropertyDescriptor(global, key) };
     };
     global[RESET] = ablated('fresh-window')

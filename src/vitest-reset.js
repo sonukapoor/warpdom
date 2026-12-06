@@ -44,8 +44,16 @@ if (!vi[WRAPPED]) {
   // Vitest 4 and 5; vi.spyOn of it returns it) as that spy found it
   // (#236 review).
   const slots = (descriptor) => [descriptor?.get, descriptor?.set, descriptor?.value];
+  // The getter Vitest puts in front of a spy of an accessor member's
+  // function (vi.spyOn(window, key) where key has a getter), with that spy:
+  // restoreAllMocks leaves it too, and vi.spyOn of the member then returns
+  // the spy (Vitest 4.1.12 and 5.0.3) (#241).
+  const wrappers = new WeakMap();
+  const spyIn = (f) => (spies.has(f) ? f : wrappers.get(f));
   const clean = (key, descriptor) => {
-    const left = slots(descriptor).find((f) => spies.get(f)?.originals.has(key));
+    const left = slots(descriptor)
+      .map(spyIn)
+      .find((spy) => spies.get(spy)?.originals.has(key));
     return left ? spies.get(left).originals.get(key) : descriptor;
   };
   // Runs a cleanup after change() has removed the mocks it undoes, and
@@ -105,7 +113,12 @@ if (!vi[WRAPPED]) {
       spies.set(spy, record);
       const { mockRestore } = spy;
       spy.mockRestore = function (...args) {
-        return cleanup(
+        // Keys the spy is no longer in place of, with no mock left there: a
+        // spy ended with another (the setter's, after the getter's restore
+        // removed both) can still change the member as it restores (Vitest
+        // 4 and 5 put the getter spy back), reported again (#241).
+        const detached = [...record.keys].filter((key) => !mocks.has(key));
+        const result = cleanup(
           () => {
             // Restoring puts back the member the spy found: the spies made
             // since (another accessor's) go too; a stub keeps its original.
@@ -118,10 +131,14 @@ if (!vi[WRAPPED]) {
           },
           () => mockRestore.apply(this, args),
         );
+        for (const key of detached) if (!mocks.has(key)) report(key, null);
+        return result;
       };
     }
+    const after = Object.getOwnPropertyDescriptor(globalThis, key);
+    if (after?.get && after.get !== raw?.get && after.get !== spy) wrappers.set(after.get, spy);
     record.keys.add(key);
-    if (!slots(raw).includes(spy)) record.originals.set(key, before);
+    if (!slots(raw).some((f) => spyIn(f) === spy)) record.originals.set(key, before);
     const layers = layersOf(key);
     if (!layers.some((layer) => layer.spy === spy)) layers.push({ spy, original: before });
     reportMock(key);
