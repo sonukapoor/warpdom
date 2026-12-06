@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createWindow } from '../src/node.js';
 import { parity } from './parity.js';
 import { resetWindow, snapshotWindow } from '../src/reset.js';
+import { S } from '../src/internal.js';
 
 const frame = (w) => new Promise((resolve) => w.requestAnimationFrame(resolve));
 const sizes = (list) => list.map((s) => [s.constructor.name, s.inlineSize, s.blockSize]);
@@ -258,4 +259,30 @@ test('ResizeObserver: after a reset, an observer kept reports only what it obser
   await frame(w);
   await frame(w);
   assert.deepEqual(seen, [['b']]);
+});
+
+test("ResizeObserver: a reset in an observer's callback drops the later observers' observations (#7, #415 review)", async () => {
+  const w = createWindow({ modernApis: true, fastFrames: true });
+  snapshotWindow(w);
+  const a = w.document.createElement('div');
+  const seen = [];
+  const first = new w.ResizeObserver(() => {
+    seen.push('first');
+    resetWindow(w);
+  });
+  const second = new w.ResizeObserver(() => seen.push('second'));
+  first.observe(a);
+  second.observe(a);
+  await frame(w);
+  await frame(w);
+  assert.deepEqual(seen, ['first']);
+});
+
+test('ResizeObserver: the reset lets go of the targets of pending observations (#7, #415 review)', () => {
+  const w = createWindow({ modernApis: true });
+  snapshotWindow(w);
+  const observer = new w.ResizeObserver(() => {});
+  observer.observe(w.document.createElement('div'));
+  resetWindow(w);
+  assert.equal(observer[S].observations.size, 0);
 });

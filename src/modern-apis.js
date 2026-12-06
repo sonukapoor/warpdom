@@ -155,8 +155,10 @@ function broadcast(window) {
     for (let i = 0; i < records.length; i += 2) {
       const target = records[i];
       const observation = records[i + 1];
-      // (unobserve(), disconnect() or a new observe() in a callback before)
-      if (s.observations.get(target) !== observation || observation.reported) continue;
+      // (unobserve(), disconnect(), a new observe() or a reset in a
+      // callback before; #415 review)
+      if (s.observations.get(target) !== observation || observation.reported || observation.epoch !== ws.resizeEpoch)
+        continue;
       observation.reported = true;
       entries.push(newEntry(window, target));
     }

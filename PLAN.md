@@ -11037,6 +11037,10 @@ update (the observations due are taken before any callback runs; #415
 review); one made in a rAF callback reports at that frame's update. An
 observer kept across a per-file reset reports only what it observed since
 (observations carry the window's resizeEpoch, which the reset counts up).
+The reset also drops the unreported observations of pending observers, so
+a kept observer no longer holds their targets, and a reset made in one
+observer's callback drops the later observers' observations in that same
+update (second #415 review).
 matchMedia (#415 review): a report started from a change listener (a
 resize dispatched there) runs after the current one; each change event
 carries the result found when its report ran. MediaQueryListEvent reads

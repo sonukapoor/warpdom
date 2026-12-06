@@ -143,13 +143,26 @@ export function snapshotWindow(window) {
   };
 }
 
+// The observations not reported yet are dropped, so their observers, if a
+// test keeps them, no longer hold the targets (#415 review); a reported one
+// stays and reports nothing more.
+function forgetResizeObservations(ws) {
+  if (ws.resizeObservers) {
+    for (const observer of ws.resizeObservers) {
+      const { observations } = observer[S];
+      for (const [target, observation] of observations) if (!observation.reported) observations.delete(target);
+    }
+  }
+  ws.resizeObservers = null;
+  ws.resizeEpoch++;
+}
+
 function forgetMediaQueryLists(frames) {
   if (!frames) return;
   for (const frame of frames) {
     const fs = frame[S];
     fs.mediaQueryLists = null;
-    fs.resizeObservers = null;
-    fs.resizeEpoch++;
+    forgetResizeObservations(fs);
     forgetMediaQueryLists(fs.childFrames);
     forgetMediaQueryLists(fs.shadowFrames);
   }
@@ -183,8 +196,7 @@ export function resetWindow(window) {
   ws.frames = undefined;
   // (matchMedia's lists of the file before report no more changes)
   ws.mediaQueryLists = null;
-  ws.resizeObservers = null;
-  ws.resizeEpoch++;
+  forgetResizeObservations(ws);
   clearWindowTimers(window);
   abortWindowRequests(window);
   forgetLastList();
