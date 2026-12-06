@@ -10869,3 +10869,15 @@ not blank and do not start with `@`, joined with spaces (`@jest-environment`
 then `jsdom` on the next line is jsdom; `jsdom` then `more words` is
 "jsdom more words", which Jest cannot find), though not from the opening
 `/**` line (`jestEnvironment`).
+
+## 2026-12-06: migrate, a project whose options keep jsdom: null (branch fix/240-pinned-frames, closes #240)
+
+migrate registered a config object whose options it did not write the
+pin into (options that already have a jsdom key, or are not an object
+literal) as pinned, with the shared pin. Once a sibling project got that
+pin, a sub-package file running in the first project by its comment was
+credited with it: with `warpdom: { jsdom: null }` (the installed jsdom,
+then jsdom 30.1.2) it was reported as keeping jsdom 25.0.1, pinned at
+the other project. Now only an object whose jsdom option is a version
+string counts, and it does not take the shared pin (its file is named by
+its project, as before). Test: test/migrate.test.js (#240).

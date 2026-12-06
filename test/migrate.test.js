@@ -2871,6 +2871,48 @@ test('migrate (#233, review 2): a sub-package file in the project of a root conf
   );
 });
 
+test('migrate (#240): a project whose options keep jsdom: null is not credited with the pin another project got', async () => {
+  // Project a keeps warpdom: { jsdom: null } (the installed jsdom, so
+  // jsdom 30.1.2 once it is removed); project b gets the pin. The
+  // sub-package's file runs in a by its comment: not kept.
+  const config =
+    "export default {\n  test: {\n    projects: [\n      { test: { name: 'a', environment: 'jsdom', environmentOptions: { warpdom: { jsdom: null } }, include: ['**/a/**'] } },\n      { test: { name: 'b', environment: 'jsdom', include: ['**/b/**'] } },\n    ],\n  },\n};\n";
+  await tempProject(
+    {
+      'package.json': `{\n  "private": true,\n  "workspaces": ["packages/*"],\n  "devDependencies": {\n    "jsdom": "^25.0.1",\n    "vitest": "^5.0.0"\n  }\n}\n`,
+      'vitest.config.js': config,
+      'packages/c/package.json': `{\n  "name": "c",\n  "private": true,\n  "devDependencies": {\n    "warpdom": "^${VERSION}"\n  }\n}\n`,
+      'packages/c/a/y.spec.js': "// @vitest-environment jsdom\nimport { test } from 'vitest';\n",
+    },
+    async (dir) => {
+      installed(dir, 'jsdom', { version: '25.0.1' });
+      const r = await run(dir);
+      const c = r.profiles.find((p) => p.package === 'packages/c/package.json');
+      assert.equal(c?.same, false, r.profile.join('\n'));
+      assert.doesNotMatch(c?.after ?? '', /pinned at/);
+    },
+  );
+  // Project a naming the version itself: the file keeps it by a's own.
+  await tempProject(
+    {
+      'package.json': `{\n  "private": true,\n  "workspaces": ["packages/*"],\n  "devDependencies": {\n    "jsdom": "^25.0.1",\n    "vitest": "^5.0.0"\n  }\n}\n`,
+      'vitest.config.js': config.replace('jsdom: null', "jsdom: '25.0.1'"),
+      'packages/c/package.json': `{\n  "name": "c",\n  "private": true,\n  "devDependencies": {\n    "warpdom": "^${VERSION}"\n  }\n}\n`,
+      'packages/c/a/y.spec.js': "// @vitest-environment jsdom\nimport { test } from 'vitest';\n",
+    },
+    async (dir) => {
+      installed(dir, 'jsdom', { version: '25.0.1' });
+      const r = await run(dir);
+      const c = r.profiles.find((p) => p.package === 'packages/c/package.json');
+      assert.equal(c?.same, true);
+      assert.match(
+        c?.after ?? '',
+        /jsdom 25\.0\.1 for packages\/c\/a\/y\.spec\.js:1 \(named by its project at vitest\.config\.js:4\)/,
+      );
+    },
+  );
+});
+
 test('migrate (#233, review 3): a root on warpdom by path keeps its pin note beside a migrated sub-package', async () => {
   // The root imports its environment from warpdom/vitest/environment and
   // follows its jsdom 25.0.1; packages/app changes a jsdom environment.
