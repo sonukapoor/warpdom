@@ -76,12 +76,16 @@ for (const jsdom of [20, 22, 23, 24, 26, 27, 28, 29, 30, 31]) {
   parity(
     `jsdom ${jsdom}: a style rule with an unknown pseudo-class`,
     (w) => {
-      // (one rule at a time: jsdom 28 can throw a TypeError in
-      // getComputedStyle with many of them in the page, Specificity.max)
+      // (one rule at a time. jsdom 28 can throw a TypeError in
+      // getComputedStyle, Specificity.max, for every rule after
+      // :nth-child(2n of :foo) once a garbage collection has run between
+      // them: 1 in 40 runs, 3 in 10 with a collection after each rule, none
+      // without that rule; so 28 goes without it)
       const d = w.document;
       d.body.innerHTML = '<div class="k" id="k"></div><div id="x"><p id="p"></p></div>';
       const styled = { k: [], x: [], p: [] };
       for (const rule of RULES) {
+        if (jsdom === 28 && rule.includes(' of :foo')) continue;
         d.head.innerHTML = `<style>${rule} { --r: 1 }</style>`;
         for (const id of ['k', 'x', 'p'])
           if (w.getComputedStyle(d.getElementById(id)).getPropertyValue('--r').trim() === '1') styled[id].push(rule);

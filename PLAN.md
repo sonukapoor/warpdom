@@ -10870,6 +10870,45 @@ then `jsdom` on the next line is jsdom; `jsdom` then `more words` is
 "jsdom more words", which Jest cannot find), though not from the opening
 `/**` line (`jestEnvironment`).
 
+## 2026-12-05: a flaky jsdom 28 run in the cascade test (branch test/jsdom28-nth-of-crash)
+
+`test/cascade-unknown-pseudo.test.js` failed on CI (Node 24) with jsdom
+28's own `TypeError` in getComputedStyle (`Specificity.max(...)` is
+undefined), after the per-rule change in #402. Stressing the scenario
+on jsdom 28.1.0 alone: once it starts, every rule after
+`#x, :nth-child(2n of :foo)` throws for the rest of the window; 1 in 40
+runs, 3 in 10 with a garbage collection after each rule, none in 30
+collected runs without that rule. jsdom 28's run now leaves it out; the
+other versions keep it. No warpdom change.
+
+## 2026-12-05: focus and frames per jsdom generation (branch fix/320-frame-focus, closes #320)
+
+Black box, jsdom 20.0.3 to 31.0.1, with 23.0.0, 24.0.0 to 24.1.2 and
+30.0.0 to 30.1.2 for the boundaries. warpdom had one model for every
+profile, close to 30.1.0's.
+
+- From 30.1.1 (`frameFocus`): HTML's focus chain through frames
+  (`focusChain` in focus.js). The old chain's own entries are blurred,
+  innermost first (an element: blur, focusout; a frame's document: blur
+  at its window), then the new one's are focused, outermost first (a
+  frame's document: focus at its window; the element: focus, focusin).
+  Frame elements and the top-level window get no events. `iframe.focus()`
+  focuses its document, `iframe.blur()` does nothing, an element's
+  `blur()` focuses the top-level viewport, and a document left out of the
+  chain has no focused area. `relatedTarget` only within one document.
+- Before 30.1.1: `hasFocus()` only while an element is focused, and
+  `documentElement.focus()` does nothing. Focusing an element in a frame
+  whose document had none focused blurs the parent's focused element (the
+  iframe itself too, relatedTarget null) and makes the iframe its focused
+  area; with one focused there already, the parent stays as it is.
+- Before 24.1.2 (`blurFocusesWindow`): an element's `blur()` then fires
+  focus and focusin at its window (relatedTarget the element), and its
+  blur and focusout name the document.
+- Tests: `test/frame-focus.test.js` (parity 20 to 31, three scenarios).
+- Cost: focus/blur/hasFocus loop, 100,000 rounds, 5 interleaved runs
+  (Node 22.23.3), medians: jsdom 26 profile 757.2 ms main, 764.4 ms
+  branch; jsdom 30 profile 1104.3 ms main, 1092.6 ms branch (noise).
+
 ## 2026-12-06: migrate, a project whose options keep jsdom: null (branch fix/240-pinned-frames, closes #240)
 
 migrate registered a config object whose options it did not write the
