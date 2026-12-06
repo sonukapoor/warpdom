@@ -948,6 +948,62 @@ test('compare detection: environment comments, --config among runner arguments',
       ],
     );
     assert.deepEqual([...environmentComments([f, g], 'vitest')], [[g, 'jsdom']]);
+    // Jest reads the block comment the file starts with, after white space
+    // only, however long it is, and nothing else (black box, Jest 30.5.2
+    // with jest-environment-jsdom; #213).
+    const pragma = '@jest-environment jsdom';
+    const jest = {
+      long: `/**\n${' * a long license header line\n'.repeat(1000)} * ${pragma}\n */\ntest()`,
+      plain: `/* ${pragma} */\ntest()`,
+      blank: `\n\n\t/**\n * ${pragma}\n */\ntest()`,
+      line: `// ${pragma}\ntest()`,
+      second: `/** header */\n/**\n * ${pragma}\n */\ntest()`,
+      afterCode: `'use strict';\n/**\n * ${pragma}\n */\ntest()`,
+      shebang: `#!/usr/bin/env node\n/**\n * ${pragma}\n */\ntest()`,
+      string: `const s = '${pragma}';\ntest()`,
+      longThenSecond: `/** short */\n/**\n${' * line\n'.repeat(3000)} * ${pragma}\n */`,
+      // (a U+2028 or U+2029 anywhere in the block, or a lone CR, and Jest
+      // reads no docblock; CR LF is a line break; #408 review)
+      u2028: `/**\n * header \u2028 more\n * ${pragma}\n */\ntest()`,
+      u2029After: `/**\n * ${pragma}\n * header \u2029 more\n */\ntest()`,
+      crlf: `/**\r\n * x\r\n * ${pragma}\r\n */\r\ntest()`,
+      // (the pragma only at a line's start: after /**, after a * and
+      // spaces, or alone; not after other words, nor after a tab)
+      midLine: `/**\n * This text mentions ${pragma}\n */\ntest()`,
+      oneLine: `/** ${pragma} */\ntest()`,
+      afterWords: `/** foo ${pragma} */\ntest()`,
+      noStar: `/**\n${pragma}\n */\ntest()`,
+      spaces: `/**\n *   ${pragma}\n */\ntest()`,
+      tab: `/**\n *\t${pragma}\n */\ntest()`,
+      // (a value on the following lines; #408 review)
+      nextLine: `/**\n@jest-environment\njsdom\n*/\ntest()`,
+      nextLineStar: `/**\n * @jest-environment\n * jsdom\n */\ntest()`,
+      trailingSpace: `/**\n * @jest-environment \n * jsdom\n */\ntest()`,
+      blankBetween: `/**\n * @jest-environment\n *\n * jsdom\n */\ntest()`,
+      pragmaNext: `/**\n * @jest-environment\n * @other x\n */\ntest()`,
+      openingLine: `/** @jest-environment\n * jsdom */\ntest()`,
+      moreWords: `/**\n * ${pragma}\n * more words\n */\ntest()`,
+    };
+    const files = Object.fromEntries(
+      Object.entries(jest).map(([name, text]) => [name, write(path.join(dir, `jest-${name}.test.js`), text)]),
+    );
+    assert.deepEqual(
+      [...environmentComments(Object.values(files), 'jest')].map(([file, env]) => [path.basename(file), env]),
+      [
+        ['jest-long.test.js', 'jsdom'],
+        ['jest-plain.test.js', 'jsdom'],
+        ['jest-blank.test.js', 'jsdom'],
+        ['jest-crlf.test.js', 'jsdom'],
+        ['jest-oneLine.test.js', 'jsdom'],
+        ['jest-noStar.test.js', 'jsdom'],
+        ['jest-spaces.test.js', 'jsdom'],
+        ['jest-nextLine.test.js', 'jsdom'],
+        ['jest-nextLineStar.test.js', 'jsdom'],
+        ['jest-trailingSpace.test.js', 'jsdom'],
+        // (Jest fails the file: no environment jsdom more words)
+        ['jest-moreWords.test.js', 'jsdom more words'],
+      ],
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
