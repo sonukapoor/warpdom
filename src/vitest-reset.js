@@ -26,7 +26,7 @@ vi.unstubAllEnvs();
 const WRAPPED = Symbol.for('warpdom.vitest.wrapped');
 if (!vi[WRAPPED]) {
   const { stubGlobal, unstubAllGlobals, spyOn, restoreAllMocks } = vi;
-  const report = (key, mock) => globalThis[Symbol.for('warpdom.vitest.mocking')]?.(key, mock);
+  const report = (key, mock, leftovers) => globalThis[Symbol.for('warpdom.vitest.mocking')]?.(key, mock, leftovers);
   // The mocks in place of each key, in the order they replaced the member,
   // each with what it replaced: { stub: true, original } (one, for Vitest's
   // stubs since vi.unstubAllGlobals) or { spy, original }.
@@ -44,10 +44,44 @@ if (!vi[WRAPPED]) {
   // Vitest 4 and 5; vi.spyOn of it returns it) as that spy found it
   // (#236 review).
   const slots = (descriptor) => [descriptor?.get, descriptor?.set, descriptor?.value];
+  // The getter Vitest puts in front of a spy of an accessor member's
+  // function (vi.spyOn(window, key) where key has a getter), with that spy:
+  // restoreAllMocks leaves it too, and vi.spyOn of the member then returns
+  // the spy (Vitest 4.1.12 and 5.0.3) (#241).
+  const wrappers = new WeakMap();
+  const spyIn = (f) => (spies.has(f) ? f : wrappers.get(f));
+  // An accessor holding a leftover takes the original's in its place, the
+  // other accessor staying as it is now (a module may have changed it
+  // since; #411 review); a leftover value, or an original that is no
+  // accessor, gives the original.
   const clean = (key, descriptor) => {
-    const left = slots(descriptor).find((f) => spies.get(f)?.originals.has(key));
-    return left ? spies.get(left).originals.get(key) : descriptor;
+    let result = descriptor;
+    for (const slot of ['get', 'set', 'value']) {
+      const record = spies.get(spyIn(descriptor?.[slot]));
+      if (!record?.originals.has(key)) continue;
+      const original = record.originals.get(key);
+      if (slot === 'value' || !original || !('get' in original)) return original;
+      result = { ...result, [slot]: original[slot] };
+    }
+    return result;
   };
+  // The functions in the member's accessors that are Vitest's mocks, or a
+  // getter it put in front of one, which its cleanup left: the reset puts
+  // the original's accessor back in place of each (#241, #411 review).
+  const leftovers = (key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
+    return [descriptor?.get, descriptor?.set].filter((f) => vi.isMockFunction(f) || wrappers.has(f));
+  };
+  const sameDescriptor = (a, b) =>
+    a === b ||
+    (a !== undefined &&
+      b !== undefined &&
+      a.get === b.get &&
+      a.set === b.set &&
+      Object.is(a.value, b.value) &&
+      a.writable === b.writable &&
+      a.enumerable === b.enumerable &&
+      a.configurable === b.configurable);
   // Runs a cleanup after change() has removed the mocks it undoes, and
   // reports the keys left with none.
   const cleanup = (change, call) => {
@@ -59,7 +93,7 @@ if (!vi[WRAPPED]) {
         ended.push(key);
       }
     const result = call();
-    for (const key of ended) report(key, null);
+    for (const key of ended) report(key, null, leftovers(key));
     return result;
   };
   const reportMock = (key) => report(key, { original: mocks.get(key)[0].original });
@@ -105,7 +139,16 @@ if (!vi[WRAPPED]) {
       spies.set(spy, record);
       const { mockRestore } = spy;
       spy.mockRestore = function (...args) {
-        return cleanup(
+        // Keys the spy is no longer in place of, with no mock left there: a
+        // spy ended with another (the setter's, after the getter's restore
+        // removed both) can still change the member as it restores (Vitest
+        // 4 and 5 put the getter spy back), reported again (#241).
+        // (only when the restore changes the member: a module may have
+        // replaced it since, which stays; #411 review)
+        const detached = [...record.keys]
+          .filter((key) => !mocks.has(key))
+          .map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+        const result = cleanup(
           () => {
             // Restoring puts back the member the spy found: the spies made
             // since (another accessor's) go too; a stub keeps its original.
@@ -118,10 +161,16 @@ if (!vi[WRAPPED]) {
           },
           () => mockRestore.apply(this, args),
         );
+        for (const [key, before] of detached)
+          if (!mocks.has(key) && !sameDescriptor(before, Object.getOwnPropertyDescriptor(globalThis, key)))
+            report(key, null, leftovers(key));
+        return result;
       };
     }
+    const after = Object.getOwnPropertyDescriptor(globalThis, key);
+    if (after?.get && after.get !== raw?.get && after.get !== spy) wrappers.set(after.get, spy);
     record.keys.add(key);
-    if (!slots(raw).includes(spy)) record.originals.set(key, before);
+    if (!slots(raw).some((f) => spyIn(f) === spy)) record.originals.set(key, before);
     const layers = layersOf(key);
     if (!layers.some((layer) => layer.spy === spy)) layers.push({ spy, original: before });
     reportMock(key);

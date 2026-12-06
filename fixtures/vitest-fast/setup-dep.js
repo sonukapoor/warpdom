@@ -24,3 +24,13 @@ for (const key of ['resizeBy', 'resizeTo'])
 // a-sets.spec.js replaces and deletes: the next file has them as set here (#192).
 globalThis.__polyfill = Object.assign(() => {}, { fromDep: true });
 globalThis.__polyfillDeleted = Object.assign(() => {}, { fromDep: true });
+// An accessor whose getter returns an ordinary function, which setup.js
+// spies on (#241).
+const print = Object.assign(() => {}, { fromDep: true });
+Object.defineProperty(window, 'print', { get: () => print, set() {}, configurable: true });
+// An accessor returning an ordinary function, and two members holding a
+// vi.fn(), for setup.js's sequences of the #411 review.
+const blur = Object.assign(() => {}, { fromDep: true });
+Object.defineProperty(window, 'blur', { get: () => blur, set() {}, configurable: true });
+Object.defineProperty(window, 'focus', { value: vi.fn(), writable: true, configurable: true });
+Object.defineProperty(window, 'captureEvents', { value: vi.fn(), writable: true, configurable: true });
