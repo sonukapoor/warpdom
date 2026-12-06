@@ -187,8 +187,9 @@ function addDeclarations(index, decls, entries, counter, compat, layer = 0, scop
     index.inOrder.add(pairs, entries, from, important);
     for (const [name, v] of pairs) {
       let lists = index.get(name);
-      if (!lists) index.set(name, (lists = { normal: [], important: [], pending: false }));
+      if (!lists) index.set(name, (lists = { normal: [], important: [], pending: false, direct: false }));
       if (v === PENDING) lists.pending = true;
+      if (direct) lists.direct = true;
       const order = counter.n++;
       for (const { match, specificity } of entries)
         (important ? lists.important : lists.normal).push({
@@ -1892,7 +1893,8 @@ function cascade(element, index, inlineMap, name) {
   }
   // A normal inline declaration wins over normal rules: no order to check
   // without !important ones.
-  if (lists?.pending && window[S].compat.pendingByOrder && (!inline || lists.important.length)) {
+  // (only where a longhand is declared as itself: no pair to order otherwise)
+  if (lists?.pending && lists.direct && window[S].compat.pendingByOrder && (!inline || lists.important.length)) {
     const entry = cascadeByOrder(lists, element, window[S].compat);
     if (entry !== undefined) {
       if (entry.important) return entry.value;
