@@ -30,7 +30,6 @@ import { navigate, traverse } from './navigation.js';
 import { VERSION } from './version.js';
 import { typedArrayName, realmOf, webidlString } from './encoding.js';
 import { staticList, forgetLastList } from './collections.js';
-import { MODERN_APIS } from './modern-apis.js';
 
 // forEach callbacks are called with Reflect.apply, captured at load: not
 // through their own call property, as jsdom calls them.
@@ -313,6 +312,23 @@ function runFrame(window, frames) {
       reportError(window, error);
     }
   }
+  // (then ResizeObserver's observations are broadcast; a frame made only
+  // for them ends the beat)
+  if (hooks.resizeObservers !== null && window[S].resizeObservers !== null) hooks.resizeObservers(window);
+  if (pending.size === 0 && window[S].resizeObservers === null) stopBeat(frames);
+}
+
+const framesOf = (s) =>
+  s.frames ?? (s.frames = { next: 1, pending: new Map(), timer: null, clear: null, fast: s.fastFrames });
+
+// A rendering update without an animation frame callback (ResizeObserver):
+// the next frame runs, on the beat rAF uses, unless the window is
+// discarded or closed.
+export function requestRendering(window) {
+  const s = window[S];
+  if (s.discarded || s.framesClosed === true) return;
+  const frames = framesOf(s);
+  if (frames.timer === null) startBeat(window, frames);
 }
 
 function startBeat(window, frames) {
@@ -369,8 +385,7 @@ const animationFrames = {
   requestAnimationFrame(callback) {
     const s = state(this);
     if (typeof callback !== 'function') throw new TypeError('The provided value is not a function');
-    const frames =
-      s.frames ?? (s.frames = { next: 1, pending: new Map(), timer: null, clear: null, fast: s.fastFrames });
+    const frames = framesOf(s);
     // A discarded or closed window's frames never run; jsdom 30 returns 0.
     if (s.discarded || s.framesClosed === true) return s.compat.jsdom >= 30 ? 0 : frames.next++;
     const id = frames.next++;
@@ -1833,7 +1848,13 @@ const NO_GLOBALS = [];
 
 // Option modernApis (#5): web APIs jsdom lacks, off by default (false or
 // []), all (true) or those named (['matchMedia']): a Set of the names on.
-// The globals of the others are left out (hiddenGlobals).
+// The globals of the others are left out (hiddenGlobals). The APIs are
+// in modern-apis.js; each name with the globals it brings:
+const MODERN_APIS = {
+  __proto__: null,
+  matchMedia: ['MediaQueryList', 'MediaQueryListEvent'],
+  ResizeObserver: ['ResizeObserver', 'ResizeObserverEntry', 'ResizeObserverSize'],
+};
 const MODERN_NAMES = Object.keys(MODERN_APIS);
 // Selections are shared: one Set per combination of names (a frame passes
 // its parent's), and one hiddenGlobals array per profile range and
@@ -1876,7 +1897,7 @@ function hiddenGlobalsOf(later, apis) {
   let names = byApis.get(apis);
   if (names === undefined) {
     names = [...later];
-    for (const name of MODERN_NAMES) if (!apis.has(name)) names.push(...MODERN_APIS[name].globals);
+    for (const name of MODERN_NAMES) if (!apis.has(name)) names.push(...MODERN_APIS[name]);
     byApis.set(apis, names);
   }
   return names;

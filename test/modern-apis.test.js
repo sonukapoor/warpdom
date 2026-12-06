@@ -227,3 +227,33 @@ test('modernApis: windows share the resolved selection and hidden names (#5, #41
   const iframe = w.document.body.appendChild(w.document.createElement('iframe'));
   assert.equal(iframe.contentWindow[S].compat.modernApis, w[S].compat.modernApis);
 });
+
+test('matchMedia: a resize in a change listener reports after the current report (#6, #415 review)', () => {
+  const w = createWindow({ modernApis: true });
+  const a = w.matchMedia('(min-width: 800px)');
+  const b = w.matchMedia('(min-width: 900px)');
+  const seen = [];
+  a.addEventListener('change', (e) => {
+    seen.push(['a', e.matches]);
+    if (!e.matches) {
+      w.innerWidth = 1024;
+      w.dispatchEvent(new w.Event('resize'));
+    }
+  });
+  b.addEventListener('change', (e) => seen.push(['b', e.matches]));
+  w.innerWidth = 500;
+  w.dispatchEvent(new w.Event('resize'));
+  assert.deepEqual(seen, [
+    ['a', false],
+    ['b', false],
+    ['a', true],
+    ['b', true],
+  ]);
+});
+
+test('MediaQueryListEvent: inherited init members are read (#6, #415 review)', () => {
+  const w = createWindow({ modernApis: true });
+  const init = Object.create({ bubbles: true, cancelable: true, composed: true, media: 'x', matches: true });
+  const e = new w.MediaQueryListEvent('change', init);
+  assert.deepEqual([e.bubbles, e.cancelable, e.composed, e.media, e.matches], [true, true, true, 'x', true]);
+});

@@ -76,7 +76,7 @@ every modeled jsdom version, and every measured suite gives jsdom's results.
 standards, behind an opt-in so default results stay jsdom's.
 - #5: the opt-in design (an environment option, per API and all at once):
   option `modernApis` (2026-12-06), true or a list of names.
-- #6-#12: matchMedia, ResizeObserver, IntersectionObserver, dialog
+- #6-#12: matchMedia (done 2026-12-06), ResizeObserver (done 2026-12-06), IntersectionObserver, dialog
   show/showModal/close, scrollIntoView, Web Animations, structuredClone; then
   the remaining core gaps that DOMParity (#17) lists, by measured usage.
 - Each API ships with its WPT area passing (as far as possible without
@@ -11021,3 +11021,29 @@ so not the extra module); first and next windows unchanged (2.55 / 0.25
 ms). Within the 30 to 40 ms budget.
 Next: ResizeObserver (#7) on its own branch, with one initial entry with zero sizes per
 observed element after the rAF callbacks of the next frame.
+
+## 2026-12-06: ResizeObserver behind modernApis (branch feat/7-resize-observer, closes #7)
+
+As approved on 2026-12-06: without layout every box is 0 x 0, and each
+observation reports once with zero sizes (an observation starts with no
+size reported, as browsers report a hidden element), never again. The
+broadcast runs at the rendering update after the rAF callbacks (runFrame,
+through hooks.resizeObservers); observe() asks for that update
+(window-features.js requestRendering) on the beat rAF uses, so fastFrames
+and fake timers apply. A frame made only for observers stops the beat
+afterwards. Observers report in creation order; a callback's error goes
+to reportError. An observation made in an observer's callback reports at the next
+update (the observations due are taken before any callback runs; #415
+review); one made in a rAF callback reports at that frame's update. An
+observer kept across a per-file reset reports only what it observed since
+(observations carry the window's resizeEpoch, which the reset counts up).
+The reset also drops the unreported observations of pending observers, so
+a kept observer no longer holds their targets, and a reset made in one
+observer's callback drops the later observers' observations in that same
+update (second #415 review).
+matchMedia (#415 review): a report started from a change listener (a
+resize dispatched there) runs after the current one; each change event
+carries the result found when its report ran. MediaQueryListEvent reads
+its init members, inherited ones included. The option's name table moved to window-features.js (MODERN_APIS),
+so modern-apis.js can import requestRendering without an import cycle.
+

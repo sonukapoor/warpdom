@@ -114,6 +114,9 @@ export const hooks = {
   // matchMedia made a list; called at the rendering update and after a
   // resize event at a window.
   mediaQueries: null,
+  // Broadcast ResizeObserver observations (modern-apis.js): set once an
+  // element was observed; called at the rendering update.
+  resizeObservers: null,
   // Windows of removed iframes so far (frames.js): while there are none,
   // dispatch does not look for targets whose document is not fully active.
   discardedWindows: 0,
