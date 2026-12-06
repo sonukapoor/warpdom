@@ -10958,6 +10958,21 @@ CSS and partly cssom's own bugs, so they are documented in
 docs/differences.md (the before-27.1 CSSOM item), not modeled (1.0
 triage: document narrow items).
 
+## 2026-12-06: cascade, no order scan without a longhand declared as itself (branch perf/123-order-scan, closes #123)
+
+The index's lists of a property record whether any longhand is declared
+as itself (`direct`); without one there is no pending/direct pair, so
+`cascadeByOrder` is skipped (same results: it returned undefined there).
+Focused bench (5,000 `border: var(--bN)` rules, a border longhand read
+on a cache miss, median of 15 x 100 reads, 5 interleaved runs, node
+22.23): jsdom 29 profile ('all') 30.6 to 2.5 us normal, 30.1 to 2.2 us
+!important; jsdom 31 profile ('important') unchanged (5.7 to 5.8 us,
+noise). The second suggestion, stopping the scan once the pending and
+direct candidates are found, gained nothing (29: 31.4 vs 30.6 us, the
+later entries are skipped before matching already) and was reverted.
+bench:hot unchanged (no cascade member; single runs within noise).
+Test: test/pending-order-skip.test.js (parity, jsdom 28 to 31).
+
 ## 2026-12-06: fast mode, a global a module loaded once set and a test replaced (branch fix/192-module-globals, closes #192)
 
 The mark now records every own property of the global, not only the
