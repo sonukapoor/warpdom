@@ -10851,6 +10851,36 @@ real Vitest 2.1.9 run for the surprising ones.
 - Tests: test/compare.test.js (each row checked against micromatch 4 and
   picomatch 4).
 
+## 2026-12-05: compare reads Jest's environment pragma where Jest does (branch fix/213-jest-docblock, closes #213)
+
+`warpdom compare` looked for `@jest-environment` in a Jest file's first
+8 KB, anywhere. Measured with Jest 30.5.2 and jest-environment-jsdom
+(10 files): Jest reads it only from the block comment the file starts
+with, after white space only, however long (a 28 KB license header with
+the pragma at its end counts); not from a line comment, a second block
+comment, one after `'use strict';` or a shebang, or a string. compare now
+reads the whole file and takes that leading block (`leadingDocblock` in
+src/compare/detect.js). Test in test/compare.test.js. From the review
+(11 more files): a U+2028 or U+2029 anywhere in the block, or a CR
+without an LF, and Jest reads no docblock; the pragma counts only at a
+line's start (after `/**`, after a `*` and spaces, or alone), not after
+other words or a tab. Its value runs on over the following lines that are
+not blank and do not start with `@`, joined with spaces (`@jest-environment`
+then `jsdom` on the next line is jsdom; `jsdom` then `more words` is
+"jsdom more words", which Jest cannot find), though not from the opening
+`/**` line (`jestEnvironment`).
+
+## 2026-12-05: a flaky jsdom 28 run in the cascade test (branch test/jsdom28-nth-of-crash)
+
+`test/cascade-unknown-pseudo.test.js` failed on CI (Node 24) with jsdom
+28's own `TypeError` in getComputedStyle (`Specificity.max(...)` is
+undefined), after the per-rule change in #402. Stressing the scenario
+on jsdom 28.1.0 alone: once it starts, every rule after
+`#x, :nth-child(2n of :foo)` throws for the rest of the window; 1 in 40
+runs, 3 in 10 with a garbage collection after each rule, none in 30
+collected runs without that rule. jsdom 28's run now leaves it out; the
+other versions keep it. No warpdom change.
+
 ## 2026-12-05: focus and frames per jsdom generation (branch fix/320-frame-focus, closes #320)
 
 Black box, jsdom 20.0.3 to 31.0.1, with 23.0.0, 24.0.0 to 24.1.2 and
