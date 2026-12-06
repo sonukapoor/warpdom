@@ -1964,6 +1964,13 @@ export function profileCompat({ jsdom = LATEST_JSDOM, cssstyle, beyondJsdom = fa
     // A disabled button, input, select or textarea with a tabindex is
     // focusable before 30.1.1 (black box: 16.4.0 to 30.1.0 focus it).
     disabledTabindexFocus: before(version, [30, 1, 1]),
+    // Focus along the chain of frames (focus.js focusChain) from 30.1.1;
+    // before, a document's viewport focused is no focus (hasFocus() is
+    // false, documentElement.focus() does nothing). Before 24.1.2, an
+    // element's blur() also fires focus and focusin at its window. Black
+    // box 20.0.3 to 31.0.1, #320.
+    frameFocus: !before(version, [30, 1, 1]),
+    blurFocusesWindow: before(version, [24, 1, 2]),
     detachedCheckableEvents: before(version, [16, 5, 2]),
     cssstyle: version[0] < 27 ? (css ? cssText : undefined) : (cssstyle ?? undefined),
     cssstyleMajor: css ? css[0] : 0,

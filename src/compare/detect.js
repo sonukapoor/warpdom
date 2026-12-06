@@ -160,20 +160,42 @@ export function domVersion(dir, runner, environment) {
   return { name: lib, version: null };
 }
 
-const DOCBLOCK = {
-  vitest: /@(?:vitest|jest)-environment\s+([^\s*]+)/,
-  jest: /@jest-environment\s+([^\s*]+)/,
-};
+const VITEST_PRAGMA = /@(?:vitest|jest)-environment\s+([^\s*]+)/;
 
-function fileHead(file, bytes) {
-  const fd = fs.openSync(file, 'r');
-  try {
-    const buffer = Buffer.alloc(bytes);
-    return buffer.toString('utf8', 0, fs.readSync(fd, buffer, 0, buffer.length, 0));
-  } finally {
-    fs.closeSync(fd);
+// The @jest-environment value in a docblock (leadingDocblock) as Jest
+// 30.5.2 reads it, or null (black box, #408 review): the pragma counts at
+// a line's start only (after /**, after a * and spaces, or alone; not
+// after other words or a tab); its value runs on over the following lines
+// that are not blank and do not start with @, joined with spaces
+// (@jest-environment, then jsdom on the next line, is jsdom; jsdom, then
+// more words, is "jsdom more words", which Jest cannot find), though not
+// from the opening /** line.
+const JEST_PRAGMA = /^ *@jest-environment(?:[ \t]+(.*))?$/;
+function jestEnvironment(block) {
+  if (block === '') return null;
+  const lines = block.slice(2, -2).split(/\r?\n/);
+  const content = (line, i) => (i === 0 ? line.replace(/^\*/, '') : line.replace(/^[ \t]*\*?/, ''));
+  for (let i = 0; i < lines.length; i++) {
+    const m = JEST_PRAGMA.exec(content(lines[i], i));
+    if (m === null) continue;
+    let value = (m[1] ?? '').trim();
+    for (let j = i + 1; i > 0 && j < lines.length; j++) {
+      const next = content(lines[j], j).trim();
+      if (next === '' || next.startsWith('@')) break;
+      value = value ? `${value} ${next}` : next;
+    }
+    return value || null;
   }
+  return null;
 }
+
+// The docblock Jest reads its pragmas from: the block comment the file
+// starts with, after white space only, however long it is; not one after
+// a shebang, 'use strict' or another comment, nor a line comment, nor one
+// with a U+2028, a U+2029 or a CR without an LF in it (black box, Jest
+// 30.5.2 with jest-environment-jsdom; #213, #408 review).
+const LEADING_BLOCK = /^\s*(\/\*(?:[^\r\n\u2028\u2029]|\r?\n)*?\*\/)/;
+const leadingDocblock = (text) => LEADING_BLOCK.exec(text)?.[1] ?? '';
 
 // Test files that choose a DOM environment with a comment
 // (`// @vitest-environment jsdom`, `@jest-environment jsdom`): such a
@@ -181,21 +203,21 @@ function fileHead(file, bytes) {
 // warpdom: files choosing warpdom count too (--baseline on a migrated project).
 // any: every file with an environment comment (it overrides
 // environmentMatchGlobs as well).
-// Vitest finds the comment anywhere in the file, so the whole file is read
-// (Jest: the first 8 KB).
+// Vitest finds the comment anywhere in the file; Jest only in the file's
+// leading docblock (leadingDocblock).
 // Returns Map(file -> environment).
 export function environmentComments(files, runner, { warpdom = false, any = false } = {}) {
   const pinned = new Map();
   for (const file of files) {
-    let head;
+    let text;
     try {
-      head = runner === 'jest' ? fileHead(file, 8192) : fs.readFileSync(file, 'utf8');
+      text = fs.readFileSync(file, 'utf8');
     } catch {
       continue;
     }
-    const match = head.match(DOCBLOCK[runner] ?? DOCBLOCK.vitest);
-    if (match && (any || /jsdom|happy-dom/.test(match[1]) || (warpdom && isWarpdomEnvironment(match[1]))))
-      pinned.set(file, match[1]);
+    const env = runner === 'jest' ? jestEnvironment(leadingDocblock(text)) : (VITEST_PRAGMA.exec(text)?.[1] ?? null);
+    if (env !== null && (any || /jsdom|happy-dom/.test(env) || (warpdom && isWarpdomEnvironment(env))))
+      pinned.set(file, env);
   }
   return pinned;
 }
