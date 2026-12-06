@@ -1835,11 +1835,20 @@ const NO_GLOBALS = [];
 // []), all (true) or those named (['matchMedia']): a Set of the names on.
 // The globals of the others are left out (hiddenGlobals).
 const MODERN_NAMES = Object.keys(MODERN_APIS);
+// Selections are shared: one Set per combination of names (a frame passes
+// its parent's), and one hiddenGlobals array per profile range and
+// selection (window creation allocates neither; #414 review).
 const NO_APIS = new Set();
 const ALL_APIS = new Set(MODERN_NAMES);
+const selections = new Map([
+  ['', NO_APIS],
+  [MODERN_NAMES.join(), ALL_APIS],
+]);
+const resolved = new WeakSet([NO_APIS, ALL_APIS]);
 function modernApisOf(option) {
   if (option === undefined || option === false) return NO_APIS;
   if (option === true) return ALL_APIS;
+  if (resolved.has(option)) return option;
   if (!Array.isArray(option))
     throw new TypeError(
       `warpdom: option modernApis takes true, false or a list of API names (${MODERN_NAMES.join(', ')})`,
@@ -1850,11 +1859,26 @@ function modernApisOf(option) {
         `warpdom: option modernApis names an unknown API '${String(name)}' (known: ${MODERN_NAMES.join(', ')})`,
       );
   }
-  return option.length === 0 ? NO_APIS : new Set(option);
+  const key = MODERN_NAMES.filter((name) => option.includes(name)).join();
+  let apis = selections.get(key);
+  if (apis === undefined) {
+    apis = new Set(key.split(','));
+    selections.set(key, apis);
+    resolved.add(apis);
+  }
+  return apis;
 }
-function modernGlobalsHidden(apis) {
-  const names = [];
-  for (const name of MODERN_NAMES) if (!apis.has(name)) names.push(...MODERN_APIS[name].globals);
+// later: the profile's hidden later globals (laterGlobalsOf, NO_GLOBALS).
+const hiddenNames = new Map();
+function hiddenGlobalsOf(later, apis) {
+  let byApis = hiddenNames.get(later);
+  if (byApis === undefined) hiddenNames.set(later, (byApis = new Map()));
+  let names = byApis.get(apis);
+  if (names === undefined) {
+    names = [...later];
+    for (const name of MODERN_NAMES) if (!apis.has(name)) names.push(...MODERN_APIS[name].globals);
+    byApis.set(apis, names);
+  }
   return names;
 }
 
@@ -2165,7 +2189,7 @@ export function profileCompat({ jsdom = LATEST_JSDOM, cssstyle, beyondJsdom = fa
     // Option beyondJsdom: true keeps the interfaces the profile's jsdom does
     // not expose yet (LATER_GLOBALS); else hiddenGlobals names them.
     beyondJsdom: beyondJsdom === true,
-    hiddenGlobals: [...(beyondJsdom === true ? NO_GLOBALS : laterGlobalsOf(version)), ...modernGlobalsHidden(apis)],
+    hiddenGlobals: hiddenGlobalsOf(beyondJsdom === true ? NO_GLOBALS : laterGlobalsOf(version), apis),
     // Option modernApis: the names of the web APIs on (#5).
     modernApis: apis,
     // The shape of the CSS rule interfaces (cssom.js CSSOM_SHAPE and ACEMIR_SHAPE), black box
