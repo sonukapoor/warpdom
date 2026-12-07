@@ -11081,3 +11081,33 @@ observer callback now reaches the observers of the running update
 and the targets of those entries; reported observations stay observed
 across the next update; IntersectionObserverEntry's rectangle members are
 DOMRectInit (null is empty, a primitive throws); `1.px` is not a margin.
+
+## 2026-12-07: the dialog element's methods behind modernApis (branch feat/9-dialog, closes #9)
+
+Decision (follows the #5 model; no jsdom has them, parity checked: jsdom
+30 and 31 have only `open` on HTMLDialogElement.prototype): option name
+`dialog`, no new globals; the members returnValue, closedBy, show,
+showModal, close and requestClose are deleted from the prototype when it is
+off (the interface's compat hook). Written from HTML 4.11.4: the dialog
+focusing steps (autofocus dialog, autofocus delegate, first focusable
+descendant, the dialog), the previously focused element restored on close
+when focus is inside or the dialog was modal, close in a task (the window's
+setTimeout, as details' toggle), requestClose's cancelable cancel event.
+Not modelled (documented): top layer, inertness, :modal, beforetoggle and
+toggle (ToggleEvent stays hidden as in jsdom), close requests from
+Escape (browsers ignore untrusted key events too). focus.js exports its focusing steps.
+Review (#417), all fixed with tests: removing a modal dialog makes it not
+modal through a removal hook (hooks.dialogs, null until a modal dialog is
+opened; then one WeakMap lookup per removal), not lazily; the focus
+delegate per HTML (sequentially focusable for a dialog's fallback, shadow
+hosts with delegatesFocus searched, the dialog itself focused when nothing
+is: focus(target, always)); state set before the open attribute changes
+(attribute callbacks see it); DOMString arguments reject symbols;
+showModal() needs a document with a browsing context; requestClose() does
+nothing without one, while a cancel event of it runs, or for a dialog
+opened again by a cancel listener (an opening counter).
+
+Load (bench/load.js, 5 interleaved runs, medians; the machine ran warmer
+than on 2026-12-06): cold load main 39.3 ms, branch 40.5 ms; first window
+3.00 vs 3.07 ms. modern-apis.js loads with the core; if the opt-in APIs
+keep growing, loading it only when modernApis is set is the next step.
