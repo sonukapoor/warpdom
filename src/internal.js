@@ -90,6 +90,9 @@ export const hooks = {
   attribute: null,
   characterData: null,
   removed: null,
+  // A node removed, once a modal dialog was opened (modern-apis.js): those
+  // no longer connected stop being modal.
+  dialogs: null,
   activation: null,
   frames: null,
   slots: null,
@@ -880,6 +883,7 @@ function removeNode(parent, node, quiet) {
   if (focused && focused !== ownerDoc) {
     if (focusAncestors(ods, focused).has(node)) ods.focused = ownerDoc;
   } else ods.focusChainOf = null;
+  if (hooks.dialogs !== null) hooks.dialogs(ownerDoc);
   if (observed(parent)) {
     if (!quiet) hooks.childList(parent, [], [node], prev, next);
     hooks.removed(parent, node);

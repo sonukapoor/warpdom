@@ -10,6 +10,8 @@ import { handlerMembers } from './event-handlers.js';
 import { readMediaQueryList, mediaQueryListMatches } from './cssom.js';
 import { writeAttribute, removeAttributeByName } from './attributes.js';
 import { focus, isFocusableElement } from './focus.js';
+import { webidlString } from './encoding.js';
+import { parseInteger } from './reflect.js';
 
 // (the option's names and the globals of each: window-features.js
 // MODERN_APIS)
@@ -592,21 +594,45 @@ const dialogs = new WeakMap();
 const dialogOf = (el) => {
   let d = dialogs.get(el);
   if (d === undefined)
-    dialogs.set(el, (d = { modal: false, returnValue: '', previouslyFocused: null, requestCloseValue: null }));
+    dialogs.set(
+      el,
+      (d = {
+        modal: false,
+        returnValue: '',
+        previouslyFocused: null,
+        requestCloseValue: null,
+        // (counts the openings: a close request made for one does not close
+        // the next; #417 review)
+        opening: 0,
+        cancelling: false,
+      }),
+    );
   return d;
 };
 const isOpen = (el) => el[S].attrs.get('open') !== undefined;
-// Is modal: removing a dialog makes it not modal (the removing steps). It is
-// found when the dialog is next used, not as it is removed (a dialog
-// removed and inserted again before that stays modal).
-function isModal(el) {
-  const d = dialogOf(el);
-  if (d.modal && (!isOpen(el) || !connected(el))) d.modal = false;
-  return d.modal;
+const isModal = (el) => dialogOf(el).modal && isOpen(el);
+
+// The open modal dialogs of each document: removing a node makes those no
+// longer connected not modal (the dialog removing steps; #417 review).
+const modals = new WeakMap();
+function forgetRemovedModals(doc) {
+  const open = modals.get(doc);
+  if (open === undefined || open.size === 0) return;
+  for (const el of open) {
+    if (connected(el)) continue;
+    dialogOf(el).modal = false;
+    open.delete(el);
+  }
 }
 
 const invalidState = (method, message) =>
   domError(`Failed to execute '${method}' on 'HTMLDialogElement': ${message}`, 'InvalidStateError');
+const domString = (value, what, context) => webidlString(value, what, context);
+const argument = (method, value) =>
+  value === undefined ? null : domString(value, 'parameter 1', `Failed to execute '${method}' on 'HTMLDialogElement'`);
+// (a document with a browsing context: one made by createHTMLDocument has
+// none)
+const isActive = (el) => connected(el) && !el[S].doc[S].noView;
 
 // The focused area, when it is the dialog or in it (shadow-including).
 function focusIsIn(el) {
@@ -619,36 +645,77 @@ function focusIsIn(el) {
   return false;
 }
 
-// The dialog focusing steps: the dialog when it has autofocus, else its
-// first focusable descendant with autofocus, else its first focusable
-// descendant, else the dialog itself.
-function focusDialog(el) {
-  let control = el[S].attrs.get('autofocus') !== undefined ? el : null;
-  let first = null;
-  if (control === null) {
-    for (let n = el[S].first; n !== null && n !== el;) {
-      if (n[S].type === ELEMENT_NODE && isFocusableElement(n)) {
-        if (n[S].attrs.get('autofocus') !== undefined) {
-          control = n;
-          break;
-        }
-        first ??= n;
-      }
-      if (n[S].first) n = n[S].first;
-      else {
-        while (n !== el && n[S].next === null) n = n[S].parent;
-        if (n !== el) n = n[S].next;
-      }
+// The descendants of an element or shadow root, in tree order.
+function* descendants(container) {
+  for (let n = container[S].first; n !== null && n !== container;) {
+    yield n;
+    if (n[S].first) n = n[S].first;
+    else {
+      while (n !== container && n[S].next === null) n = n[S].parent;
+      if (n !== container) n = n[S].next;
     }
   }
-  focus(control ?? first ?? el);
 }
 
+const isElementNode = (n) => n[S].type === ELEMENT_NODE;
+const delegatingRoot = (el) => {
+  const root = el[S].shadowRoot;
+  return root && root[S].delegatesFocus ? root : null;
+};
+function isSequentiallyFocusable(el) {
+  if (!isFocusableElement(el)) return false;
+  const tabindex = el[S].attrs.get('tabindex');
+  const value = tabindex === undefined ? null : parseInteger(tabindex);
+  return value === null || value >= 0;
+}
+// Getting the focusable area of an element: itself, or the focus delegate
+// of a host that delegates focus.
+function focusableArea(el) {
+  if (isFocusableElement(el)) return el;
+  const root = delegatingRoot(el);
+  return root === null ? null : focusDelegate(root, false);
+}
+// The focus delegate (HTML): an autofocus descendant's focusable area, else
+// the first descendant that is focusable (sequentially focusable, for a
+// dialog), or the delegate of a host that delegates focus (#417 review).
+function focusDelegate(whereToLook, dialog) {
+  for (const n of descendants(whereToLook)) {
+    if (!isElementNode(n) || n[S].attrs.get('autofocus') === undefined) continue;
+    const area = focusableArea(n);
+    if (area !== null) return area;
+  }
+  for (const n of descendants(whereToLook)) {
+    if (!isElementNode(n)) continue;
+    if (dialog ? isSequentiallyFocusable(n) : isFocusableElement(n)) return n;
+    const root = delegatingRoot(n);
+    const delegate = root === null ? null : focusDelegate(root, false);
+    if (delegate !== null) return delegate;
+  }
+  return null;
+}
+
+// The dialog focusing steps: the dialog when it has autofocus, else its
+// focus delegate, else the dialog itself, focusable or not.
+function focusDialog(el) {
+  const control = el[S].attrs.get('autofocus') !== undefined ? null : focusDelegate(el, true);
+  if (control !== null) focus(control);
+  else if (isActive(el)) focus(el, true);
+}
+
+// (the state set before the attribute changes, so attribute callbacks see
+// it; #417 review)
 function openDialog(el, modal) {
   const d = dialogOf(el);
-  writeAttribute(el, 'open', '');
   d.modal = modal;
+  d.opening++;
   const doc = el[S].doc;
+  if (modal) {
+    let open = modals.get(doc);
+    if (open === undefined) modals.set(doc, (open = new Set()));
+    open.add(el);
+    hooks.dialogs = forgetRemovedModals;
+  }
+  writeAttribute(el, 'open', '');
   d.previouslyFocused = doc[S].focused && doc[S].focused !== doc ? doc[S].focused : null;
   focusDialog(el);
 }
@@ -660,10 +727,11 @@ function closeDialog(el, result) {
   if (!isOpen(el)) return;
   const wasModal = isModal(el);
   const d = dialogOf(el);
-  removeAttributeByName(el, 'open');
   d.modal = false;
+  modals.get(el[S].doc)?.delete(el);
   if (result !== null) d.returnValue = result;
   d.requestCloseValue = null;
+  removeAttributeByName(el, 'open');
   const previous = d.previouslyFocused;
   d.previouslyFocused = null;
   if (previous !== null && (wasModal || focusIsIn(el))) focus(previous);
@@ -681,7 +749,11 @@ const DIALOG_MEMBERS = {
   },
   set returnValue(value) {
     state(this);
-    dialogOf(this).returnValue = String(value);
+    dialogOf(this).returnValue = domString(
+      value,
+      'The provided value',
+      "Failed to set the 'returnValue' property on 'HTMLDialogElement'",
+    );
   },
   // (closedby, an enumerated attribute; missing or invalid is Auto: close
   // requests for a modal dialog, none otherwise)
@@ -693,7 +765,8 @@ const DIALOG_MEMBERS = {
   },
   set closedBy(value) {
     state(this);
-    writeAttribute(this, 'closedby', String(value));
+    const text = domString(value, 'The provided value', "Failed to set the 'closedBy' property on 'HTMLDialogElement'");
+    writeAttribute(this, 'closedby', text);
   },
   show() {
     state(this);
@@ -716,23 +789,37 @@ const DIALOG_MEMBERS = {
       );
     }
     if (!connected(this)) throw invalidState('showModal', 'The element is not in a Document.');
+    if (this[S].doc[S].noView) throw invalidState('showModal', 'The document is not fully active.');
     openDialog(this, true);
   },
   close(returnValue = undefined) {
     state(this);
-    closeDialog(this, returnValue === undefined ? null : String(returnValue));
+    closeDialog(this, argument('close', returnValue));
   },
   // A close request from script: a cancel event that can be canceled, then
-  // close with the value given.
+  // close with the value given. None for a dialog without a close watcher
+  // (not in an active document), nor while a cancel event of it runs, and
+  // the dialog closed only if it is still the opening the request was made
+  // for (#417 review).
   requestClose(returnValue = undefined) {
     state(this);
-    if (!isOpen(this)) return;
+    const value = argument('requestClose', returnValue);
+    if (!isOpen(this) || !isActive(this)) return;
     const d = dialogOf(this);
-    d.requestCloseValue = returnValue === undefined ? null : String(returnValue);
+    if (d.cancelling) return;
+    d.requestCloseValue = value;
+    const opening = d.opening;
     const window = this[S].doc[S].window;
     const cancel = new (window[S].interfaceObject('Event'))('cancel', { cancelable: true });
-    if (!dispatch(this, cancel)) {
-      d.requestCloseValue = null;
+    let proceed;
+    d.cancelling = true;
+    try {
+      proceed = dispatch(this, cancel);
+    } finally {
+      d.cancelling = false;
+    }
+    if (!proceed || d.opening !== opening || !isOpen(this)) {
+      if (d.opening === opening) d.requestCloseValue = null;
       return;
     }
     closeDialog(this, d.requestCloseValue);

@@ -11095,9 +11095,17 @@ when focus is inside or the dialog was modal, close in a task (the window's
 setTimeout, as details' toggle), requestClose's cancelable cancel event.
 Not modelled (documented): top layer, inertness, :modal, beforetoggle and
 toggle (ToggleEvent stays hidden as in jsdom), close requests from
-Escape (browsers ignore untrusted key events too). Removing a modal dialog
-makes it not modal lazily, when next used (no removal hook added to the
-hot removal path). focus.js exports its focusing steps.
+Escape (browsers ignore untrusted key events too). focus.js exports its focusing steps.
+Review (#417), all fixed with tests: removing a modal dialog makes it not
+modal through a removal hook (hooks.dialogs, null until a modal dialog is
+opened; then one WeakMap lookup per removal), not lazily; the focus
+delegate per HTML (sequentially focusable for a dialog's fallback, shadow
+hosts with delegatesFocus searched, the dialog itself focused when nothing
+is: focus(target, always)); state set before the open attribute changes
+(attribute callbacks see it); DOMString arguments reject symbols;
+showModal() needs a document with a browsing context; requestClose() does
+nothing without one, while a cancel event of it runs, or for a dialog
+opened again by a cancel listener (an opening counter).
 
 Load (bench/load.js, 5 interleaved runs, medians; the machine ran warmer
 than on 2026-12-06): cold load main 39.3 ms, branch 40.5 ms; first window

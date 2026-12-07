@@ -270,14 +270,15 @@ function focusChain(target) {
 }
 
 // The focusing steps (also the dialog focusing steps' last step,
-// modern-apis.js).
-export function focus(target) {
+// modern-apis.js, which focuses the dialog itself when nothing in it is
+// focusable: always).
+export function focus(target, always = false) {
   let area = target;
   const doc = docOf(target);
   const chained = doc[S].window?.[S].compat.frameFocus === true;
   // Getting the focusable area: the document element's is the viewport
   // (before jsdom 30.1.1 it is none), an iframe's its document's.
-  if (!isFocusableArea(area)) area = area === doc.documentElement && !doc[S].noView && chained ? doc : null;
+  if (!always && !isFocusableArea(area)) area = area === doc.documentElement && !doc[S].noView && chained ? doc : null;
   if (area === null) return;
   if (!chained) {
     if (currentFocus(doc) === area) return;

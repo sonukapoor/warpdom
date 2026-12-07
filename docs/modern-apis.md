@@ -139,17 +139,21 @@ The `<dialog>` element exists in every jsdom, with only its `open`
 attribute. The `dialog` option adds its methods:
 
 - **`show()` and `showModal()`** add the `open` attribute and focus the
-  dialog's content: the dialog itself if it has `autofocus`, else its
-  first focusable element with `autofocus`, else its first focusable
-  element, else the dialog. `showModal()` throws an `InvalidStateError` for
-  a dialog that is open but not modal, or not in a document; `show()` throws
-  one for a modal dialog.
+  dialog's content: the dialog itself if it has `autofocus`, else its first
+  focusable element with `autofocus`, else its first element that is
+  focusable with Tab (not `tabindex="-1"`), looking into shadow roots made
+  with `delegatesFocus`, else the dialog itself. `showModal()` throws an
+  `InvalidStateError` for a dialog that is open but not modal, not in a
+  document, or in a document without a window (one from
+  `createHTMLDocument()`); `show()` throws one for a modal dialog.
 - **`close(returnValue)`** removes `open`, sets `returnValue` when one is
   given, puts focus back on the element focused before the dialog opened
   (when focus is in the dialog, or the dialog was modal), and fires
   `close` in a task (`await` a timer, or advance fake timers, to see it).
 - **`requestClose(returnValue)`** fires a `cancel` event that a listener can
-  cancel; unless it is canceled, the dialog closes with that value.
+  cancel; unless it is canceled, the dialog closes with that value. It does
+  nothing for a dialog not in a document with a window, or when called from
+  that dialog's own `cancel` listener.
 - **`closedBy`** reads the `closedby` attribute (`any`, `closerequest` or
   `none`); without a valid one it is `closerequest` for a modal dialog and
   `none` otherwise.
@@ -158,4 +162,4 @@ attribute. The `dialog` option adds its methods:
   or `toggle` events; pressing Escape does not close a dialog (browsers
   ignore key events a script dispatches, which is how user-event and
   Testing Library press keys). A modal dialog removed from the document
-  stops being modal when it is next used.
+  stops being modal.

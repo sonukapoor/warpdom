@@ -145,3 +145,114 @@ test('dialog: focus outside the dialog stays when a non-modal dialog closes (#9)
   d.close();
   assert.equal(doc.activeElement.id, 'outer');
 });
+
+test('dialog: removed and inserted again before its next use, it is no longer modal (#9, #417 review)', () => {
+  const { w, d } = setup();
+  d.showModal();
+  d.remove();
+  w.document.body.append(d);
+  assert.equal(d.closedBy, 'none');
+  d.show();
+  assert.throws(() => d.showModal(), { name: 'InvalidStateError' });
+});
+
+test('dialog: the default focus skips a negative tabindex; autofocus does not (#9, #417 review)', () => {
+  const a = setup('<dialog id="d"><div tabindex="-1" id="neg"></div><button id="ok">OK</button></dialog>');
+  a.d.showModal();
+  assert.equal(a.doc.activeElement.id, 'ok');
+  const b = setup('<dialog id="d"><div tabindex="-1" id="neg" autofocus></div><button id="ok">OK</button></dialog>');
+  b.d.showModal();
+  assert.equal(b.doc.activeElement.id, 'neg');
+});
+
+test('dialog: the focus delegate of a host that delegates focus (#9, #417 review)', () => {
+  const { w, d, doc } = setup('<dialog id="d"><div id="host"></div><button id="later">later</button></dialog>');
+  const root = doc.getElementById('host').attachShadow({ mode: 'open', delegatesFocus: true });
+  root.innerHTML = '<input id="inner">';
+  d.showModal();
+  assert.equal(root.activeElement?.id, 'inner');
+  assert.equal(w.document.activeElement.id, 'host');
+});
+
+test('dialog: with nothing focusable, the dialog itself is focused (#9, #417 review)', () => {
+  for (const html of ['<dialog id="d"><p>text</p></dialog>', '<dialog id="d" autofocus><button>b</button></dialog>']) {
+    const { d, doc } = setup(html);
+    d.showModal();
+    assert.equal(doc.activeElement, d, html);
+  }
+});
+
+test('dialog: attribute callbacks see the final state (#9, #417 review)', () => {
+  const w = on();
+  const seen = [];
+  class XDialog extends w.HTMLDialogElement {
+    static observedAttributes = ['open'];
+    attributeChangedCallback() {
+      seen.push([this.open, this.closedBy, this.returnValue]);
+    }
+  }
+  w.customElements.define('x-dialog', XDialog, { extends: 'dialog' });
+  const d = w.document.createElement('dialog', { is: 'x-dialog' });
+  w.document.body.append(d);
+  d.showModal();
+  d.close('r');
+  assert.deepEqual(seen, [
+    [true, 'closerequest', ''],
+    [false, 'none', 'r'],
+  ]);
+});
+
+test('dialog: string members and arguments reject symbols (#9, #417 review)', () => {
+  const { d } = setup();
+  assert.throws(() => (d.returnValue = Symbol('x')), { name: 'TypeError' });
+  assert.throws(() => (d.closedBy = Symbol('x')), { name: 'TypeError' });
+  d.show();
+  assert.throws(() => d.close(Symbol('x')), { name: 'TypeError' });
+  assert.throws(() => d.requestClose(Symbol('x')), { name: 'TypeError' });
+  assert.equal(d.open, true);
+});
+
+test('dialog: no modal or close request without an active document (#9, #417 review)', async () => {
+  const w = on();
+  const inactive = w.document.implementation.createHTMLDocument('');
+  const d = inactive.createElement('dialog');
+  inactive.body.append(d);
+  assert.throws(() => d.showModal(), { name: 'InvalidStateError' });
+  const detached = w.document.createElement('dialog');
+  let cancels = 0;
+  detached.addEventListener('cancel', () => cancels++);
+  detached.show();
+  detached.requestClose();
+  assert.equal(detached.open, true);
+  assert.equal(cancels, 0);
+});
+
+test('dialog: requestClose() from a cancel listener does nothing (#9, #417 review)', () => {
+  const { d } = setup();
+  d.showModal();
+  let cancels = 0;
+  d.addEventListener('cancel', (e) => {
+    cancels++;
+    d.requestClose('inner');
+    e.preventDefault();
+  });
+  d.requestClose('outer');
+  assert.equal(cancels, 1);
+  assert.equal(d.open, true);
+});
+
+test('dialog: a request does not close a dialog opened again by a cancel listener (#9, #417 review)', () => {
+  const { d } = setup();
+  d.showModal();
+  d.addEventListener(
+    'cancel',
+    () => {
+      d.close();
+      d.showModal();
+    },
+    { once: true },
+  );
+  d.requestClose('x');
+  assert.equal(d.open, true);
+  assert.equal(d.returnValue, '');
+});
