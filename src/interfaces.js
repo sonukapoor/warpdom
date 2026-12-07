@@ -91,6 +91,12 @@ import { BLOB_INTERFACES } from './file-reader.js';
 import { ENCODING_INTERFACES } from './encoding.js';
 import { ABORT_INTERFACES } from './abort.js';
 import { MODERN_ELEMENT_MEMBERS, MODERN_INTERFACES, MODERN_WINDOW_MEMBERS } from './modern-apis.js';
+import {
+  ANIMATABLE_MEMBERS,
+  ANIMATION_INTERFACES,
+  DOCUMENT_ANIMATION_MEMBERS,
+  SHADOW_ROOT_ANIMATION_MEMBERS,
+} from './animations.js';
 import { IFRAME_MEMBERS, IFRAME_ONLY_MEMBERS, WINDOW_FRAME_MEMBERS } from './frames.js';
 import './scripts.js';
 import { STORAGE_INTERFACE, STORAGE_WINDOW_MEMBERS } from './storage.js';
@@ -694,6 +700,7 @@ export const INTERFACES = [
   ...ENCODING_INTERFACES,
   ...ABORT_INTERFACES,
   ...MODERN_INTERFACES,
+  ...ANIMATION_INTERFACES,
   ...URL_INTERFACES,
   STORAGE_INTERFACE,
   TIME_RANGES_INTERFACE,
@@ -903,6 +910,7 @@ export const INTERFACES = [
       GLOBAL_HANDLER_MEMBERS,
       XML_DOCUMENT_MEMBERS,
       XPATH_EVALUATOR_MEMBERS,
+      DOCUMENT_ANIMATION_MEMBERS,
       {
         get defaultView() {
           const s = state(this);
@@ -1340,6 +1348,11 @@ export const INTERFACES = [
     ),
     compat(proto, compat) {
       if (!compat.adoptedSheets) delete proto.adoptedStyleSheets;
+      // (option modernApis, #11)
+      if (!compat.modernApis.has('webAnimations')) {
+        delete proto.timeline;
+        delete proto.getAnimations;
+      }
     },
   },
   { name: 'XMLDocument', parent: 'Document', members: {} },
@@ -1488,10 +1501,13 @@ export const INTERFACES = [
         },
       },
       { onslotchange: GLOBAL_HANDLER_MEMBERS.onslotchange },
+      SHADOW_ROOT_ANIMATION_MEMBERS,
     ),
     compat(proto, compat) {
       if (!compat.treeScopedSheets) delete proto.styleSheets;
       if (!compat.adoptedSheets) delete proto.adoptedStyleSheets;
+      // (option modernApis, #11)
+      if (!compat.modernApis.has('webAnimations')) delete proto.getAnimations;
     },
   },
   {
@@ -1594,8 +1610,13 @@ export const INTERFACES = [
     // (option modernApis, #10)
     compat(proto, compat) {
       if (!compat.modernApis.has('scrollIntoView')) delete proto.scrollIntoView;
+      // (#11)
+      if (!compat.modernApis.has('webAnimations')) {
+        delete proto.animate;
+        delete proto.getAnimations;
+      }
     },
-    members: mix(parentNode, childNode, elementSiblings, ELEMENT_LAYOUT, MODERN_ELEMENT_MEMBERS, {
+    members: mix(parentNode, childNode, elementSiblings, ELEMENT_LAYOUT, MODERN_ELEMENT_MEMBERS, ANIMATABLE_MEMBERS, {
       [Symbol.unscopables]: {
         unscopables: ['slot', 'before', 'after', 'replaceWith', 'remove', 'prepend', 'append', 'replaceChildren'],
       },

@@ -43,7 +43,15 @@ createWindow({ beyondJsdom: 'yes' });
 createWindow({ modernApis: ['matchMeda'] });
 createWindow({ modernApis: true });
 createWindow({
-  modernApis: ['matchMedia', 'ResizeObserver', 'IntersectionObserver', 'dialog', 'scrollIntoView', 'structuredClone'],
+  modernApis: [
+    'matchMedia',
+    'ResizeObserver',
+    'IntersectionObserver',
+    'dialog',
+    'scrollIntoView',
+    'structuredClone',
+    'webAnimations',
+  ],
 });
 
 // XMLHttpRequest is the DOM's.

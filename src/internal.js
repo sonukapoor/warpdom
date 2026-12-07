@@ -120,6 +120,10 @@ export const hooks = {
   // The ResizeObserver and IntersectionObserver steps of the rendering
   // update (modern-apis.js): set once an element was observed.
   renderObservers: null,
+  // Web Animations' "update animations and send events" step of the
+  // rendering update (animations.js): set once an animation needed a
+  // frame; returns whether another frame is due.
+  animations: null,
   // Windows of removed iframes so far (frames.js): while there are none,
   // dispatch does not look for targets whose document is not fully active.
   discardedWindows: 0,
