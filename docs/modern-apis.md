@@ -241,11 +241,14 @@ the window has the Web Animations API, written from the specification:
 - **Time:** `document.timeline.currentTime` is `performance.now()`. As in
   a browser, a play or pause takes effect at the next animation frame
   (`pending` until then, when `ready` resolves). During playback, an
-  animation's `finished` promise resolves, and its `finish` event fires,
-  at the first frame after its end, so `await animation.finished` waits
-  that long in real time. Seeking to the end (`finish()`, or setting
-  `currentTime` or `startTime` past it) resolves `finished` at once (in a
-  microtask), and the `finish` event still waits for the next frame.
+  animation's `finished` promise resolves at the first frame after its
+  end, so `await animation.finished` waits that long in real time; its
+  `finish` event fires one frame later, as in a browser. A seek that
+  puts the animation in the finished state (`finish()`, or setting
+  `currentTime` or `startTime` past the end of a running animation)
+  resolves `finished` at once (in a microtask), and the `finish` event
+  still waits for the next frame. A paused animation stays paused when
+  seeked past its end, and its `finished` promise stays pending.
 - **`getAnimations()`** returns the relevant animations (running, paused,
   or finished and filling), in the order they were made.
 - **No effect on styles:** warpdom does not render, so an animation does

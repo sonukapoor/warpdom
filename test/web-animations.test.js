@@ -389,6 +389,17 @@ test('Web Animations: property-indexed values keep their own spacing (#420 revie
   });
 });
 
+test('Web Animations: explicit offsets space the keyframes between them (#420 review)', () => {
+  const w = on();
+  const offsets = (keyframes) =>
+    element(w)
+      .animate(keyframes)
+      .effect.getKeyframes()
+      .map((frame) => frame.computedOffset);
+  offsets({ opacity: [0, 0.5, 1], offset: [0.8] }).forEach((value, i) => near(value, [0.8, 0.9, 1][i]));
+  offsets({ opacity: [0, 0.5, 1], offset: [0.75, null, 1] }).forEach((value, i) => near(value, [0.75, 0.875, 1][i]));
+});
+
 test('Web Animations: cancel resolves the new ready promise (#420 review)', async () => {
   const w = on();
   const animation = element(w).animate(null, 100);

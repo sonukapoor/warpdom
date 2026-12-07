@@ -434,10 +434,13 @@ function propertyIndexedKeyframes(where, input) {
 // Computed offsets: a keyframe's offset, else the one its property's
 // values gave it (the property-indexed form spaces each property's values
 // on its own: three opacities at 0, 1/2, 1 and four lefts at 0, 1/3, 2/3,
-// 1; #420 review); missing first and last are 0 and 1 (1 for a single
+// 1; #420 review), used only when no keyframe has an explicit offset, so
+// explicit offsets stay anchors and the rest space evenly between them
+// (#420 review); missing first and last are 0 and 1 (1 for a single
 // keyframe), others spaced evenly between their neighbors with offsets.
 function computedOffsets(frames) {
-  const offsets = frames.map((frame) => frame.offset ?? frame.computed ?? null);
+  const explicit = frames.some((frame) => frame.offset !== null);
+  const offsets = frames.map((frame) => (explicit ? frame.offset : (frame.computed ?? null)));
   const n = offsets.length;
   if (n === 0) return offsets;
   if (n === 1) {
