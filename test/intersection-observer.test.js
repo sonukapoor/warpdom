@@ -286,3 +286,74 @@ test('IntersectionObserverEntry: made from its init (#8)', () => {
   assert.throws(() => new w.IntersectionObserverEntry({ ...full, target: {} }), { name: 'TypeError' });
   assert.throws(() => new w.IntersectionObserverEntry({ ...full, time: NaN }), { name: 'TypeError' });
 });
+
+test('IntersectionObserver: a target reported before a reset stays observed (#8, #416 review)', async () => {
+  const w = on();
+  snapshotWindow(w);
+  const [a, b] = [div(w, 'a'), div(w, 'b')];
+  const seen = [];
+  const observer = new w.IntersectionObserver((entries) => seen.push(entries.map((e) => e.target.id)));
+  observer.observe(a);
+  await frame(w);
+  resetWindow(w);
+  observer.observe(b);
+  await frame(w);
+  observer.observe(a);
+  await frame(w);
+  await frame(w);
+  assert.deepEqual(seen, [['a'], ['b']]);
+});
+
+test('IntersectionObserver: top and bottom percentages of rootMargin are of the height, as browsers resolve them (#8, #416 review)', async () => {
+  const w = on();
+  w.innerWidth = 500;
+  w.innerHeight = 400;
+  const bounds = [];
+  new w.IntersectionObserver((entries) => bounds.push(rect(entries[0].rootBounds)), { rootMargin: '10%' }).observe(
+    div(w),
+  );
+  await frame(w);
+  assert.deepEqual(bounds, [['DOMRectReadOnly', -50, -40, 600, 480]]);
+});
+
+test('IntersectionObserver: a reset in a callback reaches the observers of that update (#8, #416 review)', async () => {
+  const w = on();
+  snapshotWindow(w);
+  const [a, b] = [div(w, 'a'), div(w, 'b')];
+  const seen = [];
+  let second;
+  new w.IntersectionObserver(() => {
+    resetWindow(w);
+    seen.push(second.takeRecords().length);
+  }).observe(a);
+  second = new w.IntersectionObserver((entries) => seen.push(entries.map((e) => e.target.id)));
+  second.observe(b);
+  await frame(w);
+  second.observe(b);
+  await frame(w);
+  await frame(w);
+  assert.deepEqual(seen, [0, ['b']]);
+});
+
+test('IntersectionObserverEntry: its rectangles are DOMRectInit dictionaries (#8, #416 review)', () => {
+  const w = on();
+  const init = {
+    time: 0,
+    rootBounds: null,
+    boundingClientRect: null,
+    intersectionRect: {},
+    isIntersecting: false,
+    isVisible: false,
+    intersectionRatio: 0,
+    target: div(w),
+  };
+  assert.deepEqual(rect(new w.IntersectionObserverEntry(init).boundingClientRect), ['DOMRectReadOnly', 0, 0, 0, 0]);
+  for (const member of ['boundingClientRect', 'intersectionRect', 'rootBounds'])
+    assert.throws(() => new w.IntersectionObserverEntry({ ...init, [member]: 5 }), { name: 'TypeError' }, member);
+});
+
+test('IntersectionObserver: a margin token needs digits after its decimal point (#8, #416 review)', () => {
+  const w = on();
+  assert.throws(() => new w.IntersectionObserver(() => {}, { rootMargin: '1.px' }), { name: 'SyntaxError' });
+  assert.equal(new w.IntersectionObserver(() => {}, { rootMargin: '.5%' }).rootMargin, '0.5% 0.5% 0.5% 0.5%');
+});

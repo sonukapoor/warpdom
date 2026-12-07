@@ -137,6 +137,15 @@ function broadcast(window) {
   const epoch = ws.observationEpoch;
   const ready = [...ws.renderObservers].sort((a, b) => a[S].order - b[S].order);
   ws.renderObservers = null;
+  ws.broadcasting = ready;
+  try {
+    deliver(window, ws, ready, epoch);
+  } finally {
+    ws.broadcasting = null;
+  }
+}
+
+function deliver(window, ws, ready, epoch) {
   // The observations to report are taken before any callback runs: one
   // made in a callback reports at the next update (#415 review). An
   // observation made before a per-file reset (an older observationEpoch)
@@ -144,8 +153,10 @@ function broadcast(window) {
   const due = ready.map((observer) => {
     const records = [];
     for (const [target, observation] of observer[S].observations) {
-      if (observation.epoch !== ws.observationEpoch) observer[S].observations.delete(target);
-      else if (!observation.reported) records.push(target, observation);
+      // (a reported one stays observed, as the reset leaves it; #416 review)
+      if (observation.reported) continue;
+      if (observation.epoch === ws.observationEpoch) records.push(target, observation);
+      else observer[S].observations.delete(target);
     }
     return records;
   });
@@ -306,7 +317,7 @@ const construct = (message) => `Failed to construct 'IntersectionObserver': ${me
 
 // Parse a margin (rootMargin, scrollMargin): one to four lengths in px or
 // percentages, as the CSS margin shorthand fills them; none is 0px.
-const MARGIN = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|%)$/i;
+const MARGIN = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(px|%)$/i;
 function parseMargin(name, value) {
   const text = String(value).trim();
   const tokens = text === '' ? ['0px'] : text.split(/[\t\n\f\r ]+/);
@@ -352,8 +363,10 @@ function rootOf(root) {
   );
 }
 
-// The root intersection rectangle grown by rootMargin (percentages of its
-// width for left and right, of its height for top and bottom).
+// The root intersection rectangle grown by rootMargin: percentages of its
+// width for left and right, of its height for top and bottom, as Chromium
+// and Firefox resolve them (the standard's text says the width for all
+// four; #416 review).
 function rootBounds(window, s) {
   let width = 0;
   let height = 0;
@@ -431,11 +444,21 @@ function constructIntersectionEntry(window, self, args) {
       "Failed to construct 'IntersectionObserverEntry': Failed to read the 'target' property from 'IntersectionObserverEntryInit': Failed to convert value to 'Element'.",
     );
   const DOMRectReadOnly = window[S].interfaceObject('DOMRectReadOnly');
+  // A DOMRectInit: null is an empty dictionary, another primitive is not
+  // one (#416 review); rootBounds is nullable.
+  const rectOf = (member, value) => {
+    if (value === null) return DOMRectReadOnly.fromRect({});
+    if (typeof value !== 'object' && typeof value !== 'function')
+      throw new TypeError(
+        `Failed to construct 'IntersectionObserverEntry': Failed to read the '${member}' property from 'IntersectionObserverEntryInit': The provided value is not of type 'DOMRectInit'.`,
+      );
+    return DOMRectReadOnly.fromRect(value);
+  };
   self[S] = {
     time: finiteDouble('time', read.time),
-    rootBounds: read.rootBounds === null ? null : DOMRectReadOnly.fromRect(read.rootBounds),
-    boundingClientRect: DOMRectReadOnly.fromRect(read.boundingClientRect),
-    intersectionRect: DOMRectReadOnly.fromRect(read.intersectionRect),
+    rootBounds: read.rootBounds === null ? null : rectOf('rootBounds', read.rootBounds),
+    boundingClientRect: rectOf('boundingClientRect', read.boundingClientRect),
+    intersectionRect: rectOf('intersectionRect', read.intersectionRect),
     isIntersecting: Boolean(read.isIntersecting),
     isVisible: Boolean(read.isVisible),
     intersectionRatio: finiteDouble('intersectionRatio', read.intersectionRatio),

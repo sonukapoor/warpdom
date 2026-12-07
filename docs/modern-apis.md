@@ -111,7 +111,10 @@ warpdom has no layout, so no element is rendered:
   needs with `new IntersectionObserverEntry({...})`.
 - **`rootBounds`** is the root's area grown by `rootMargin`: the viewport
   (`innerWidth` × `innerHeight`) with no root or a document root, and 0 × 0
-  with an element root. Percentages in `rootMargin` are of that area.
+  with an element root. Percentages in `rootMargin` are of that area's
+  width for left and right and of its height for top and bottom, as
+  Chromium and Firefox resolve them (the standard's text says the width for
+  all four).
 - **When:** at the next rendering update, after the ResizeObservers of that
   update (which come after the `requestAnimationFrame` callbacks). The
   entries of all observers are queued first, then each observer with

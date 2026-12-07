@@ -727,8 +727,11 @@ export function createWindow(options = {}) {
     parentWindow: options.nested?.parent ?? null,
     // The MediaQueryLists of matchMedia (modern-apis.js), once there is one.
     mediaQueryLists: null,
-    // The ResizeObservers with an observation to report (modern-apis.js).
+    // The ResizeObservers and IntersectionObservers with an observation to
+    // report (modern-apis.js), and those of the update running, which a
+    // per-file reset made in a callback also reaches (#416 review).
     renderObservers: null,
+    broadcasting: null,
     // Counts the per-file resets: observations of an earlier file are not
     // reported (modern-apis.js).
     observationEpoch: 0,

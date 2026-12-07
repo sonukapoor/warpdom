@@ -11073,3 +11073,11 @@ Load (bench/load.js, node 22.17.1, 5 interleaved runs, medians of the run
 medians): cold load main 35.9 ms, branch 37.1 ms (main's runs ranged
 34.5-41.1, so within noise); first window 2.69 vs 2.78 ms; next windows
 0.254 vs 0.261 ms.
+Review (#416): rootMargin's top and bottom percentages stay of the root's
+height, as Chromium and Firefox resolve them (the standard's text says
+the width; deliberate, documented, pinned by a test). Fixed: a reset in an
+observer callback now reaches the observers of the running update
+(ws.broadcasting), dropping their unreported observations, queued entries
+and the targets of those entries; reported observations stay observed
+across the next update; IntersectionObserverEntry's rectangle members are
+DOMRectInit (null is empty, a primitive throws); `1.px` is not a margin.

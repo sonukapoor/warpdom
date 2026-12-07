@@ -146,15 +146,25 @@ export function snapshotWindow(window) {
 // The observations not reported yet are dropped, so their observers, if a
 // test keeps them, no longer hold the targets (#415 review); a reported one
 // stays and reports nothing more.
-function forgetResizeObservations(ws) {
-  if (ws.renderObservers) {
-    for (const observer of ws.renderObservers) {
-      const { observations } = observer[S];
-      for (const [target, observation] of observations) if (!observation.reported) observations.delete(target);
-      // (an IntersectionObserver's entries queued and not taken)
-      if (observer[S].queue !== undefined) observer[S].queue = [];
+function forgetObservations(observers) {
+  if (!observers) return;
+  for (const observer of observers) {
+    const { observations } = observer[S];
+    for (const [target, observation] of observations) if (!observation.reported) observations.delete(target);
+    // An IntersectionObserver's entries queued and not taken are dropped,
+    // and their targets with them: those were never reported (#416 review).
+    const { queue } = observer[S];
+    if (queue !== undefined) {
+      for (const entry of queue) observations.delete(entry[S].target);
+      observer[S].queue = [];
     }
   }
+}
+
+function forgetRenderObservations(ws) {
+  forgetObservations(ws.renderObservers);
+  // (and those of the update running, when a callback resets; #416 review)
+  forgetObservations(ws.broadcasting);
   ws.renderObservers = null;
   ws.observationEpoch++;
 }
@@ -164,7 +174,7 @@ function forgetMediaQueryLists(frames) {
   for (const frame of frames) {
     const fs = frame[S];
     fs.mediaQueryLists = null;
-    forgetResizeObservations(fs);
+    forgetRenderObservations(fs);
     forgetMediaQueryLists(fs.childFrames);
     forgetMediaQueryLists(fs.shadowFrames);
   }
@@ -198,7 +208,7 @@ export function resetWindow(window) {
   ws.frames = undefined;
   // (matchMedia's lists of the file before report no more changes)
   ws.mediaQueryLists = null;
-  forgetResizeObservations(ws);
+  forgetRenderObservations(ws);
   clearWindowTimers(window);
   abortWindowRequests(window);
   forgetLastList();
