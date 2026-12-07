@@ -41,6 +41,7 @@ keeps working with the option on: the mock replaces warpdom's.
 |---|---|---|
 | `matchMedia` | `window.matchMedia()`, `MediaQueryList`, `MediaQueryListEvent` | [CSSOM View](https://drafts.csswg.org/cssom-view/#dom-window-matchmedia) |
 | `ResizeObserver` | `ResizeObserver`, `ResizeObserverEntry`, `ResizeObserverSize` | [Resize Observer](https://drafts.csswg.org/resize-observer/) |
+| `IntersectionObserver` | `IntersectionObserver`, `IntersectionObserverEntry` | [Intersection Observer](https://w3c.github.io/IntersectionObserver/) |
 
 ### matchMedia
 
@@ -97,3 +98,36 @@ warpdom has no layout, so every box is 0 × 0:
 - In fast mode (no isolation), observations an earlier test file left
   unreported are dropped.
 
+### IntersectionObserver
+
+warpdom has no layout, so no element is rendered:
+
+- **One entry per observation.** Each observed element reports once, as
+  browsers report an element that is not rendered: `isIntersecting` and
+  `isVisible` are `false`, `intersectionRatio` is 0, and
+  `boundingClientRect` and `intersectionRect` are `DOMRectReadOnly`s of
+  zeros. Nothing is reported after that. A test that needs an element to
+  come into view still mocks `IntersectionObserver`, or makes the entries it
+  needs with `new IntersectionObserverEntry({...})`.
+- **`rootBounds`** is the root's area grown by `rootMargin`: the viewport
+  (`innerWidth` × `innerHeight`) with no root or a document root, and 0 × 0
+  with an element root. Percentages in `rootMargin` are of that area's
+  width for left and right and of its height for top and bottom, as
+  Chromium and Firefox resolve them (the standard's text says the width for
+  all four).
+- **When:** at the next rendering update, after the ResizeObservers of that
+  update (which come after the `requestAnimationFrame` callbacks). The
+  entries of all observers are queued first, then each observer with
+  entries is called, in the order the observers were made; `takeRecords()`
+  takes an observer's queued entries, and that observer is then not
+  called. Errors in callbacks are reported as for ResizeObserver.
+- **Options** are read and checked as the standard says: `rootMargin` and
+  `scrollMargin` take one to four lengths in `px` or `%` (anything else
+  throws a `SyntaxError` `DOMException`) and read back as four
+  (`'0px 0px 0px 0px'`); `threshold` values must be between 0 and 1
+  (`RangeError`) and `thresholds` is sorted; `trackVisibility: true` raises
+  `delay` to at least 100.
+- Observing an element it observes already does nothing; after
+  `unobserve()` or `disconnect()`, observing it again reports it again.
+- In fast mode (no isolation), observations an earlier test file left
+  unreported are dropped.
