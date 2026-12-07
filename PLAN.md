@@ -11182,3 +11182,17 @@ window 2.6 vs 2.7 ms, next windows unchanged (0.26 ms). Recorded as the
 cost of the API. If more modern APIs come, load them through a separate
 entry point or lazily (the note of #417).
 
+Review round 1 (#420): property-indexed values keep each property's own
+spacing as computed offsets; cancel's new ready promise is resolved; an
+effect given to another animation detaches through setEffect (the old
+one updates its finished state); a finish notification queued before a
+per-file reset is dropped, and a reset in a finish listener ends that
+update's event batch; the next wake is scanned once per rendering update
+(a frame with n animations scanned n times before), and an animation
+past its end with its finish unprocessed is due at once; the delay is
+clamped to the timer maximum; a discarded frame drops its animations and
+timer; the timeline setter follows the spec (start time kept, hold time
+dropped, a pending task gets a frame on an active timeline). Tests close
+windows with closeFrames, as the environments' teardown does
+(window.close() does not stop frames or timers).
+

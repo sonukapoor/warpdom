@@ -428,14 +428,16 @@ function propertyIndexedKeyframes(where, input) {
     if (parseEasing(easing) === null) throw keyframesError(where, `'${easing}' is not a valid value for easing`);
   if (easingList.length > 0) frames.forEach((frame, i) => (frame.easing = easingList[i % easingList.length]));
   if (composites.length > 0) frames.forEach((frame, i) => (frame.composite = composites[i % composites.length]));
-  for (const frame of frames) delete frame.computed;
   return frames;
 }
 
-// Computed offsets: missing first and last are 0 and 1 (1 for a single
+// Computed offsets: a keyframe's offset, else the one its property's
+// values gave it (the property-indexed form spaces each property's values
+// on its own: three opacities at 0, 1/2, 1 and four lefts at 0, 1/3, 2/3,
+// 1; #420 review); missing first and last are 0 and 1 (1 for a single
 // keyframe), others spaced evenly between their neighbors with offsets.
 function computedOffsets(frames) {
-  const offsets = frames.map((frame) => frame.offset);
+  const offsets = frames.map((frame) => frame.offset ?? frame.computed ?? null);
   const n = offsets.length;
   if (n === 0) return offsets;
   if (n === 1) {
@@ -482,7 +484,8 @@ function documentTimeline(doc) {
 // script animations; kept until the per-file reset, getAnimations picks
 // the relevant ones), and its animation events waiting for the next
 // rendering update.
-const animationsOf = (ws) => (ws.animations ??= { list: new Set(), events: [], wake: null, clear: null });
+const animationsOf = (ws) =>
+  (ws.animations ??= { list: new Set(), events: [], wake: null, clear: null, updating: false });
 let animationSequence = 0;
 
 const endTime = (animation) => {
@@ -714,15 +717,20 @@ function updateFinishedState(animation, didSeek, synchronously) {
       finishNotification(animation);
     } else if (!s.notifyQueued) {
       s.notifyQueued = true;
+      // (a per-file reset before the microtask drops it: the window's
+      // animations record is not the one it was queued with; #420 review)
+      const record = animationsOf(s.window[S]);
       queueMicrotask(() => {
         if (!s.notifyQueued) return;
         s.notifyQueued = false;
-        finishNotification(animation);
+        if (s.window[S].animations === record) finishNotification(animation);
       });
     }
   }
   if (!finished && s.finished.settled) newPromise(s, 'finished');
-  scheduleWake(s.window);
+  // (the rendering update scans for the next wake once, at its end)
+  const record = s.window[S].animations;
+  if (record === null || !record.updating) scheduleWake(s.window);
 }
 
 function finishNotification(animation) {
@@ -750,7 +758,9 @@ function resetPendingTasks(animation) {
   s.pendingTask = null;
   applyPendingRate(s);
   rejectPromise(s, 'ready', domError('The user aborted a request.', 'AbortError'));
+  // (the new ready promise is a resolved one; #420 review)
   newPromise(s, 'ready');
+  resolvePromise(s, 'ready', animation);
 }
 
 function cancel(animation) {
@@ -823,8 +833,10 @@ function setEffect(animation, effect) {
   const s = animation[S];
   if (effect === s.effect) return;
   if (effect !== null) {
+    // (its old animation loses it, and updates its finished state; #420
+    // review)
     const previous = effect[S].animation;
-    if (previous !== null) previous[S].effect = null;
+    if (previous !== null) setEffect(previous, null);
     effect[S].animation = animation;
   }
   if (s.effect !== null) s.effect[S].animation = null;
@@ -840,11 +852,17 @@ function updateAnimations(window) {
   const record = ws.animations;
   if (record === undefined || record === null) return false;
   ws.animationFrameDue = false;
-  for (const animation of [...record.list]) {
-    const s = animation[S];
-    if (s.pendingTask !== null) runPendingTask(animation);
-    else updateFinishedState(animation, false, false);
+  // (the list is a Set: animations made by the steps below are visited too)
+  record.updating = true;
+  try {
+    for (const animation of record.list) {
+      if (animation[S].pendingTask !== null) runPendingTask(animation);
+      else updateFinishedState(animation, false, false);
+    }
+  } finally {
+    record.updating = false;
   }
+  scheduleWake(window);
   if (record.events.length > 0) {
     const events = record.events.sort((a, b) => {
       const at = a.timelineTime ?? -Infinity;
@@ -854,6 +872,8 @@ function updateAnimations(window) {
     record.events = [];
     const AnimationPlaybackEvent = ws.interfaceObject('AnimationPlaybackEvent');
     for (const e of events) {
+      // (a listener that reset the window ends the batch; #420 review)
+      if (ws.animations !== record) break;
       try {
         dispatch(
           e.animation,
@@ -867,6 +887,8 @@ function updateAnimations(window) {
   return ws.animationFrameDue === true;
 }
 
+const MAX_DELAY = 2147483647;
+
 // A running animation's natural finish: a timer on the realm's global
 // (as the frames' beat is) wakes the window when the earliest one is due.
 function scheduleWake(window) {
@@ -878,7 +900,15 @@ function scheduleWake(window) {
     const s = animation[S];
     if (s.pendingTask !== null || s.startTime === null || s.playbackRate === 0) continue;
     const current = currentTime(animation);
-    if (current === null || playState(animation) !== 'running') continue;
+    if (current === null) continue;
+    const play = playState(animation);
+    // (one past its end whose finish is not yet processed is due now: the
+    // turn that passed the end may have replaced its wake; #420 review)
+    if (play === 'finished' && !s.finished.settled) {
+      due = 0;
+      break;
+    }
+    if (play !== 'running') continue;
     const target = s.playbackRate > 0 ? endTime(animation) : 0;
     const wait = (target - current) / s.playbackRate;
     if (Number.isFinite(wait) && wait < due) due = wait;
@@ -896,7 +926,8 @@ function scheduleWake(window) {
       hooks.animations = updateAnimations;
       requestRendering(window);
     },
-    Math.max(0, Math.ceil(due)),
+    // (at most the timers' maximum: a longer wait is woken again then)
+    Math.min(MAX_DELAY, Math.max(0, Math.ceil(due))),
   );
 }
 
@@ -1218,17 +1249,12 @@ export const ANIMATION_INTERFACES = [
             "Failed to set the 'timeline' property on 'Animation': The provided value is not of type 'AnimationTimeline'.",
           );
         if (value === s.timeline) return;
-        const previous = currentTime(this);
+        // ("setting the timeline of an animation": a resolved start time
+        // is kept, the hold time dropped; a pending task gets a frame on
+        // an active timeline; #420 review)
         s.timeline = value;
-        // (the current time is kept: started animations restart from it)
-        if (previous !== null && s.startTime !== null) {
-          s.startTime = null;
-          s.holdTime = previous;
-          if (s.pendingTask === null && playState(this) !== 'paused') {
-            s.pendingTask = 'play';
-            needFrame(s);
-          }
-        }
+        if (s.startTime !== null) s.holdTime = null;
+        if (s.pendingTask !== null && timelineActive(s)) needFrame(s);
         updateFinishedState(this, false, false);
       },
       get startTime() {

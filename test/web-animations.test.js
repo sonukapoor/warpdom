@@ -78,7 +78,7 @@ test('Web Animations: animate plays; ready, then finished, then the finish event
   assert.deepEqual(order, [['promise'], ['event', 'AnimationPlaybackEvent', 30, 'number']]);
   assert.equal(animation.playState, 'finished');
   assert.equal(animation.currentTime, 30);
-  w.close();
+  closeFrames(w);
 });
 
 test('Web Animations: the timing model (#11)', () => {
@@ -260,7 +260,7 @@ test('Web Animations: pause, play, finish, cancel, reverse and playback rate (#1
   assert.equal(endless.playbackRate, 1);
   // A resolved current time cannot be made unresolved.
   assert.throws(() => (el.animate(null, 100).currentTime = null), { name: 'TypeError' });
-  w.close();
+  closeFrames(w);
 });
 
 test('Web Animations: getAnimations of elements, the document and shadow roots (#11)', () => {
@@ -344,4 +344,165 @@ test('Web Animations: the per-file reset and a close drop animations and their t
   assert.notEqual(w[S].animations.wake, null);
   closeFrames(w);
   assert.equal(w[S].animations.wake, null);
+});
+
+// --- #420 review ---
+
+const frames = async (w, n = 2) => {
+  for (let i = 0; i < n; i++) await new Promise((resolve) => w.requestAnimationFrame(resolve));
+};
+// A promise's value, or 'pending' if it has not settled within ms.
+const within = (promise, ms) =>
+  Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve('pending'), ms))]);
+// The host's setTimeout and clearTimeout, recorded while fn runs.
+async function recordTimers(fn) {
+  const { setTimeout: set, clearTimeout: clear } = globalThis;
+  const log = { set: [], cleared: [] };
+  globalThis.setTimeout = function (callback, delay, ...rest) {
+    const handle = set.call(this, callback, Math.min(delay, 2147483647), ...rest);
+    log.set.push({ handle, delay });
+    return handle;
+  };
+  globalThis.clearTimeout = function (handle) {
+    log.cleared.push(handle);
+    return clear.call(this, handle);
+  };
+  try {
+    await fn(log);
+  } finally {
+    globalThis.setTimeout = set;
+    globalThis.clearTimeout = clear;
+  }
+  return log;
+}
+
+test('Web Animations: property-indexed values keep their own spacing (#420 review)', () => {
+  const w = on();
+  const frames = element(w)
+    .animate({ opacity: [0, 0.5, 1], left: ['0px', '1px', '2px', '3px'] })
+    .effect.getKeyframes();
+  const expected = [0, 1 / 3, 0.5, 2 / 3, 1];
+  assert.equal(frames.length, 5);
+  frames.forEach((frame, i) => {
+    near(frame.computedOffset, expected[i]);
+    assert.equal(frame.offset, null);
+  });
+});
+
+test('Web Animations: cancel resolves the new ready promise (#420 review)', async () => {
+  const w = on();
+  const animation = element(w).animate(null, 100);
+  const ready = animation.ready;
+  animation.cancel();
+  await assert.rejects(ready, { name: 'AbortError' });
+  assert.equal(await within(animation.ready, 200), animation);
+  closeFrames(w);
+});
+
+test('Web Animations: an effect given away settles its old animation (#420 review)', async () => {
+  const w = on();
+  const old = element(w).animate(null, { duration: 10, iterations: Infinity });
+  await old.ready;
+  const next = new w.Animation(old.effect);
+  assert.equal(old.effect, null);
+  assert.equal(next.effect.getTiming().iterations, Infinity);
+  assert.equal(old.playState, 'finished');
+  assert.equal(await within(old.finished, 200), old);
+  closeFrames(w);
+});
+
+test('Web Animations: a finish queued before a reset is dropped (#420 review)', async () => {
+  const w = createWindow({ modernApis: ['webAnimations'], fastFrames: true });
+  snapshotWindow(w);
+  const animation = w.document.body.animate(null, { duration: 100, fill: 'forwards' });
+  await animation.ready;
+  let finished = 0;
+  animation.onfinish = () => finished++;
+  animation.startTime = w.document.timeline.currentTime - 200;
+  resetWindow(w);
+  await frames(w);
+  assert.equal(finished, 0);
+  assert.deepEqual(w.document.getAnimations(), []);
+});
+
+test('Web Animations: a reset in a finish listener stops the events of that update (#420 review)', async () => {
+  const w = createWindow({ modernApis: ['webAnimations'], fastFrames: true });
+  snapshotWindow(w);
+  const first = element(w).animate(null, 10);
+  const second = element(w).animate(null, 10);
+  let calls = 0;
+  first.onfinish = () => resetWindow(w);
+  second.onfinish = () => calls++;
+  first.finish();
+  second.finish();
+  // (a timer: the reset drops the frame callbacks pending)
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(calls, 0);
+});
+
+test('Web Animations: an animation past its end is due at once, not dropped from the wake (#420 review)', async () => {
+  const w = on();
+  const short = element(w).animate(null, 20);
+  const long = element(w).animate(null, 5000);
+  await Promise.all([short.ready, long.ready]);
+  const until = performance.now() + 40;
+  while (performance.now() < until);
+  // (an update in the same turn, with no frame of its own)
+  long.playbackRate = 1;
+  assert.equal(await within(short.finished, 300), short);
+  closeFrames(w);
+});
+
+test('Web Animations: a timeline given to a pending animation starts it (#420 review)', async () => {
+  const w = on();
+  const animation = element(w).animate(null, { duration: 100, timeline: null });
+  await frames(w);
+  assert.equal(animation.pending, true);
+  animation.timeline = w.document.timeline;
+  assert.equal(await within(animation.ready, 300), animation);
+  closeFrames(w);
+});
+
+test('Web Animations: a running animation keeps its start time on a new timeline (#420 review)', async () => {
+  const w = on();
+  const animation = element(w).animate(null, 10000);
+  await animation.ready;
+  const start = animation.startTime;
+  animation.timeline = new w.DocumentTimeline();
+  assert.equal(animation.startTime, start);
+  assert.equal(animation.playState, 'running');
+  assert.equal(animation.pending, false);
+  closeFrames(w);
+});
+
+test('Web Animations: one wake scan per update, a clamped delay, and close and discard clear the timer (#420 review)', async () => {
+  await recordTimers(async (log) => {
+    const w = on();
+    const el = element(w);
+    const animations = [];
+    for (let i = 0; i < 40; i++) animations.push(el.animate(null, 10000 + i));
+    await Promise.all(animations.map((a) => a.ready));
+    // (the update that ran the 40 play tasks armed the wake once)
+    const wakes = log.set.filter((entry) => entry.delay > 1000);
+    assert.ok(wakes.length <= 2, `${wakes.length} wake timers set`);
+    const handle = w[S].animations.wake;
+    assert.ok(handle !== null);
+    closeFrames(w);
+    assert.ok(log.cleared.includes(handle));
+    // A delay past the timer maximum is clamped.
+    const far = on();
+    await element(far).animate(null, 3e9).ready;
+    assert.equal(log.set.at(-1).delay, 2147483647);
+    closeFrames(far);
+    // A removed iframe's window drops its animations and timer.
+    const host = on();
+    const iframe = host.document.body.appendChild(host.document.createElement('iframe'));
+    const inner = iframe.contentWindow;
+    await inner.document.body.animate(null, 10000).ready;
+    const innerWake = inner[S].animations.wake;
+    iframe.remove();
+    assert.equal(inner[S].animations, null);
+    assert.ok(log.cleared.includes(innerWake));
+    closeFrames(host);
+  });
 });
