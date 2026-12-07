@@ -1857,6 +1857,8 @@ const MODERN_APIS = {
   IntersectionObserver: ['IntersectionObserver', 'IntersectionObserverEntry'],
   // (members of HTMLDialogElement only, no globals)
   dialog: [],
+  // (Element.prototype.scrollIntoView only)
+  scrollIntoView: [],
 };
 const MODERN_NAMES = Object.keys(MODERN_APIS);
 // Selections are shared: one Set per combination of names (a frame passes

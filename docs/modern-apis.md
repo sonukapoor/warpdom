@@ -43,6 +43,7 @@ keeps working with the option on: the mock replaces warpdom's.
 | `ResizeObserver` | `ResizeObserver`, `ResizeObserverEntry`, `ResizeObserverSize` | [Resize Observer](https://drafts.csswg.org/resize-observer/) |
 | `IntersectionObserver` | `IntersectionObserver`, `IntersectionObserverEntry` | [Intersection Observer](https://w3c.github.io/IntersectionObserver/) |
 | `dialog` | `show()`, `showModal()`, `close()`, `requestClose()`, `returnValue` and `closedBy` on `HTMLDialogElement` (no new globals) | [HTML](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element) |
+| `scrollIntoView` | `Element.prototype.scrollIntoView()` (no new globals) | [CSSOM View](https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview) |
 
 ### matchMedia
 
@@ -163,3 +164,20 @@ attribute. The `dialog` option adds its methods:
   ignore key events a script dispatches, which is how user-event and
   Testing Library press keys). A modal dialog removed from the document
   stops being modal.
+
+### scrollIntoView
+
+Component libraries call `element.scrollIntoView()` (Radix, Vuetify,
+floating-ui), and jsdom has no such method, so test setups stub it. With
+the `scrollIntoView` option warpdom has it:
+
+- **Nothing scrolls**, as there is no layout: no `scroll` events, and
+  `scrollTop` and `window.scrollY` stay 0. It returns `undefined`, as
+  browsers do.
+- **The argument is checked** as the standard says: a boolean, or an
+  options object whose `behavior` (`auto`, `instant`, `smooth`), `block`
+  and `inline` (`start`, `center`, `end`, `nearest`) and `container`
+  (`all`, `nearest`) must be valid names, or it throws a `TypeError`.
+- A test that spies on it (`vi.spyOn(Element.prototype, 'scrollIntoView')`)
+  works without first assigning a stub.
+
