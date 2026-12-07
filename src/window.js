@@ -728,10 +728,10 @@ export function createWindow(options = {}) {
     // The MediaQueryLists of matchMedia (modern-apis.js), once there is one.
     mediaQueryLists: null,
     // The ResizeObservers with an observation to report (modern-apis.js).
-    resizeObservers: null,
+    renderObservers: null,
     // Counts the per-file resets: observations of an earlier file are not
     // reported (modern-apis.js).
-    resizeEpoch: 0,
+    observationEpoch: 0,
     frameElement: options.nested?.frameElement ?? null,
   };
   // The profile first: interfaces' members can depend on it (variants).

@@ -147,14 +147,16 @@ export function snapshotWindow(window) {
 // test keeps them, no longer hold the targets (#415 review); a reported one
 // stays and reports nothing more.
 function forgetResizeObservations(ws) {
-  if (ws.resizeObservers) {
-    for (const observer of ws.resizeObservers) {
+  if (ws.renderObservers) {
+    for (const observer of ws.renderObservers) {
       const { observations } = observer[S];
       for (const [target, observation] of observations) if (!observation.reported) observations.delete(target);
+      // (an IntersectionObserver's entries queued and not taken)
+      if (observer[S].queue !== undefined) observer[S].queue = [];
     }
   }
-  ws.resizeObservers = null;
-  ws.resizeEpoch++;
+  ws.renderObservers = null;
+  ws.observationEpoch++;
 }
 
 function forgetMediaQueryLists(frames) {

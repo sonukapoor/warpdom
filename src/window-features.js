@@ -314,8 +314,8 @@ function runFrame(window, frames) {
   }
   // (then ResizeObserver's observations are broadcast; a frame made only
   // for them ends the beat)
-  if (hooks.resizeObservers !== null && window[S].resizeObservers !== null) hooks.resizeObservers(window);
-  if (pending.size === 0 && window[S].resizeObservers === null) stopBeat(frames);
+  if (hooks.renderObservers !== null && window[S].renderObservers !== null) hooks.renderObservers(window);
+  if (pending.size === 0 && window[S].renderObservers === null) stopBeat(frames);
 }
 
 const framesOf = (s) =>
@@ -1854,6 +1854,7 @@ const MODERN_APIS = {
   __proto__: null,
   matchMedia: ['MediaQueryList', 'MediaQueryListEvent'],
   ResizeObserver: ['ResizeObserver', 'ResizeObserverEntry', 'ResizeObserverSize'],
+  IntersectionObserver: ['IntersectionObserver', 'IntersectionObserverEntry'],
 };
 const MODERN_NAMES = Object.keys(MODERN_APIS);
 // Selections are shared: one Set per combination of names (a frame passes

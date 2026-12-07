@@ -11047,3 +11047,29 @@ carries the result found when its report ran. MediaQueryListEvent reads
 its init members, inherited ones included. The option's name table moved to window-features.js (MODERN_APIS),
 so modern-apis.js can import requestRendering without an import cycle.
 
+
+## 2026-12-07: IntersectionObserver behind modernApis (branch feat/8-intersection-observer, closes #8)
+
+Decision (follows the approved #5/#7 model; no jsdom has it, so parity
+does not settle it): option name `IntersectionObserver` (globals
+IntersectionObserver, IntersectionObserverEntry). Without layout no element
+is rendered, so each observation reports once, not intersecting (ratios and
+rectangles 0), as browsers report an element that is not rendered, and
+never again. rootBounds is the root's area grown by rootMargin: the
+viewport (innerWidth x innerHeight) for no root or a document root, 0 x 0
+for an element root. The update runs after the ResizeObservers of the same
+rendering update: all entries queued first, then each observer with queued
+entries notified in creation order (takeRecords from another callback takes
+them). Callbacks run in the update itself rather than in a separate
+intersection observer task, so `await` of a rAF promise sees them (as for
+ResizeObserver). Options are read and checked per the IDL (margins 1-4
+px/% tokens, SyntaxError otherwise; thresholds in [0, 1], RangeError,
+sorted; trackVisibility raises delay to 100). IntersectionObserverEntry's
+constructor reads its required init members.
+Shared machinery: ResizeObserver's pending set and epoch became
+`renderObservers` / `observationEpoch` / `hooks.renderObservers`, one
+broadcast for both kinds; the per-file reset also clears queued entries.
+Load (bench/load.js, node 22.17.1, 5 interleaved runs, medians of the run
+medians): cold load main 35.9 ms, branch 37.1 ms (main's runs ranged
+34.5-41.1, so within noise); first window 2.69 vs 2.78 ms; next windows
+0.254 vs 0.261 ms.

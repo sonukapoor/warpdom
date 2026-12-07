@@ -116,7 +116,7 @@ export const hooks = {
   mediaQueries: null,
   // Broadcast ResizeObserver observations (modern-apis.js): set once an
   // element was observed; called at the rendering update.
-  resizeObservers: null,
+  renderObservers: null,
   // Windows of removed iframes so far (frames.js): while there are none,
   // dispatch does not look for targets whose document is not fully active.
   discardedWindows: 0,

@@ -3,9 +3,9 @@
 // feature-detects them takes other paths when they exist, so by default a
 // window has jsdom's set. docs/modern-apis.md says what each does without
 // layout.
-import { S, state, hooks, tooFewArguments, ELEMENT_NODE } from './internal.js';
+import { S, state, hooks, tooFewArguments, domError, ELEMENT_NODE, DOCUMENT_NODE } from './internal.js';
 import { dispatch, eventConstruct, fieldGetters, reportError } from './events.js';
-import { requestRendering } from './window-features.js';
+import { requestRendering, windowNow } from './window-features.js';
 import { handlerMembers } from './event-handlers.js';
 import { readMediaQueryList, mediaQueryListMatches } from './cssom.js';
 
@@ -114,60 +114,89 @@ const BOXES = new Set(['content-box', 'border-box', 'device-pixel-content-box'])
 let observers = 0;
 
 const isElement = (value) => value?.[S]?.type === ELEMENT_NODE;
-function elementArgument(method, target) {
+function elementArgument(observer, method, target) {
   if (!isElement(target))
-    throw new TypeError(`Failed to execute '${method}' on 'ResizeObserver': parameter 1 is not of type 'Element'.`);
+    throw new TypeError(`Failed to execute '${method}' on '${observer}': parameter 1 is not of type 'Element'.`);
 }
 
 // An observer with an observation not reported yet waits in its window's
-// set until the next update.
+// set until the next update (ResizeObserver and IntersectionObserver).
 function pending(observer) {
   const s = observer[S];
   const ws = s.window[S];
-  (ws.resizeObservers ??= new Set()).add(observer);
-  hooks.resizeObservers = broadcast;
+  (ws.renderObservers ??= new Set()).add(observer);
+  hooks.renderObservers = broadcast;
   requestRendering(s.window);
 }
 
-// Broadcast active observations: one callback per observer with entries
-// for its observations not reported yet.
+// The rendering update's observer steps: ResizeObservers broadcast their
+// active observations, then IntersectionObservers queue their entries and
+// are notified, each kind in the order its observers were made.
 function broadcast(window) {
   const ws = window[S];
-  const ready = [...ws.resizeObservers].sort((a, b) => a[S].order - b[S].order);
-  ws.resizeObservers = null;
+  const epoch = ws.observationEpoch;
+  const ready = [...ws.renderObservers].sort((a, b) => a[S].order - b[S].order);
+  ws.renderObservers = null;
   // The observations to report are taken before any callback runs: one
   // made in a callback reports at the next update (#415 review). An
-  // observation made before a per-file reset (an older resizeEpoch) is
-  // dropped.
+  // observation made before a per-file reset (an older observationEpoch)
+  // is dropped.
   const due = ready.map((observer) => {
     const records = [];
     for (const [target, observation] of observer[S].observations) {
-      if (observation.epoch !== ws.resizeEpoch) observer[S].observations.delete(target);
+      if (observation.epoch !== ws.observationEpoch) observer[S].observations.delete(target);
       else if (!observation.reported) records.push(target, observation);
     }
     return records;
   });
+  // (still observed, and not by an observe() made in a callback before, nor
+  // reset since; #415 review)
+  const current = (s, target, observation) =>
+    s.observations.get(target) === observation && !observation.reported && observation.epoch === ws.observationEpoch;
   for (let o = 0; o < ready.length; o++) {
     const observer = ready[o];
     const s = observer[S];
+    if (s.queue !== undefined) continue;
     const records = due[o];
     const entries = [];
     for (let i = 0; i < records.length; i += 2) {
-      const target = records[i];
-      const observation = records[i + 1];
-      // (unobserve(), disconnect(), a new observe() or a reset in a
-      // callback before; #415 review)
-      if (s.observations.get(target) !== observation || observation.reported || observation.epoch !== ws.resizeEpoch)
-        continue;
-      observation.reported = true;
-      entries.push(newEntry(window, target));
+      if (!current(s, records[i], records[i + 1])) continue;
+      records[i + 1].reported = true;
+      entries.push(newEntry(window, records[i]));
     }
-    if (entries.length === 0) continue;
-    try {
-      s.callback.call(observer, entries, observer);
-    } catch (error) {
-      reportError(window, error);
+    if (entries.length > 0) notify(window, observer, entries);
+  }
+  // Update intersection observations (all queued first, then each observer
+  // notified with what is still queued: a callback can take another's
+  // records).
+  let time = 0;
+  for (let o = 0; o < ready.length; o++) {
+    const s = ready[o][S];
+    if (s.queue === undefined) continue;
+    const records = due[o];
+    for (let i = 0; i < records.length; i += 2) {
+      if (!current(s, records[i], records[i + 1])) continue;
+      records[i + 1].reported = true;
+      if (time === 0) time = windowNow(window);
+      s.queue.push(newIntersectionEntry(window, s, records[i], time));
     }
+  }
+  for (let o = 0; o < ready.length; o++) {
+    const s = ready[o][S];
+    if (s.queue === undefined || s.queue.length === 0) continue;
+    const entries = s.queue;
+    s.queue = [];
+    // (a reset in a callback before drops what was queued)
+    if (ws.observationEpoch !== epoch) continue;
+    notify(window, ready[o], entries);
+  }
+}
+
+function notify(window, observer, entries) {
+  try {
+    observer[S].callback.call(observer, entries, observer);
+  } catch (error) {
+    reportError(window, error);
   }
 }
 
@@ -205,7 +234,7 @@ const RESIZE_OBSERVER_INTERFACES = [
       observe(target, options = undefined) {
         const s = state(this);
         if (arguments.length === 0) tooFewArguments('ResizeObserver', 'observe', 1, 0);
-        elementArgument('observe', target);
+        elementArgument('ResizeObserver', 'observe', target);
         const box = options?.box === undefined ? 'content-box' : String(options.box);
         if (!BOXES.has(box))
           throw new TypeError(
@@ -214,13 +243,13 @@ const RESIZE_OBSERVER_INTERFACES = [
         // (observing a target again replaces its observation, which then
         // reports again)
         s.observations.delete(target);
-        s.observations.set(target, { box, reported: false, epoch: s.window[S].resizeEpoch });
+        s.observations.set(target, { box, reported: false, epoch: s.window[S].observationEpoch });
         pending(this);
       },
       unobserve(target) {
         const s = state(this);
         if (arguments.length === 0) tooFewArguments('ResizeObserver', 'unobserve', 1, 0);
-        elementArgument('unobserve', target);
+        elementArgument('ResizeObserver', 'unobserve', target);
         s.observations.delete(target);
       },
       disconnect() {
@@ -260,6 +289,271 @@ const RESIZE_OBSERVER_INTERFACES = [
         return 0;
       },
     },
+  },
+];
+
+// --- IntersectionObserver (Intersection Observer) ----------------------------------------------
+//
+// Without layout no element is rendered, so each observation reports once,
+// not intersecting (every rectangle and ratio 0), as browsers report an
+// element that is not rendered, and never again. rootBounds is the root's
+// area grown by rootMargin: the viewport (innerWidth x innerHeight) for no
+// root or a document root, 0 x 0 for an element root. Entries are queued
+// and the observers notified at the rendering update, after the
+// ResizeObservers.
+
+const construct = (message) => `Failed to construct 'IntersectionObserver': ${message}`;
+
+// Parse a margin (rootMargin, scrollMargin): one to four lengths in px or
+// percentages, as the CSS margin shorthand fills them; none is 0px.
+const MARGIN = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|%)$/i;
+function parseMargin(name, value) {
+  const text = String(value).trim();
+  const tokens = text === '' ? ['0px'] : text.split(/[\t\n\f\r ]+/);
+  if (tokens.length > 4) throw domError(construct(`${name} must be specified in pixels or percent.`), 'SyntaxError');
+  const margin = tokens.map((token) => {
+    const match = MARGIN.exec(token);
+    if (match === null) throw domError(construct(`${name} must be specified in pixels or percent.`), 'SyntaxError');
+    return { value: Number(match[1]), percent: match[2] === '%' };
+  });
+  const [top, right = top, bottom = top, left = right] = margin;
+  return [top, right, bottom, left];
+}
+
+const serializeMargin = (margin) => margin.map((m) => `${m.value}${m.percent ? '%' : 'px'}`).join(' ');
+
+function thresholdsOf(value) {
+  let list;
+  if (value === undefined) list = [0];
+  else if (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof value[Symbol.iterator] === 'function'
+  )
+    list = Array.from(value, Number);
+  else list = [Number(value)];
+  for (const threshold of list) {
+    if (!Number.isFinite(threshold)) throw new TypeError(construct('The provided double value is non-finite.'));
+    if (threshold < 0 || threshold > 1)
+      throw new RangeError(construct('Threshold values must be numbers between 0 and 1'));
+  }
+  if (list.length === 0) list.push(0);
+  return Object.freeze(list.sort((a, b) => a - b));
+}
+
+function rootOf(root) {
+  if (root === undefined || root === null) return null;
+  const type = root?.[S]?.type;
+  if (type === ELEMENT_NODE || type === DOCUMENT_NODE) return root;
+  throw new TypeError(
+    construct(
+      "Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.",
+    ),
+  );
+}
+
+// The root intersection rectangle grown by rootMargin (percentages of its
+// width for left and right, of its height for top and bottom).
+function rootBounds(window, s) {
+  let width = 0;
+  let height = 0;
+  if (s.root === null || s.root[S].type === DOCUMENT_NODE) {
+    const view = s.root === null ? window : (s.root.defaultView ?? null);
+    if (view !== null) {
+      const host = hostOf(view);
+      width = Number(host.innerWidth);
+      height = Number(host.innerHeight);
+    }
+  }
+  const [top, right, bottom, left] = s.rootMargin.map((m, i) => {
+    if (!m.percent) return m.value;
+    return (m.value / 100) * (i % 2 === 0 ? height : width);
+  });
+  // (0 - x: a margin of 0 gives 0, not -0)
+  return newRect(window, 0 - left, 0 - top, width + left + right, height + top + bottom);
+}
+
+const newRect = (window, x, y, width, height) =>
+  new (window[S].interfaceObject('DOMRectReadOnly'))(x, y, width, height);
+
+function newIntersectionEntry(window, s, target, time) {
+  const entry = Object.create(window[S].protos.IntersectionObserverEntry);
+  entry[S] = {
+    time,
+    rootBounds: rootBounds(window, s),
+    boundingClientRect: newRect(window, 0, 0, 0, 0),
+    intersectionRect: newRect(window, 0, 0, 0, 0),
+    isIntersecting: false,
+    isVisible: false,
+    intersectionRatio: 0,
+    target,
+  };
+  return entry;
+}
+
+// IntersectionObserverEntryInit: every member required, read in the
+// dictionary's (lexicographic) order.
+const ENTRY_INIT_MEMBERS = [
+  'boundingClientRect',
+  'intersectionRatio',
+  'intersectionRect',
+  'isIntersecting',
+  'isVisible',
+  'rootBounds',
+  'target',
+  'time',
+];
+
+function finiteDouble(member, value) {
+  const number = Number(value);
+  if (!Number.isFinite(number))
+    throw new TypeError(
+      `Failed to construct 'IntersectionObserverEntry': Failed to read the '${member}' property from 'IntersectionObserverEntryInit': The provided double value is non-finite.`,
+    );
+  return number;
+}
+
+function constructIntersectionEntry(window, self, args) {
+  if (args.length === 0)
+    throw new TypeError("Failed to construct 'IntersectionObserverEntry': 1 argument required, but only 0 present.");
+  const init = args[0] ?? {};
+  const read = {};
+  for (const member of ENTRY_INIT_MEMBERS) {
+    const value = init[member];
+    if (value === undefined)
+      throw new TypeError(
+        `Failed to construct 'IntersectionObserverEntry': Failed to read the '${member}' property from 'IntersectionObserverEntryInit': Required member is undefined.`,
+      );
+    read[member] = value;
+  }
+  if (!isElement(read.target))
+    throw new TypeError(
+      "Failed to construct 'IntersectionObserverEntry': Failed to read the 'target' property from 'IntersectionObserverEntryInit': Failed to convert value to 'Element'.",
+    );
+  const DOMRectReadOnly = window[S].interfaceObject('DOMRectReadOnly');
+  self[S] = {
+    time: finiteDouble('time', read.time),
+    rootBounds: read.rootBounds === null ? null : DOMRectReadOnly.fromRect(read.rootBounds),
+    boundingClientRect: DOMRectReadOnly.fromRect(read.boundingClientRect),
+    intersectionRect: DOMRectReadOnly.fromRect(read.intersectionRect),
+    isIntersecting: Boolean(read.isIntersecting),
+    isVisible: Boolean(read.isVisible),
+    intersectionRatio: finiteDouble('intersectionRatio', read.intersectionRatio),
+    target: read.target,
+  };
+  return self;
+}
+
+const entryGetter = (name) =>
+  Object.getOwnPropertyDescriptor(
+    {
+      get [name]() {
+        return state(this)[name];
+      },
+    },
+    name,
+  );
+
+const INTERSECTION_OBSERVER_INTERFACES = [
+  {
+    name: 'IntersectionObserver',
+    construct: (window, self, args) => {
+      if (args.length === 0) throw new TypeError(construct('1 argument required, but only 0 present.'));
+      if (typeof args[0] !== 'function') throw new TypeError(construct("parameter 1 is not of type 'Function'."));
+      const options = args[1] ?? {};
+      if (typeof options !== 'object' && typeof options !== 'function')
+        throw new TypeError(construct("The provided value is not of type 'IntersectionObserverInit'."));
+      // (the dictionary's members in lexicographic order)
+      const delayOption = options.delay;
+      const root = rootOf(options.root);
+      const rootMargin = parseMargin('rootMargin', options.rootMargin === undefined ? '0px' : options.rootMargin);
+      const scrollMargin = parseMargin(
+        'scrollMargin',
+        options.scrollMargin === undefined ? '0px' : options.scrollMargin,
+      );
+      const thresholds = thresholdsOf(options.threshold);
+      const trackVisibility = Boolean(options.trackVisibility);
+      let delay = delayOption === undefined ? 0 : Number(delayOption) | 0;
+      if (trackVisibility && delay < 100) delay = 100;
+      self[S] = {
+        window,
+        callback: args[0],
+        observations: new Map(),
+        order: observers++,
+        queue: [],
+        root,
+        rootMargin,
+        rootMarginText: serializeMargin(rootMargin),
+        scrollMarginText: serializeMargin(scrollMargin),
+        thresholds,
+        delay,
+        trackVisibility,
+      };
+      return self;
+    },
+    members: {
+      get root() {
+        return state(this).root;
+      },
+      get rootMargin() {
+        return state(this).rootMarginText;
+      },
+      get scrollMargin() {
+        return state(this).scrollMarginText;
+      },
+      get thresholds() {
+        return state(this).thresholds;
+      },
+      get delay() {
+        return state(this).delay;
+      },
+      get trackVisibility() {
+        return state(this).trackVisibility;
+      },
+      observe(target) {
+        const s = state(this);
+        if (arguments.length === 0) tooFewArguments('IntersectionObserver', 'observe', 1, 0);
+        elementArgument('IntersectionObserver', 'observe', target);
+        // (a target observed already is left as it is)
+        if (s.observations.has(target)) return;
+        s.observations.set(target, { reported: false, epoch: s.window[S].observationEpoch });
+        pending(this);
+      },
+      unobserve(target) {
+        const s = state(this);
+        if (arguments.length === 0) tooFewArguments('IntersectionObserver', 'unobserve', 1, 0);
+        elementArgument('IntersectionObserver', 'unobserve', target);
+        s.observations.delete(target);
+      },
+      disconnect() {
+        state(this).observations.clear();
+      },
+      takeRecords() {
+        const s = state(this);
+        const records = s.queue;
+        s.queue = [];
+        return records;
+      },
+    },
+  },
+  {
+    name: 'IntersectionObserverEntry',
+    construct: constructIntersectionEntry,
+    members: Object.defineProperties(
+      {},
+      Object.fromEntries(
+        [
+          'time',
+          'rootBounds',
+          'boundingClientRect',
+          'intersectionRect',
+          'isIntersecting',
+          'isVisible',
+          'intersectionRatio',
+          'target',
+        ].map((name) => [name, entryGetter(name)]),
+      ),
+    ),
   },
 ];
 
@@ -312,4 +606,5 @@ export const MODERN_INTERFACES = [
     members: fieldGetters(MEDIA_QUERY_LIST_EVENT_FIELDS),
   },
   ...RESIZE_OBSERVER_INTERFACES,
+  ...INTERSECTION_OBSERVER_INTERFACES,
 ];
