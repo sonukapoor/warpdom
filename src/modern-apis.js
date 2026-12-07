@@ -3,11 +3,13 @@
 // feature-detects them takes other paths when they exist, so by default a
 // window has jsdom's set. docs/modern-apis.md says what each does without
 // layout.
-import { S, state, hooks, tooFewArguments, domError, ELEMENT_NODE, DOCUMENT_NODE } from './internal.js';
+import { S, state, hooks, tooFewArguments, domError, connected, ELEMENT_NODE, DOCUMENT_NODE } from './internal.js';
 import { dispatch, eventConstruct, fieldGetters, reportError } from './events.js';
 import { requestRendering, windowNow } from './window-features.js';
 import { handlerMembers } from './event-handlers.js';
 import { readMediaQueryList, mediaQueryListMatches } from './cssom.js';
+import { writeAttribute, removeAttributeByName } from './attributes.js';
+import { focus, isFocusableElement } from './focus.js';
 
 // (the option's names and the globals of each: window-features.js
 // MODERN_APIS)
@@ -580,6 +582,175 @@ const INTERSECTION_OBSERVER_INTERFACES = [
   },
 ];
 
+// --- The dialog element (HTML 4.11.4) ---------------------------------------------------------
+//
+// show(), showModal(), close() and requestClose(), with returnValue and
+// closedBy. Without a top layer or rendering, a modal dialog does not make
+// the rest of the document inert and matches no :modal; no toggle events.
+// Each dialog's state is kept here, made when it is first opened or read.
+const dialogs = new WeakMap();
+const dialogOf = (el) => {
+  let d = dialogs.get(el);
+  if (d === undefined)
+    dialogs.set(el, (d = { modal: false, returnValue: '', previouslyFocused: null, requestCloseValue: null }));
+  return d;
+};
+const isOpen = (el) => el[S].attrs.get('open') !== undefined;
+// Is modal: removing a dialog makes it not modal (the removing steps). It is
+// found when the dialog is next used, not as it is removed (a dialog
+// removed and inserted again before that stays modal).
+function isModal(el) {
+  const d = dialogOf(el);
+  if (d.modal && (!isOpen(el) || !connected(el))) d.modal = false;
+  return d.modal;
+}
+
+const invalidState = (method, message) =>
+  domError(`Failed to execute '${method}' on 'HTMLDialogElement': ${message}`, 'InvalidStateError');
+
+// The focused area, when it is the dialog or in it (shadow-including).
+function focusIsIn(el) {
+  const doc = el[S].doc;
+  for (let n = doc[S].focused; n && n !== doc;) {
+    if (n === el) return true;
+    const s = n[S];
+    n = s.parent ?? (s.shadow ? s.host : null);
+  }
+  return false;
+}
+
+// The dialog focusing steps: the dialog when it has autofocus, else its
+// first focusable descendant with autofocus, else its first focusable
+// descendant, else the dialog itself.
+function focusDialog(el) {
+  let control = el[S].attrs.get('autofocus') !== undefined ? el : null;
+  let first = null;
+  if (control === null) {
+    for (let n = el[S].first; n !== null && n !== el;) {
+      if (n[S].type === ELEMENT_NODE && isFocusableElement(n)) {
+        if (n[S].attrs.get('autofocus') !== undefined) {
+          control = n;
+          break;
+        }
+        first ??= n;
+      }
+      if (n[S].first) n = n[S].first;
+      else {
+        while (n !== el && n[S].next === null) n = n[S].parent;
+        if (n !== el) n = n[S].next;
+      }
+    }
+  }
+  focus(control ?? first ?? el);
+}
+
+function openDialog(el, modal) {
+  const d = dialogOf(el);
+  writeAttribute(el, 'open', '');
+  d.modal = modal;
+  const doc = el[S].doc;
+  d.previouslyFocused = doc[S].focused && doc[S].focused !== doc ? doc[S].focused : null;
+  focusDialog(el);
+}
+
+// Close the dialog: the open attribute removed, the result kept, focus
+// back where it was (when it is in the dialog, or the dialog was modal),
+// and a close event in a task.
+function closeDialog(el, result) {
+  if (!isOpen(el)) return;
+  const wasModal = isModal(el);
+  const d = dialogOf(el);
+  removeAttributeByName(el, 'open');
+  d.modal = false;
+  if (result !== null) d.returnValue = result;
+  d.requestCloseValue = null;
+  const previous = d.previouslyFocused;
+  d.previouslyFocused = null;
+  if (previous !== null && (wasModal || focusIsIn(el))) focus(previous);
+  const window = el[S].doc[S].window;
+  if (!window) return;
+  window[S].setTimeout(() => dispatch(el, new (window[S].interfaceObject('Event'))('close')), 0);
+}
+
+const CLOSED_BY = new Set(['any', 'closerequest', 'none']);
+
+const DIALOG_MEMBERS = {
+  get returnValue() {
+    state(this);
+    return dialogOf(this).returnValue;
+  },
+  set returnValue(value) {
+    state(this);
+    dialogOf(this).returnValue = String(value);
+  },
+  // (closedby, an enumerated attribute; missing or invalid is Auto: close
+  // requests for a modal dialog, none otherwise)
+  get closedBy() {
+    state(this);
+    const value = this[S].attrs.get('closedby')?.toLowerCase();
+    if (CLOSED_BY.has(value)) return value;
+    return isModal(this) ? 'closerequest' : 'none';
+  },
+  set closedBy(value) {
+    state(this);
+    writeAttribute(this, 'closedby', String(value));
+  },
+  show() {
+    state(this);
+    if (isOpen(this)) {
+      if (!isModal(this)) return;
+      throw invalidState(
+        'show',
+        'The dialog is already open as a modal dialog, and therefore cannot be opened as a non-modal dialog.',
+      );
+    }
+    openDialog(this, false);
+  },
+  showModal() {
+    state(this);
+    if (isOpen(this)) {
+      if (isModal(this)) return;
+      throw invalidState(
+        'showModal',
+        "The element already has an 'open' attribute, and therefore cannot be opened modally.",
+      );
+    }
+    if (!connected(this)) throw invalidState('showModal', 'The element is not in a Document.');
+    openDialog(this, true);
+  },
+  close(returnValue = undefined) {
+    state(this);
+    closeDialog(this, returnValue === undefined ? null : String(returnValue));
+  },
+  // A close request from script: a cancel event that can be canceled, then
+  // close with the value given.
+  requestClose(returnValue = undefined) {
+    state(this);
+    if (!isOpen(this)) return;
+    const d = dialogOf(this);
+    d.requestCloseValue = returnValue === undefined ? null : String(returnValue);
+    const window = this[S].doc[S].window;
+    const cancel = new (window[S].interfaceObject('Event'))('cancel', { cancelable: true });
+    if (!dispatch(this, cancel)) {
+      d.requestCloseValue = null;
+      return;
+    }
+    closeDialog(this, d.requestCloseValue);
+  },
+};
+
+const DIALOG_INTERFACES = [
+  {
+    name: 'HTMLDialogElement',
+    parent: 'HTMLElement',
+    members: DIALOG_MEMBERS,
+    compat(proto, compat) {
+      if (compat.modernApis.has('dialog')) return;
+      for (const name of Object.keys(DIALOG_MEMBERS)) delete proto[name];
+    },
+  },
+];
+
 const MEDIA_QUERY_LIST_EVENT_FIELDS = { media: '', matches: false };
 const constructMediaQueryListEvent = eventConstruct('MediaQueryListEvent', MEDIA_QUERY_LIST_EVENT_FIELDS);
 // MediaQueryListEventInit: media a DOMString ('' when missing), matches a
@@ -630,4 +801,5 @@ export const MODERN_INTERFACES = [
   },
   ...RESIZE_OBSERVER_INTERFACES,
   ...INTERSECTION_OBSERVER_INTERFACES,
+  ...DIALOG_INTERFACES,
 ];

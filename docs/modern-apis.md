@@ -42,6 +42,7 @@ keeps working with the option on: the mock replaces warpdom's.
 | `matchMedia` | `window.matchMedia()`, `MediaQueryList`, `MediaQueryListEvent` | [CSSOM View](https://drafts.csswg.org/cssom-view/#dom-window-matchmedia) |
 | `ResizeObserver` | `ResizeObserver`, `ResizeObserverEntry`, `ResizeObserverSize` | [Resize Observer](https://drafts.csswg.org/resize-observer/) |
 | `IntersectionObserver` | `IntersectionObserver`, `IntersectionObserverEntry` | [Intersection Observer](https://w3c.github.io/IntersectionObserver/) |
+| `dialog` | `show()`, `showModal()`, `close()`, `requestClose()`, `returnValue` and `closedBy` on `HTMLDialogElement` (no new globals) | [HTML](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element) |
 
 ### matchMedia
 
@@ -131,3 +132,30 @@ warpdom has no layout, so no element is rendered:
   `unobserve()` or `disconnect()`, observing it again reports it again.
 - In fast mode (no isolation), observations an earlier test file left
   unreported are dropped.
+
+### dialog
+
+The `<dialog>` element exists in every jsdom, with only its `open`
+attribute. The `dialog` option adds its methods:
+
+- **`show()` and `showModal()`** add the `open` attribute and focus the
+  dialog's content: the dialog itself if it has `autofocus`, else its
+  first focusable element with `autofocus`, else its first focusable
+  element, else the dialog. `showModal()` throws an `InvalidStateError` for
+  a dialog that is open but not modal, or not in a document; `show()` throws
+  one for a modal dialog.
+- **`close(returnValue)`** removes `open`, sets `returnValue` when one is
+  given, puts focus back on the element focused before the dialog opened
+  (when focus is in the dialog, or the dialog was modal), and fires
+  `close` in a task (`await` a timer, or advance fake timers, to see it).
+- **`requestClose(returnValue)`** fires a `cancel` event that a listener can
+  cancel; unless it is canceled, the dialog closes with that value.
+- **`closedBy`** reads the `closedby` attribute (`any`, `closerequest` or
+  `none`); without a valid one it is `closerequest` for a modal dialog and
+  `none` otherwise.
+- **Limits:** there is no top layer, so a modal dialog does not make the
+  rest of the page inert, and `:modal` matches nothing; no `beforetoggle`
+  or `toggle` events; pressing Escape does not close a dialog (browsers
+  ignore key events a script dispatches, which is how user-event and
+  Testing Library press keys). A modal dialog removed from the document
+  stops being modal when it is next used.

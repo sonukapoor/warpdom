@@ -1855,6 +1855,8 @@ const MODERN_APIS = {
   matchMedia: ['MediaQueryList', 'MediaQueryListEvent'],
   ResizeObserver: ['ResizeObserver', 'ResizeObserverEntry', 'ResizeObserverSize'],
   IntersectionObserver: ['IntersectionObserver', 'IntersectionObserverEntry'],
+  // (members of HTMLDialogElement only, no globals)
+  dialog: [],
 };
 const MODERN_NAMES = Object.keys(MODERN_APIS);
 // Selections are shared: one Set per combination of names (a frame passes

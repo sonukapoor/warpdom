@@ -269,8 +269,9 @@ function focusChain(target) {
   }
 }
 
-// The focusing steps.
-function focus(target) {
+// The focusing steps (also the dialog focusing steps' last step,
+// modern-apis.js).
+export function focus(target) {
   let area = target;
   const doc = docOf(target);
   const chained = doc[S].window?.[S].compat.frameFocus === true;
