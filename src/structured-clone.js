@@ -25,12 +25,26 @@ const BIGINT_VALUE = BigInt.prototype.valueOf;
 const SYMBOL_VALUE = Symbol.prototype.valueOf;
 const DATE_TIME = Date.prototype.getTime;
 const REGEXP_SOURCE = getter(RegExp.prototype, 'source');
+const REGEXP_FLAGS = getter(RegExp.prototype, 'flags');
+// Buffer and view metadata through the intrinsic getters, not properties a
+// value can shadow with its own.
 const BUFFER_LENGTH = getter(ArrayBuffer.prototype, 'byteLength');
+const BUFFER_RESIZABLE = getter(ArrayBuffer.prototype, 'resizable');
+const BUFFER_MAX_LENGTH = getter(ArrayBuffer.prototype, 'maxByteLength');
+const BUFFER_DETACHED = getter(ArrayBuffer.prototype, 'detached');
+const BUFFER_TRANSFER = ArrayBuffer.prototype.transfer;
+const TYPED_ARRAY = Object.getPrototypeOf(Uint8Array.prototype);
+const VIEW_BUFFER = getter(TYPED_ARRAY, 'buffer');
+const VIEW_OFFSET = getter(TYPED_ARRAY, 'byteOffset');
+const VIEW_LENGTH = getter(TYPED_ARRAY, 'length');
+const DATA_VIEW_BUFFER = getter(DataView.prototype, 'buffer');
+const DATA_VIEW_OFFSET = getter(DataView.prototype, 'byteOffset');
+const DATA_VIEW_LENGTH = getter(DataView.prototype, 'byteLength');
 const SHARED_LENGTH =
   typeof SharedArrayBuffer === 'function' ? getter(SharedArrayBuffer.prototype, 'byteLength') : null;
 const MAP_SIZE = getter(Map.prototype, 'size');
 const SET_SIZE = getter(Set.prototype, 'size');
-const TYPED_ARRAY_TAG = getter(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag);
+const TYPED_ARRAY_TAG = getter(TYPED_ARRAY, Symbol.toStringTag);
 const ERROR_NAMES = new Set([
   'Error',
   'EvalError',
@@ -45,7 +59,7 @@ const isError = (value) =>
     ? Error.isError(value)
     : Object.prototype.toString.call(value) === '[object Error]';
 const isBuffer = (value) => call(BUFFER_LENGTH, value);
-const isDetached = (buffer) => buffer.detached === true;
+const isDetached = (buffer) => BUFFER_DETACHED.call(buffer);
 
 const callWithKey = (fn, value) => {
   try {
@@ -55,13 +69,16 @@ const callWithKey = (fn, value) => {
     return false;
   }
 };
-// Objects with internal slots structuredClone does not serialize.
+// Objects with internal slots structuredClone does not serialize. (The
+// Promise probe passes a rejection handler, so probing a rejected promise
+// leaves no unhandled rejection behind.)
 const WEAK_MAP_HAS = WeakMap.prototype.has;
 const WEAK_SET_HAS = WeakSet.prototype.has;
 const WEAK_REF_DEREF = typeof WeakRef === 'function' ? WeakRef.prototype.deref : null;
+const ignore = () => {};
 const PROMISE_THEN_SLOT = (value) => {
   try {
-    Promise.prototype.then.call(value, undefined, undefined);
+    Promise.prototype.then.call(value, undefined, ignore);
     return true;
   } catch {
     return false;
@@ -93,10 +110,11 @@ function cloneBuffer(R, buffer) {
       "Failed to execute 'structuredClone' on 'Window': An ArrayBuffer is detached and could not be cloned.",
       'DataCloneError',
     );
-  const out = buffer.resizable
-    ? new R.ArrayBuffer(buffer.byteLength, { maxByteLength: buffer.maxByteLength })
-    : new R.ArrayBuffer(buffer.byteLength);
-  new Uint8Array(out).set(new Uint8Array(buffer));
+  const length = BUFFER_LENGTH.call(buffer);
+  const out = BUFFER_RESIZABLE.call(buffer)
+    ? new R.ArrayBuffer(length, { maxByteLength: BUFFER_MAX_LENGTH.call(buffer) })
+    : new R.ArrayBuffer(length);
+  new Uint8Array(out).set(new Uint8Array(buffer, 0, length));
   return out;
 }
 
@@ -114,18 +132,20 @@ function cloneValue(window, R, value, memory) {
   else if (call(STRING_VALUE, value)) out = R.Object(STRING_VALUE.call(value));
   else if (call(SYMBOL_VALUE, value)) throw cannotClone(value);
   else if (call(DATE_TIME, value)) out = new R.Date(DATE_TIME.call(value));
-  else if (call(REGEXP_SOURCE, value)) out = new R.RegExp(REGEXP_SOURCE.call(value), value.flags);
+  else if (call(REGEXP_SOURCE, value)) out = new R.RegExp(REGEXP_SOURCE.call(value), REGEXP_FLAGS.call(value));
   // Buffers and views (a view's buffer is cloned through the memory map, so
   // views of one buffer share the clone).
   else if (isBuffer(value)) out = cloneBuffer(R, value);
   else if (SHARED_LENGTH !== null && call(SHARED_LENGTH, value)) throw cannotClone(value);
   else if (ArrayBuffer.isView(value)) {
-    const buffer = cloneValue(window, R, value.buffer, memory);
     const tag = TYPED_ARRAY_TAG.call(value);
-    out =
-      tag === undefined
-        ? new R.DataView(buffer, value.byteOffset, value.byteLength)
-        : new R[tag](buffer, value.byteOffset, value.length);
+    if (tag === undefined) {
+      const buffer = cloneValue(window, R, DATA_VIEW_BUFFER.call(value), memory);
+      out = new R.DataView(buffer, DATA_VIEW_OFFSET.call(value), DATA_VIEW_LENGTH.call(value));
+    } else {
+      const buffer = cloneValue(window, R, VIEW_BUFFER.call(value), memory);
+      out = new R[tag](buffer, VIEW_OFFSET.call(value), VIEW_LENGTH.call(value));
+    }
   } else if (call(MAP_SIZE, value)) {
     out = new R.Map();
     memory.set(value, out);
@@ -171,11 +191,18 @@ function cloneValue(window, R, value, memory) {
   return out;
 }
 
-// Own enumerable string-keyed properties, read with [[Get]] in order.
+// Own enumerable string-keyed properties, read with [[Get]] in order and
+// defined as data properties (CreateDataProperty: an own "__proto__" stays
+// an own property, and no inherited setter runs).
 function copyProperties(window, R, value, out, memory) {
   for (const key of Object.keys(value)) {
     if (!Object.prototype.propertyIsEnumerable.call(value, key)) continue;
-    out[key] = cloneValue(window, R, value[key], memory);
+    Object.defineProperty(out, key, {
+      value: cloneValue(window, R, value[key], memory),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
   }
 }
 
@@ -238,6 +265,6 @@ export function structuredClone(window, args) {
   // once the whole value is cloned (nothing changes if cloning throws).
   for (const buffer of transfer) memory.set(buffer, cloneBuffer(R, buffer));
   const out = cloneValue(window, R, args[0], memory);
-  for (const buffer of transfer) buffer.transfer();
+  for (const buffer of transfer) BUFFER_TRANSFER.call(buffer);
   return out;
 }

@@ -147,3 +147,71 @@ test('structuredClone: Blob, File and DOMRect (#12)', async () => {
   const readOnly = w.structuredClone(new w.DOMRectReadOnly(1, 2, 3, 4));
   assert.equal(readOnly.constructor, w.DOMRectReadOnly);
 });
+
+test('structuredClone: buffer and view metadata come from internal slots, not shadowing properties (#419 review)', () => {
+  const { structuredClone: clone } = on();
+  const buffer = new ArrayBuffer(4);
+  Object.defineProperty(buffer, 'byteLength', { value: 8 });
+  Object.defineProperty(buffer, 'resizable', { value: true });
+  Object.defineProperty(buffer, 'detached', { value: true });
+  const b = clone(buffer);
+  assert.equal(ArrayBuffer.prototype.slice.call(b).byteLength, 4);
+  assert.equal(Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'resizable').get.call(b), false);
+  const view = new Uint8Array(8);
+  Object.defineProperty(view, 'length', { value: 1 });
+  Object.defineProperty(view, 'byteOffset', { value: 3 });
+  const v = clone(view);
+  assert.equal(Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length').get.call(v), 8);
+  const dv = new DataView(new ArrayBuffer(6), 2);
+  Object.defineProperty(dv, 'byteLength', { value: 1 });
+  const d = clone(dv);
+  assert.equal(Object.getOwnPropertyDescriptor(DataView.prototype, 'byteLength').get.call(d), 4);
+  const re = /a/g;
+  Object.defineProperty(re, 'flags', { value: 'y' });
+  assert.equal(Object.getOwnPropertyDescriptor(RegExp.prototype, 'flags').get.call(clone(re)), 'g');
+});
+
+test('structuredClone: a transferred buffer is detached even if its transfer property is replaced (#419 review)', () => {
+  const { structuredClone: clone } = on();
+  const buffer = new ArrayBuffer(4);
+  buffer.transfer = () => {};
+  clone(buffer, { transfer: [buffer] });
+  assert.equal(Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached').get.call(buffer), true);
+});
+
+test('structuredClone: an own __proto__ key stays an own property; inherited setters do not run (#419 review)', () => {
+  const { structuredClone: clone } = on();
+  const out = clone(JSON.parse('{"__proto__":{"flag":1},"x":2}'));
+  assert.equal(Object.hasOwn(out, '__proto__'), true);
+  assert.equal(out.flag, undefined);
+  assert.equal(Object.getPrototypeOf(out), Object.prototype);
+  let ran = false;
+  Object.defineProperty(Object.prototype, 'trap', {
+    set() {
+      ran = true;
+    },
+    configurable: true,
+  });
+  try {
+    assert.equal(clone({ trap: 1 }).trap, 1);
+  } finally {
+    delete Object.prototype.trap;
+  }
+  assert.equal(ran, false);
+});
+
+test('structuredClone: a rejected Promise throws DataCloneError with no unhandled rejection (#419 review)', async () => {
+  const { structuredClone: clone } = on();
+  const seen = [];
+  const listener = (reason) => seen.push(reason);
+  process.on('unhandledRejection', listener);
+  try {
+    const p = Promise.reject(new Error('no'));
+    p.catch(() => {});
+    assert.throws(() => clone(p), { name: 'DataCloneError' });
+    await new Promise((r) => setTimeout(r, 20));
+  } finally {
+    process.off('unhandledRejection', listener);
+  }
+  assert.deepEqual(seen, []);
+});

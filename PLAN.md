@@ -11140,5 +11140,14 @@ flag in the rect data), DOMException; warpdom's other platform objects
 (anything with internals) throw DataCloneError. transfer: ArrayBuffers
 only, checked first (duplicates, detached, other objects), detached after
 the clone succeeds (ArrayBuffer.prototype.transfer). Limit: proxies are
-cloned as their targets (undetectable in JavaScript).
+undetectable in JavaScript (browsers throw); a proxy of an ordinary object
+or array is cloned as one through the proxy, a proxy of a built-in with
+internal data (Map, Set, Date) as a plain object, losing that data.
+
+Review round 1 (#419): buffer, view and RegExp metadata read through the
+intrinsic getters (own properties can shadow byteLength, length, flags,
+...), the transfer detaches with the intrinsic ArrayBuffer.prototype.transfer,
+properties are defined (an own `__proto__` key stays own, inherited
+setters do not run), and the Promise probe passes a rejection handler (a
+rejected promise left an unhandled rejection).
 

@@ -210,6 +210,10 @@ window has its own:
 - **`transfer`** takes `ArrayBuffer`s (no other transferables): the clone
   takes their bytes and they are detached, only once the whole value has
   been cloned.
-- **Limit:** a `Proxy` is cloned as the object it stands for (JavaScript
-  cannot tell a proxy apart); browsers throw.
+- **Limit:** a `Proxy` is not detected (JavaScript cannot tell one
+  apart); browsers throw. A proxy of an ordinary object or array is
+  cloned as one, from its own enumerable properties read through the
+  proxy. A proxy of a built-in with internal data (`Map`, `Set`, `Date`,
+  ...) fails the built-in's checks and is cloned as a plain object, so
+  that data (entries, time value) is lost.
 
