@@ -724,6 +724,7 @@ export const INTERFACES = [
       if (!(compat.jsdom >= 31)) delete proto.reportError;
       // (option modernApis, #5)
       if (!compat.modernApis.has('matchMedia')) delete proto.matchMedia;
+      if (!compat.modernApis.has('structuredClone')) delete proto.structuredClone;
     },
   },
   {

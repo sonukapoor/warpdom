@@ -44,6 +44,7 @@ keeps working with the option on: the mock replaces warpdom's.
 | `IntersectionObserver` | `IntersectionObserver`, `IntersectionObserverEntry` | [Intersection Observer](https://w3c.github.io/IntersectionObserver/) |
 | `dialog` | `show()`, `showModal()`, `close()`, `requestClose()`, `returnValue` and `closedBy` on `HTMLDialogElement` (no new globals) | [HTML](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element) |
 | `scrollIntoView` | `Element.prototype.scrollIntoView()` (no new globals) | [CSSOM View](https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview) |
+| `structuredClone` | `window.structuredClone()` | [HTML](https://html.spec.whatwg.org/multipage/structured-data.html#dom-structuredclone) |
 
 ### matchMedia
 
@@ -180,4 +181,35 @@ the `scrollIntoView` option warpdom has it:
   (`all`, `nearest`) must be valid names, or it throws a `TypeError`.
 - A test that spies on it (`vi.spyOn(Element.prototype, 'scrollIntoView')`)
   works without first assigning a stub.
+
+### structuredClone
+
+jsdom's window has no `structuredClone`. Under Vitest, Node's global one
+usually fills in; under Jest, whose test globals are the window, code gets
+`structuredClone is not defined`. With the `structuredClone` option the
+window has its own:
+
+- **Made in the window's realm.** The clone's objects come from the test's
+  realm (Jest's VM context), so `structuredClone(value) instanceof Array`
+  and `toEqual` work there, which a clone made by Node's own function
+  would not.
+- **What is cloned** is what HTML's structured clone algorithm clones:
+  primitives (not symbols), `Boolean`, `Number`, `BigInt` and `String`
+  objects, `Date`, `RegExp` (not its `lastIndex`), `ArrayBuffer`
+  (resizable ones keep their maximum), typed arrays and `DataView`, `Map`,
+  `Set`, arrays (holes kept), errors (`Error` and its six standard kinds,
+  with message and stack), `DOMException`, and plain objects (their own
+  enumerable string-keyed properties; prototypes, getters and
+  non-enumerable properties are not kept, getters are read). Shared and
+  cyclic references stay shared and cyclic. Of warpdom's own objects,
+  `Blob`, `File`, `DOMRect` and `DOMRectReadOnly` are cloned.
+- **What throws** a `DataCloneError`: functions, symbols, DOM nodes,
+  documents, events, windows and warpdom's other platform objects,
+  `Promise`, `WeakMap`, `WeakSet`, `WeakRef`, `SharedArrayBuffer`, and
+  detached buffers.
+- **`transfer`** takes `ArrayBuffer`s (no other transferables): the clone
+  takes their bytes and they are detached, only once the whole value has
+  been cloned.
+- **Limit:** a `Proxy` is cloned as the object it stands for (JavaScript
+  cannot tell a proxy apart); browsers throw.
 

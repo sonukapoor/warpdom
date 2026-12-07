@@ -11124,3 +11124,21 @@ symbols throw) and undefined is returned (browsers; the IDL's newer
 Promise<undefined> is not what code meets). Element scroll/scrollTo/
 scrollBy stay out (not asked for; a later name if wanted).
 
+## 2026-12-07: window.structuredClone behind modernApis (branch feat/12-structured-clone, closes #12)
+
+Decision (the #5 model; jsdom 30 and 31 have none, probed): option name
+`structuredClone`, a Window member deleted by Window's compat hook when
+off. Not Node's function: written from HTML's structured
+serialize/deserialize (one pass, a memory map for identity and cycles) in
+src/structured-clone.js, so the clone is of the window's realm
+(realmOf: Jest's VM context), which Node's clone would not be (instanceof
+Array fails there). Values are told apart by brand checks that work across
+realms (valueOf/getTime/source/byteLength/size getters, the TypedArray
+toStringTag getter, Error.isError where present). Serializable platform
+objects: Blob, File, DOMRect/DOMRectReadOnly (layout.js keeps a readOnly
+flag in the rect data), DOMException; warpdom's other platform objects
+(anything with internals) throw DataCloneError. transfer: ArrayBuffers
+only, checked first (duplicates, detached, other objects), detached after
+the clone succeeds (ArrayBuffer.prototype.transfer). Limit: proxies are
+cloned as their targets (undetectable in JavaScript).
+
