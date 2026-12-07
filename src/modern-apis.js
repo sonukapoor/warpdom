@@ -11,6 +11,7 @@ import { readMediaQueryList, mediaQueryListMatches } from './cssom.js';
 import { writeAttribute, removeAttributeByName } from './attributes.js';
 import { focus, isFocusableElement } from './focus.js';
 import { webidlString } from './encoding.js';
+import { structuredClone as cloneStructured } from './structured-clone.js';
 import { parseInteger } from './reflect.js';
 
 // (the option's names and the globals of each: window-features.js
@@ -87,6 +88,11 @@ function reportOnce(window) {
 }
 
 export const MODERN_WINDOW_MEMBERS = {
+  // (structured-clone.js; #12)
+  structuredClone(value) {
+    state(this);
+    return cloneStructured(this, arguments);
+  },
   matchMedia(query) {
     const ws = state(this);
     if (arguments.length === 0) tooFewArguments('Window', 'matchMedia', 1, 0);

@@ -165,6 +165,25 @@ test('Jest environment: testEnvironmentOptions.modernApis', async () => {
   rmSync(rootDir, { recursive: true, force: true });
 });
 
+// structuredClone in the VM context (#12): jest-environment-jsdom's global
+// has none; with the option the clone is made of the context's realm.
+test('Jest environment: structuredClone with modernApis, in the context realm', async () => {
+  const rootDir = fakeJestProject();
+  const env = new WarpdomEnvironment(
+    { globalConfig: {}, projectConfig: { rootDir, testEnvironmentOptions: { modernApis: ['structuredClone'] } } },
+    { console, docblockPragmas: {}, testPath: join(rootDir, 'a.test.js') },
+  );
+  await env.setup();
+  try {
+    const code =
+      'const c = structuredClone({ a: [1], m: new Map([[1, 2]]), d: new Date(3) }); [c instanceof Object, c.a instanceof Array, c.m instanceof Map, c.d instanceof Date, c.m.get(1)].join()';
+    assert.equal(vm.runInContext(code, env.getVmContext()), 'true,true,true,true,2');
+  } finally {
+    await env.teardown();
+  }
+  rmSync(rootDir, { recursive: true, force: true });
+});
+
 // Animation frames under Jest's fake timers (#249), black box against
 // jest-environment-jsdom's setup (the jsdom window as the global, Jest's
 // fake timers installed on it; jsdom 20.0.3 and 30.1.3): modern and

@@ -103,10 +103,15 @@ function toDouble(v) {
 
 // --- DOMRect ---------------------------------------------------------------------
 
-const rect = (self, x, y, width, height) => {
-  self[RECT] = { x: toNumber(x), y: toNumber(y), width: toNumber(width), height: toNumber(height) };
+// (readOnly: made as a DOMRectReadOnly, which structuredClone keeps)
+const rect = (self, x, y, width, height, readOnly = false) => {
+  self[RECT] = { x: toNumber(x), y: toNumber(y), width: toNumber(width), height: toNumber(height), readOnly };
   return self;
 };
+
+// A DOMRect's or DOMRectReadOnly's data, or undefined for other values.
+export const rectData = (value) =>
+  value !== null && (typeof value === 'object' || typeof value === 'function') ? value[RECT] : undefined;
 const RECT = Symbol('rect');
 const RECT_SLOT = hiddenSlot().descriptor; // invisible to reflection, as S (internal.js)
 const toNumber = (v) => (v === undefined ? 0 : Number(v));
@@ -124,7 +129,7 @@ export const GEOMETRY_INTERFACES = [
   {
     name: 'DOMRectReadOnly',
     slot: [RECT, RECT_SLOT],
-    construct: (w, self, [x, y, width, height]) => rect(self, x, y, width, height),
+    construct: (w, self, [x, y, width, height]) => rect(self, x, y, width, height, true),
     statics: { fromRect },
     members: {
       get x() {

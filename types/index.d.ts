@@ -20,7 +20,8 @@ export type WarpdomWindow = Window & typeof globalThis;
 export type JsdomVersion = string | number;
 
 /** A web API jsdom lacks that option `modernApis` can turn on. */
-export type ModernApi = 'matchMedia' | 'ResizeObserver' | 'IntersectionObserver' | 'dialog' | 'scrollIntoView';
+export type ModernApi =
+  'matchMedia' | 'ResizeObserver' | 'IntersectionObserver' | 'dialog' | 'scrollIntoView' | 'structuredClone';
 
 export interface CreateWindowOptions {
   /**

@@ -1859,6 +1859,8 @@ const MODERN_APIS = {
   dialog: [],
   // (Element.prototype.scrollIntoView only)
   scrollIntoView: [],
+  // (window.structuredClone, a member of Window)
+  structuredClone: [],
 };
 const MODERN_NAMES = Object.keys(MODERN_APIS);
 // Selections are shared: one Set per combination of names (a frame passes

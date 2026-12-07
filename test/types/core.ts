@@ -42,7 +42,9 @@ createWindow({ beyondJsdom: 'yes' });
 // @ts-expect-error: an API warpdom does not have
 createWindow({ modernApis: ['matchMeda'] });
 createWindow({ modernApis: true });
-createWindow({ modernApis: ['matchMedia', 'ResizeObserver', 'IntersectionObserver', 'dialog', 'scrollIntoView'] });
+createWindow({
+  modernApis: ['matchMedia', 'ResizeObserver', 'IntersectionObserver', 'dialog', 'scrollIntoView', 'structuredClone'],
+});
 
 // XMLHttpRequest is the DOM's.
 const xhr: XMLHttpRequest = new window.XMLHttpRequest();
