@@ -11111,3 +11111,16 @@ Load (bench/load.js, 5 interleaved runs, medians; the machine ran warmer
 than on 2026-12-06): cold load main 39.3 ms, branch 40.5 ms; first window
 3.00 vs 3.07 ms. modern-apis.js loads with the core; if the opt-in APIs
 keep growing, loading it only when modernApis is set is the next step.
+
+## 2026-12-07: Element.scrollIntoView behind modernApis (branch feat/10-scroll-into-view, closes #10)
+
+Decision (the #5 model; jsdom 30 and 31 have no scrollIntoView, nor
+Element scroll/scrollTo/scrollBy, probed): option name `scrollIntoView`, no
+globals; Element's compat hook deletes the member when it is off. Without
+layout nothing scrolls and no events fire; the (boolean or
+ScrollIntoViewOptions) argument is converted per Web IDL (dictionary
+members in order: behavior, block, container, inline; enum values checked,
+symbols throw) and undefined is returned (browsers; the IDL's newer
+Promise<undefined> is not what code meets). Element scroll/scrollTo/
+scrollBy stay out (not asked for; a later name if wanted).
+

@@ -101,6 +101,47 @@ export const MODERN_WINDOW_MEMBERS = {
   },
 };
 
+// --- Element.scrollIntoView (CSSOM View, 7.4) ----------------------------------------------------
+//
+// Without layout nothing scrolls: the argument is converted and checked,
+// and undefined is returned (browsers return undefined; the standard's
+// newer promise is not what code meets).
+
+const SCROLL_BEHAVIORS = new Set(['auto', 'instant', 'smooth']);
+const LOGICAL_POSITIONS = new Set(['start', 'center', 'end', 'nearest']);
+const CONTAINERS = new Set(['all', 'nearest']);
+
+function enumMember(options, member, type, values) {
+  const value = options[member];
+  if (value === undefined) return;
+  const text = webidlString(
+    value,
+    `The provided value`,
+    `Failed to execute 'scrollIntoView' on 'Element': Failed to read the '${member}' property from 'ScrollIntoViewOptions'`,
+  );
+  if (!values.has(text))
+    throw new TypeError(
+      `Failed to execute 'scrollIntoView' on 'Element': Failed to read the '${member}' property from 'ScrollIntoViewOptions': The provided value '${text}' is not a valid enum value of type ${type}.`,
+    );
+}
+
+export const MODERN_ELEMENT_MEMBERS = {
+  // (boolean or ScrollIntoViewOptions): an object, null or undefined is the
+  // dictionary, read in its order (the inherited behavior first); any
+  // other value a boolean.
+  scrollIntoView(arg = undefined) {
+    state(this);
+    if (arg === undefined || arg === null || typeof arg === 'object' || typeof arg === 'function') {
+      const options = arg ?? {};
+      enumMember(options, 'behavior', 'ScrollBehavior', SCROLL_BEHAVIORS);
+      enumMember(options, 'block', 'ScrollLogicalPosition', LOGICAL_POSITIONS);
+      enumMember(options, 'container', 'ScrollIntoViewContainer', CONTAINERS);
+      enumMember(options, 'inline', 'ScrollLogicalPosition', LOGICAL_POSITIONS);
+    }
+    return undefined;
+  },
+};
+
 // --- ResizeObserver (Resize Observer) ---------------------------------------------------------
 //
 // Without layout every box is 0 x 0. An observation starts with no size

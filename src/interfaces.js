@@ -90,7 +90,7 @@ import { XHR_INTERFACES } from './xhr.js';
 import { BLOB_INTERFACES } from './file-reader.js';
 import { ENCODING_INTERFACES } from './encoding.js';
 import { ABORT_INTERFACES } from './abort.js';
-import { MODERN_INTERFACES, MODERN_WINDOW_MEMBERS } from './modern-apis.js';
+import { MODERN_ELEMENT_MEMBERS, MODERN_INTERFACES, MODERN_WINDOW_MEMBERS } from './modern-apis.js';
 import { IFRAME_MEMBERS, IFRAME_ONLY_MEMBERS, WINDOW_FRAME_MEMBERS } from './frames.js';
 import './scripts.js';
 import { STORAGE_INTERFACE, STORAGE_WINDOW_MEMBERS } from './storage.js';
@@ -1590,7 +1590,11 @@ export const INTERFACES = [
       else for (const key of Object.keys(descriptors)) if (ARIA_MEMBER.test(key)) delete descriptors[key];
       delete descriptors.part;
     },
-    members: mix(parentNode, childNode, elementSiblings, ELEMENT_LAYOUT, {
+    // (option modernApis, #10)
+    compat(proto, compat) {
+      if (!compat.modernApis.has('scrollIntoView')) delete proto.scrollIntoView;
+    },
+    members: mix(parentNode, childNode, elementSiblings, ELEMENT_LAYOUT, MODERN_ELEMENT_MEMBERS, {
       [Symbol.unscopables]: {
         unscopables: ['slot', 'before', 'after', 'replaceWith', 'remove', 'prepend', 'append', 'replaceChildren'],
       },
