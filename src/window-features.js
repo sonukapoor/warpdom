@@ -302,6 +302,8 @@ function runFrame(window, frames) {
   const t = windowNow(window);
   // (the rendering update evaluates media queries before the callbacks)
   if (hooks.mediaQueries !== null) hooks.mediaQueries(window);
+  // (then animations are updated and their events sent)
+  if (hooks.animations !== null) hooks.animations(window);
   for (const [id, callback] of pending) {
     if (id > last) break;
     pending.delete(id);
@@ -315,7 +317,11 @@ function runFrame(window, frames) {
   // (then ResizeObserver's observations are broadcast; a frame made only
   // for them ends the beat)
   if (hooks.renderObservers !== null && window[S].renderObservers !== null) hooks.renderObservers(window);
-  if (pending.size === 0 && window[S].renderObservers === null) stopBeat(frames);
+  // (and the beat goes on while animations have work for the next frame:
+  // a pending task or an event, from this frame or from its callbacks)
+  const animationsDue = window[S].animationFrameDue === true;
+  if (pending.size === 0 && window[S].renderObservers === null && !animationsDue) stopBeat(frames);
+  else if (animationsDue) requestRendering(window);
 }
 
 const framesOf = (s) =>
@@ -376,6 +382,13 @@ export function closeFrames(window) {
   const ws = window[S];
   ws.framesClosed = true;
   stopFrames(window);
+  // (and the timer that wakes it when an animation is due to finish,
+  // animations.js; a closed window's animations never finish)
+  const animations = ws.animations;
+  if (animations !== null && animations.wake !== null) {
+    animations.clear.call(globalThis, animations.wake);
+    animations.wake = null;
+  }
   const { childFrames, shadowFrames } = ws;
   if (childFrames) for (const child of childFrames) closeFrames(child);
   if (shadowFrames) for (const child of shadowFrames) closeFrames(child);
@@ -1861,6 +1874,16 @@ const MODERN_APIS = {
   scrollIntoView: [],
   // (window.structuredClone, a member of Window)
   structuredClone: [],
+  // (and Element's animate and getAnimations, Document's timeline and
+  // getAnimations, ShadowRoot's getAnimations)
+  webAnimations: [
+    'Animation',
+    'AnimationEffect',
+    'AnimationPlaybackEvent',
+    'AnimationTimeline',
+    'DocumentTimeline',
+    'KeyframeEffect',
+  ],
 };
 const MODERN_NAMES = Object.keys(MODERN_APIS);
 // Selections are shared: one Set per combination of names (a frame passes

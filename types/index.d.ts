@@ -21,7 +21,13 @@ export type JsdomVersion = string | number;
 
 /** A web API jsdom lacks that option `modernApis` can turn on. */
 export type ModernApi =
-  'matchMedia' | 'ResizeObserver' | 'IntersectionObserver' | 'dialog' | 'scrollIntoView' | 'structuredClone';
+  | 'matchMedia'
+  | 'ResizeObserver'
+  | 'IntersectionObserver'
+  | 'dialog'
+  | 'scrollIntoView'
+  | 'structuredClone'
+  | 'webAnimations';
 
 export interface CreateWindowOptions {
   /**

@@ -45,6 +45,7 @@ keeps working with the option on: the mock replaces warpdom's.
 | `dialog` | `show()`, `showModal()`, `close()`, `requestClose()`, `returnValue` and `closedBy` on `HTMLDialogElement` (no new globals) | [HTML](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element) |
 | `scrollIntoView` | `Element.prototype.scrollIntoView()` (no new globals) | [CSSOM View](https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview) |
 | `structuredClone` | `window.structuredClone()` | [HTML](https://html.spec.whatwg.org/multipage/structured-data.html#dom-structuredclone) |
+| `webAnimations` | `Element.prototype.animate()` and `getAnimations()`, `document.timeline` and `getAnimations()`, `ShadowRoot.prototype.getAnimations()`, `Animation`, `AnimationEffect`, `KeyframeEffect`, `AnimationTimeline`, `DocumentTimeline`, `AnimationPlaybackEvent` | [Web Animations](https://drafts.csswg.org/web-animations-1/) |
 
 ### matchMedia
 
@@ -216,4 +217,44 @@ window has its own:
   proxy. A proxy of a built-in with internal data (`Map`, `Set`, `Date`,
   ...) fails the built-in's checks and is cloned as a plain object, so
   that data (entries, time value) is lost.
+
+### webAnimations
+
+jsdom has no `element.animate()`; code that calls it (component libraries'
+transitions, Storybook's story freezer, which pauses or finishes
+`document.getAnimations()`) needs a stub. With the `webAnimations` option
+the window has the Web Animations API, written from the specification:
+
+- **Timing model:** `delay`, `endDelay`, `fill`, `iterationStart`,
+  `iterations`, `duration`, `direction` and `easing` (keywords,
+  `cubic-bezier()` and `steps()`), checked as the specification says, and
+  `getComputedTiming()`'s phase-based `progress`, `currentIteration`,
+  `localTime`, `activeDuration` and `endTime`.
+- **Keyframes** in both forms (a list, or `{ opacity: [0, 1] }`) with
+  offsets, easings and composite operations; `getKeyframes()` gives each
+  one's `computedOffset`.
+- **Animations:** `play()`, `pause()`, `finish()`, `cancel()`,
+  `reverse()`, `updatePlaybackRate()`, `persist()`, `currentTime`,
+  `startTime`, `playbackRate`, `playState`, `pending`, the `ready` and
+  `finished` promises, and `finish` and `cancel` events
+  (`AnimationPlaybackEvent`).
+- **Time:** `document.timeline.currentTime` is `performance.now()`. As in
+  a browser, a play or pause takes effect at the next animation frame
+  (`pending` until then, when `ready` resolves). During playback, an
+  animation's `finished` promise resolves at the first frame after its
+  end, so `await animation.finished` waits that long in real time; its
+  `finish` event fires one frame later, as in a browser. A seek that
+  puts the animation in the finished state (`finish()`, or setting
+  `currentTime` or `startTime`) resolves `finished` without waiting for
+  a frame; the `finish` event still waits for the next frame. Setting
+  `currentTime` past the end of a paused animation keeps it paused, and
+  `finished` stays pending.
+- **`getAnimations()`** returns the relevant animations (running, paused,
+  or finished and filling), in the order they were made.
+- **No effect on styles:** warpdom does not render, so an animation does
+  not change `getComputedStyle()` while it runs. `commitStyles()`,
+  replacement of finished animations (`replaceState` stays `'active'`
+  unless `persist()` is called; there are no `remove` events), CSS
+  animations and transitions (`CSSAnimation`, `CSSTransition`), scroll
+  timelines and `linear()` easing are not implemented.
 

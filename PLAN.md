@@ -11151,3 +11151,48 @@ properties are defined (an own `__proto__` key stays own, inherited
 setters do not run), and the Promise probe passes a rejection handler (a
 rejected promise left an unhandled rejection).
 
+## 2026-12-07: Web Animations behind modernApis (branch feat/11-web-animations, closes #11)
+
+Decision (the #5 model; jsdom 30 has none of the globals, probed): option
+name `webAnimations`, bringing Animation, AnimationEffect, KeyframeEffect,
+AnimationTimeline, DocumentTimeline and AnimationPlaybackEvent, plus
+Element's animate/getAnimations, Document's timeline/getAnimations and
+ShadowRoot's getAnimations (deleted by the compat hooks when off). Written
+from web-animations-1 in src/animations.js: the timing model (phases,
+active time, iterations, direction, easing with cubic-bezier and steps
+and the before flag), keyframe processing (list and property-indexed
+forms, computed offsets, the TypeErrors), and the animation model (hold
+and start times, pending play and pause tasks, the ready and finished
+promises, finished-state updates, finish/cancel events).
+Time: document.timeline is performance.now(); pending tasks, finished
+states and events are handled at the rendering update (runFrame calls
+hooks.animations after the media queries, as HTML orders "update
+animations and send events"), and the beat continues while
+`animationFrameDue`. A running animation with a finite end does not beat
+the frames: a single wake timer on the realm global (as the beat) fires
+when the earliest is due, so long animations cost nothing until then.
+The per-file reset drops the window's animations and clears the timer; a
+close clears the timer.
+Not done: effects are not applied to styles (no rendering), commitStyles,
+the replacement of finished animations and remove events, CSS animations
+and transitions, scroll timelines, linear() easing.
+Load (bench/load.js, 5 interleaved runs, medians, node 22): 35.8 ms main,
+37.2 ms branch (+1.4 ms: one more 50 KB module in the graph); first
+window 2.6 vs 2.7 ms, next windows unchanged (0.26 ms). Recorded as the
+cost of the API. If more modern APIs come, load them through a separate
+entry point or lazily (the note of #417).
+
+Review round 1 (#420): property-indexed values keep each property's own
+spacing as computed offsets; cancel's new ready promise is resolved; an
+effect given to another animation detaches through setEffect (the old
+one updates its finished state); a finish notification queued before a
+per-file reset is dropped, and a reset in a finish listener ends that
+update's event batch; the next wake is scanned once per rendering update
+(a frame with n animations scanned n times before), and an animation
+past its end with its finish unprocessed is due at once; the delay is
+clamped to the timer maximum; a discarded frame drops its animations and
+timer; the timeline setter follows the spec (start time kept, hold time
+dropped, a pending task gets a frame on an active timeline). Tests close
+windows with closeFrames, as the environments' teardown does
+(window.close() does not stop frames or timers).
+

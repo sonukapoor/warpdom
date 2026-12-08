@@ -735,6 +735,11 @@ export function createWindow(options = {}) {
     // Counts the per-file resets: observations of an earlier file are not
     // reported (modern-apis.js).
     observationEpoch: 0,
+    // Web Animations (animations.js): the window's animations, their events
+    // and wake timer, once there is one; whether the next rendering update
+    // has animation work.
+    animations: null,
+    animationFrameDue: false,
     frameElement: options.nested?.frameElement ?? null,
   };
   // The profile first: interfaces' members can depend on it (variants).

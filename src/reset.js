@@ -24,6 +24,7 @@ import { S, connected, insert, hooks, PlatformURL as URL } from './internal.js';
 import { clearStorage } from './storage.js';
 import { clearCookies } from './cookies.js';
 import { clearWindowTimers, stopFrames } from './window-features.js';
+import { forgetAnimations } from './animations.js';
 import { abortWindowRequests } from './xhr.js';
 import { clearDeclarations } from './css.js';
 import { forgetLastList } from './collections.js';
@@ -167,6 +168,8 @@ function forgetRenderObservations(ws) {
   forgetObservations(ws.broadcasting);
   ws.renderObservers = null;
   ws.observationEpoch++;
+  // (and the animations: those of the next file start from none)
+  forgetAnimations(ws);
 }
 
 function forgetMediaQueryLists(frames) {

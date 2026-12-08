@@ -12,6 +12,7 @@ import { dispatch, exposed } from './events.js';
 import { clearWindowTimers, stopFrames } from './window-features.js';
 import { abortWindowRequests } from './xhr.js';
 import { forgetLastList } from './collections.js';
+import { forgetAnimations } from './animations.js';
 import { windowOrigin } from './window-features.js';
 
 // iframe and frame elements.
@@ -138,6 +139,8 @@ function discardWindow(window) {
   hooks.discardedWindows++;
   clearWindowTimers(window);
   stopFrames(window);
+  // (and its animations' wake timer; #420 review)
+  forgetAnimations(window[S]);
   const { childFrames, shadowFrames } = window[S];
   if (childFrames) for (const child of childFrames) discardWindow(child);
   if (shadowFrames) for (const child of shadowFrames) discardWindow(child);
