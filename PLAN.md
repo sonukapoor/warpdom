@@ -646,9 +646,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   minor; 0.1.x were patches), which also freezes the public API
   (criterion 5); the corpus check on the 1.0 candidate (criterion 3); and
   Sonu's go-ahead. Criterion 6 counts minor releases only (decided
-  2026-12-08, Sonu left it to us): a patch release adds no features, so it
-  says little about whether the public API holds steady, and with the
-  steady-release rule two more minors fit the six weeks anyway. README's WPT
+  2026-12-08, Sonu left it to us): the criterion follows the minor
+  releases, where the public API grows, even though some 0.1.x patches
+  also added options (0.1.14's `beyondJsdom`); with the steady-release
+  rule two more minors fit the six weeks anyway. README's WPT
   numbers moved to the run of 2026-12-03 (47064144125): 74.7% vs 66.8%
   of 191,321 subtests, ahead or level in every area. #5 closed (all its
   APIs shipped in 0.2.0).
