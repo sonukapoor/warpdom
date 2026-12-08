@@ -629,11 +629,13 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   25.0 ms (0.1.14) to 35.5 ms (median of 5 interleaved, Node 22.17.1).
   #35 closed (the api-gaps run keeps it current while closed).
 - **2026-12-08: road to 1.0 after 0.2.0.** docs/road-to-1.0.md updated:
-  criteria 1, 2, 4, 5, 6 and 7 met (6 with 0.2.0: 0.1.8 to 0.2.0, more
-  than six weeks, no breaking change; that freezes the public API, now
-  with `modernApis`); 1.0 models jsdom 20.0.3 to 31.0.1, since jsdom 31
-  shipped in 0.2.0. Left for 1.0: the corpus check on the 1.0 candidate
-  (criterion 3), and Sonu's go-ahead for the release. README's WPT
+  criteria 1, 2, 4 and 7 met; 1.0 models jsdom 20.0.3 to 31.0.1, since
+  jsdom 31 shipped in 0.2.0. Left for 1.0: criterion 6 (three minor
+  releases over six weeks without a breaking change: 0.2.0 is the first
+  minor; 0.1.x were patches), which also freezes the public API
+  (criterion 5); the corpus check on the 1.0 candidate (criterion 3); and
+  Sonu's go-ahead. Whether patch releases should count toward criterion 6
+  is Sonu's call (the criterion is still marked as a proposal). README's WPT
   numbers moved to the run of 2026-12-03 (47064144125): 74.7% vs 66.8%
   of 191,321 subtests, ahead or level in every area. #5 closed (all its
   APIs shipped in 0.2.0).
