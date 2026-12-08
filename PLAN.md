@@ -372,6 +372,17 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   store of its own.
 - A submit button with `formnovalidate` submits without validating the
   form; jsdom only honors the form's `novalidate`.
+- Selectors: a descendant step after `>`, `+` or `~` (`body > div .x`,
+  `.a > .m .z`, `body > [id] .x`) matches when more than one ancestor of
+  the element matches the compound before it. nwsapi 2.2.22 and 2.2.23
+  (jsdom 16 to 22, 23.0 to 23.1 and 24 to 26 when a lockfile has them;
+  23.2 and 27 on use @asamuzakjp/dom-selector) can miss the element,
+  depending on how those ancestors nest (two nested divs miss, three
+  match). Decided 2026-12-08 (#14): keep the standard; it is one nwsapi
+  bug in two patch releases, modeling it would need the installed nwsapi
+  version and a slower matcher, and the one case seen is Element Plus's
+  Select file (`body > div:last-child .el-select-dropdown__item`), pinned
+  to happy-dom, run on jsdom only by the corpus harness.
 - The `input` event fired by clicking a checkbox or radio button is
   composed; jsdom's is not.
 - `Selection.containsNode(node, true)` follows the Selection API's partial
@@ -628,6 +639,26 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   differences and solid-primitives' 901/922 report variance. Cold load
   25.0 ms (0.1.14) to 35.5 ms (median of 5 interleaved, Node 22.17.1).
   #35 closed (the api-gaps run keeps it current while closed).
+- **2026-12-08: road to 1.0 after 0.2.0.** docs/road-to-1.0.md updated:
+  criteria 1, 2, 4 and 7 met; 1.0 models jsdom 20.0.3 to 31.0.1, since
+  jsdom 31 shipped in 0.2.0. Left for 1.0: criterion 6 (three minor
+  releases over six weeks without a breaking change: 0.2.0 is the first
+  minor; 0.1.x were patches), which also freezes the public API
+  (criterion 5); the corpus check on the 1.0 candidate (criterion 3); and
+  Sonu's go-ahead. Whether patch releases should count toward criterion 6
+  is Sonu's call (the criterion is still marked as a proposal). README's WPT
+  numbers moved to the run of 2026-12-03 (47064144125): 74.7% vs 66.8%
+  of 191,321 subtests, ahead or level in every area. #5 closed (all its
+  APIs shipped in 0.2.0).
+- **2026-12-08: Element Plus (#14) on 0.2.0** (dom-api-tracer timing run
+  48061656179, 2 rounds, jsdom 16.4.0): 1.44x, 32 tests differ, each
+  explained. 30 Select tests fail on jsdom and pass on warpdom: the file
+  is pinned to happy-dom, the harness runs it on jsdom, and nwsapi 2.2.23
+  misses `body > div:last-child .el-select-dropdown__item` (listed in
+  differences.md). menu `background-color` reads cssstyle's `_values`
+  (listed: underscore members), InputNumber reads `innerText` and expects
+  undefined (listed: an addition jsdom lacks). The October items (hex
+  colors, custom property access, rgba, disabled focus) no longer differ.
 - **2026-10-19: XMLHttpRequest and WebSocket (decided by Sonu)** (issues
   #22, #26, #30).
   - **WebSocket:** option A, `window.WebSocket` is the host's WebSocket
