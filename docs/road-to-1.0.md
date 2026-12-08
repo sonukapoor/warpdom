@@ -1,6 +1,6 @@
 # Road to 1.0
 
-warpdom is at 0.1.x. This page says what 1.0 will mean, what has to be
+warpdom is at 0.2.x. This page says what 1.0 will mean, what has to be
 true before it is released, how each point is checked, and where each
 point stands today. How versions, jsdom, Node and the test runners are
 supported is in [stability.md](stability.md).
@@ -10,7 +10,7 @@ supported is in [stability.md](stability.md).
 1.0 is a promise, not a feature list:
 
 - **Your tests get jsdom's results.** For a project on a jsdom version
-  warpdom models (20.0.3 to 30.1.3 today; newer and older versions are in
+  warpdom models (20.0.3 to 31.0.1 today; newer and older versions are in
   [stability.md](stability.md#jsdom-versions)),
   switching to warpdom changes no test's result, apart from the
   differences listed in [differences.md](differences.md). A test that
@@ -31,7 +31,8 @@ by `npm run test:types`):
 - The test environments: `warpdom/vitest/environment` (and
   `warpdom/vitest`), `warpdom/jest`, the companion packages
   `vitest-environment-warpdom` and `jest-environment-warpdom`, and their
-  options: `url`, `jsdom`, `cssstyle`, `fastFrames`, `xhr`, `beyondJsdom`
+  options: `url`, `jsdom`, `cssstyle`, `fastFrames`, `xhr`, `beyondJsdom`,
+  `modernApis` ([modern-apis.md](modern-apis.md))
   (`environmentOptions.warpdom` with Vitest, `testEnvironmentOptions` with
   Jest).
 - `createWindow(options)` from `warpdom` with the same options, and
@@ -43,7 +44,7 @@ by `npm run test:types`):
   ([migrate.md](migrate.md)).
 - Fast mode: `warpdom vitest`, `warpdom/vitest/fast` (`withFastMode`) and
   `warpdom/vitest/reset` ([fast-mode.md](fast-mode.md)).
-- The jsdom versions warpdom models (20.0.3 to 30.1.3 today) and Node
+- The jsdom versions warpdom models (20.0.3 to 31.0.1 today) and Node
   22.12 or later.
 
 DOM behavior itself is jsdom's (per version), not a separate API: it
@@ -52,16 +53,16 @@ jsdom".
 
 ## Criteria
 
-Status as of 2026-11-04 (warpdom 0.1.14 and main); criterion 2 as of 2026-11-10.
+Status as of 2026-12-08 (warpdom 0.2.0).
 
 | # | Criterion | How it is checked | Status |
 |---|---|---|---|
 | 1 | warpdom has every interface and member jsdom has, for every modeled jsdom version | `test/jsdom-api-superset.test.js` in CI (#18); its allowlist (KNOWN) holds only differences listed in [differences.md](differences.md) | Met. The test passes with an empty KNOWN list (#70 and #71 fixed) |
-| 2 | No open parity issue that is not either fixed or listed in [differences.md](differences.md) | Issues labeled `parity` | Met with this triage (2026-11-10): each item of the 18 open issues (#97, #106, #111, #112, #113, #146, #147, #148, #187, #199, #208, #224, #229, #234, #252, #253, #264, #265) is fixed or listed in [differences.md](differences.md), and the issues are closed as their last items land (the docs change and #306, #307, #309, #310 and #311; found during it and fixed too: #313, #314 and #315). One listed item is likely to show up in real suites and stays open as work: a longhand written after its shorthand (`border` then `borderColor`; [#264](https://github.com/sonukapoor/warpdom/issues/264) item 78). Also open: the WebIDL audit [#17](https://github.com/sonukapoor/warpdom/issues/17) |
-| 3 | On 25 or more open-source suites, no test differs from jsdom without an explanation in the README, on the release candidate <!-- proposal: 25 suites; Sonu to confirm --> | The corpus check (`corpus-timing` workflow, jsdom vs warpdom on each suite's own runner and jsdom), run for each release | Nearly met: 27 suites, against the threshold of 25. 0.1.14's behavior changes were checked on all 27: the 14 suites of the tuning corpus, the 9 held-out suites, Ant Design and Mantine (candidates), and Excalidraw and wire-webapp (applications), with no unexplained difference. Earlier releases were checked on fewer suites (0.1.10: the corpus plus two; 0.1.13: the corpus plus four; see their release notes). The applications n8n, Grafana and Mattermost were also screened as candidates in dom-api-tracer's corpus: n8n 1.13x faster with 0 differences, Mattermost 1.09x with 0 differences, Grafana 1.79x with 2 speed-sensitive floating-ui focus races (in [differences.md](differences.md#results-that-change-for-other-reasons)) and one single-round SharedPreferences flake still under observation. Whether it is met depends on counting the 1.0 candidate run: left is to repeat the check on the 1.0 candidate |
-| 4 | Web Platform Tests numbers published for the release, and every area where warpdom passes fewer subtests than jsdom has an issue | `wpt` workflow (18 test-DOM areas, monthly); README "Web Platform Tests" | Met. The run of 2026-11-02 (GitHub Actions run 41482079705): warpdom 75.7% against jsdom's 67.7% of 188,497 subtests, ahead or level in every area, behind in none. The two areas behind on 2026-10-19 are now ahead: `domparsing` 449 against 342 subtests, `html/semantics` 3,972 against 3,838 |
-| 5 | Public API (above) frozen and typed | `npm run test:types` in CI; this page's list | Typed: met, with the Vitest `url` option in `WarpdomVitestOptions` (`types/vitest-options.d.ts`), checked in `test/types/vitest.ts`. Frozen from the release that meets criterion 6 |
-| 6 | No breaking change in 3 consecutive minor releases spanning at least 6 weeks <!-- proposal: 3 releases, 6 weeks; Sonu to confirm --> | Release notes: a breaking change is a change to the public API above, as defined in [stability.md](stability.md) | Not met: the window is too short. Releases since 0.1.7 (2026-10-20): 0.1.8 on 2026-10-24, 0.1.9 on 10-25, 0.1.10 on 10-26, 0.1.11 on 10-28, 0.1.12 on 10-31, 0.1.13 on 11-03 and 0.1.14 on 11-04. None changed the public API in a breaking way. 0.1.14 removes the globals of interfaces a jsdom version does not have yet (#243), which brings results closer to jsdom's: "A fix that brings a result closer to jsdom's" is not breaking ([stability.md](stability.md#what-counts-as-a-breaking-change)); `beyondJsdom: true` keeps them. The six weeks from 0.1.8 end on 2026-12-05 |
+| 2 | No open parity issue that is not either fixed or listed in [differences.md](differences.md) | Issues labeled `parity` | Met. The triage of 2026-11-10 fixed or listed each item of the 18 parity issues open then (#97, #106, #111, #112, #113, #146, #147, #148, #187, #199, #208, #224, #229, #234, #252, #253, #264, #265), and all of them are closed; [#264](https://github.com/sonukapoor/warpdom/issues/264) item 78 (a longhand written after its shorthand), the one listed item likely to show up in real suites, is fixed for reads (#305, #313); the rest of it (the rewritten attribute and `cssText`, `length` and `item()`) stays listed under Styles in [differences.md](differences.md). No `parity` issue is open. Still open, not a criterion: the WebIDL audit [#17](https://github.com/sonukapoor/warpdom/issues/17) |
+| 3 | On 25 or more open-source suites, no test differs from jsdom without an explanation in the README, on the release candidate <!-- proposal: 25 suites; Sonu to confirm --> | The corpus check (`corpus-timing` workflow, jsdom vs warpdom on each suite's own runner and jsdom), run for each release | Nearly met: 27 suites, against the threshold of 25. 0.2.0 was checked on all 27 (the 14 suites of the tuning corpus, the 9 held-out suites, Ant Design and Mantine, and Excalidraw and wire-webapp; 2 rounds each), with no difference beyond those listed in [differences.md](differences.md) ([release notes](release-notes/v0.2.0.md)), as was 0.1.14. The applications n8n, Grafana and Mattermost were also screened as candidates in dom-api-tracer's corpus: n8n 1.13x faster with 0 differences, Mattermost 1.09x with 0 differences, Grafana 1.79x with 2 speed-sensitive floating-ui focus races (in [differences.md](differences.md#results-that-change-for-other-reasons)) and one single-round SharedPreferences flake still under observation. Left: the same check on the 1.0 candidate |
+| 4 | Web Platform Tests numbers published for the release, and every area where warpdom passes fewer subtests than jsdom has an issue | `wpt` workflow (18 test-DOM areas, monthly); README "Web Platform Tests" | Met. The run of 2026-12-03 (GitHub Actions run 47064144125, warpdom main between 0.1.14 and 0.2.0): warpdom 74.7% against jsdom's 66.8% of 191,321 subtests, ahead or level in every area, behind in none (`html/semantics` 3,989 against 3,855 subtests, `domparsing` 452 against 351). The run on the 1.0 candidate is the one that counts |
+| 5 | Public API (above) frozen and typed | `npm run test:types` in CI; this page's list | Typed: met, with the Vitest `url` option in `WarpdomVitestOptions` (`types/vitest-options.d.ts`), checked in `test/types/vitest.ts`. Frozen: 0.2.0 meets criterion 6 |
+| 6 | No breaking change in 3 consecutive minor releases spanning at least 6 weeks <!-- proposal: 3 releases, 6 weeks; Sonu to confirm --> | Release notes: a breaking change is a change to the public API above, as defined in [stability.md](stability.md) | Met with 0.2.0: eight releases from 0.1.8 (2026-10-24) to 0.2.0 (2026-12-08), more than six weeks, with no breaking change. 0.1.8 to 0.1.14 changed no public API in a breaking way; 0.1.14 removed the globals of interfaces a jsdom version does not have yet (#243), and 0.2.0's behavior changes (window attributes as own properties, focus through frames, Vitest VM pools) each bring a result closer to jsdom's. "A fix that brings a result closer to jsdom's" is not breaking ([stability.md](stability.md#what-counts-as-a-breaking-change)). 0.2.0 adds options (`modernApis`, the jsdom 31 profile) without changing existing ones |
 | 7 | Documentation complete: setup, migration, options, differences from jsdom, stability policy, security policy | README, [api.md](api.md), [migrate.md](migrate.md), [compare.md](compare.md), [fast-mode.md](fast-mode.md), [stability.md](stability.md), [SECURITY.md](../SECURITY.md) | Met: [api.md](api.md#loaders-for-other-runtimes) describes `setXPathLoader` with `setParserLoader` and `setXmlParserLoader`, and the environments' `url` option |
 
 Goals after 1.0, not criteria for it: projects outside the measured corpus
@@ -69,16 +70,15 @@ running their tests on warpdom (M4, adoption). Maintainers have said they
 would wait for 1.0 before switching, so 1.0 depends only on the criteria
 above, which warpdom controls.
 
-Not required for 1.0: jsdom 31 (released 2026-11-05; decided 2026-11-11).
-1.0 models jsdom 20.0.3 to 30.1.3, and jsdom 31 arrives in 1.1, as
-[stability.md](stability.md#jsdom-versions) has each new jsdom version
-arrive in a minor release ([#269](https://github.com/sonukapoor/warpdom/issues/269):
-184 of the 2,630 parity tests differ there: about 70 in inline styles,
-50 in computed styles, where `var()` is now substituted, and the rest in
-backgrounds, CSSOM and areas outside CSS).
+jsdom 31 (released 2026-11-05) was planned for 1.1 (decided 2026-11-11),
+when 1.0 was to come first. It shipped in 0.2.0 instead
+([#269](https://github.com/sonukapoor/warpdom/issues/269)), so 1.0 models
+jsdom 20.0.3 to 31.0.1. Each later jsdom version arrives in a minor
+release, as in [stability.md](stability.md#jsdom-versions).
 
-Not required for 1.0: the opt-in web APIs jsdom lacks (#5 to #12, #35;
-milestone M2), and turning them on by default (M3). After 1.0, turning
+Not required for 1.0, and shipped in 0.2.0 anyway: the opt-in web APIs
+jsdom lacks (`modernApis`; #5 to #12, #35; milestone M2). Not required
+either: turning them on by default (M3). After 1.0, turning
 them on by default for existing projects is a breaking change and waits
 for 2.0, unless it stays opt-in or limited to new jsdom profiles.
 

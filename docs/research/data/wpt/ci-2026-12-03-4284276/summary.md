@@ -1,0 +1,164 @@
+## warpdom
+
+| Directory | Files | Harness OK | All pass | Subtests | Passed | Pass rate | Score | Skipped |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| FileAPI/ | 6 | 5 | 2 | 204 | 176 | 86.3% | 88.4% | 0 |
+| FileAPI/BlobURL/ | 5 | 5 | 0 | 18 | 0 | 0.0% | 0.0% | 0 |
+| FileAPI/FileReader/ | 2 | 2 | 1 | 2 | 1 | 50.0% | 50.0% | 0 |
+| FileAPI/blob/ | 14 | 14 | 9 | 329 | 309 | 93.9% | 76.7% | 0 |
+| FileAPI/file/ | 15 | 15 | 4 | 207 | 97 | 46.9% | 26.7% | 0 |
+| FileAPI/filelist-section/ | 1 | 1 | 1 | 7 | 7 | 100.0% | 100.0% | 0 |
+| FileAPI/reading-data-section/ | 14 | 14 | 12 | 52 | 49 | 94.2% | 90.5% | 0 |
+| FileAPI/url/ | 12 | 7 | 0 | 41 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/ | 9 | 8 | 1 | 160 | 95 | 59.4% | 32.8% | 0 |
+| WebCryptoAPI/derive_bits_keys/ | 19 | 18 | 0 | 76 | 2 | 2.6% | 5.4% | 0 |
+| WebCryptoAPI/digest/ | 1 | 1 | 0 | 116 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/encrypt_decrypt/ | 6 | 1 | 0 | 26 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/generateKey/ | 46 | 46 | 0 | 5781 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/import_export/ | 12 | 12 | 0 | 5319 | 34 | 0.6% | 0.4% | 0 |
+| WebCryptoAPI/modern-algos/ | 41 | 39 | 0 | 6799 | 7 | 0.1% | 0.6% | 0 |
+| WebCryptoAPI/secure-curves/ | 14 | 14 | 1 | 1852 | 20 | 1.1% | 7.3% | 0 |
+| WebCryptoAPI/secure_context/ | 1 | 1 | 0 | 2 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/serialization/ | 12 | 12 | 0 | 36 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/sign_verify/ | 6 | 5 | 0 | 570 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/wrapKey_unwrapKey/ | 2 | 2 | 0 | 4 | 0 | 0.0% | 0.0% | 0 |
+| css/cssom-view/ | 226 | 200 | 32 | 2495 | 606 | 24.3% | 17.7% | 11 |
+| css/cssom/ | 261 | 246 | 131 | 4381 | 3161 | 72.2% | 63.4% | 11 |
+| dom/ | 11 | 11 | 8 | 2128 | 1998 | 93.9% | 91.9% | 0 |
+| dom/abort/ | 6 | 6 | 6 | 37 | 37 | 100.0% | 100.0% | 0 |
+| dom/collections/ | 12 | 12 | 12 | 60 | 60 | 100.0% | 100.0% | 0 |
+| dom/events/ | 92 | 85 | 70 | 717 | 608 | 84.8% | 80.5% | 114 |
+| dom/lists/ | 5 | 5 | 4 | 189 | 187 | 98.9% | 99.8% | 0 |
+| dom/nodes/ | 364 | 345 | 255 | 10810 | 7284 | 67.4% | 72.0% | 7 |
+| dom/observable/ | 0 | 0 | 0 | 0 | 0 | - | - | 30 |
+| dom/ranges/ | 46 | 43 | 41 | 44494 | 40318 | 90.6% | 89.2% | 23 |
+| dom/traversal/ | 17 | 17 | 15 | 1609 | 1597 | 99.3% | 92.5% | 1 |
+| domparsing/ | 88 | 76 | 24 | 2586 | 452 | 17.5% | 38.8% | 4 |
+| encoding/ | 47 | 46 | 35 | 12069 | 11824 | 98.0% | 81.3% | 0 |
+| encoding/legacy-mb-japanese/ | 482 | 1 | 0 | 482 | 0 | 0.0% | 0.0% | 0 |
+| encoding/legacy-mb-korean/ | 435 | 0 | 0 | 435 | 0 | 0.0% | 0.0% | 0 |
+| encoding/legacy-mb-schinese/ | 4 | 4 | 2 | 660 | 359 | 54.4% | 50.6% | 0 |
+| encoding/legacy-mb-tchinese/ | 283 | 1 | 1 | 405 | 123 | 30.4% | 0.4% | 0 |
+| encoding/streams/ | 13 | 12 | 11 | 122 | 117 | 95.9% | 84.6% | 0 |
+| hr-time/ | 17 | 14 | 2 | 60 | 38 | 63.3% | 20.1% | 0 |
+| html/dom/ | 146 | 139 | 104 | 69551 | 61317 | 88.2% | 84.1% | 102 |
+| html/semantics/ | 447 | 372 | 247 | 5109 | 3989 | 78.1% | 63.0% | 210 |
+| intersection-observer/ | 115 | 81 | 0 | 215 | 5 | 2.3% | 0.1% | 0 |
+| intersection-observer/v2/ | 47 | 41 | 0 | 55 | 0 | 0.0% | 0.0% | 0 |
+| resize-observer/ | 36 | 13 | 0 | 86 | 5 | 5.8% | 0.3% | 0 |
+| url/ | 45 | 44 | 29 | 8919 | 7451 | 83.5% | 92.3% | 0 |
+| user-timing/ | 36 | 25 | 2 | 177 | 39 | 22.0% | 15.9% | 0 |
+| web-animations/interfaces/ | 43 | 36 | 0 | 375 | 5 | 1.3% | 1.3% | 2 |
+| xhr/ | 337 | 265 | 78 | 1397 | 477 | 34.1% | 25.9% | 2 |
+| xhr/formdata/ | 17 | 17 | 16 | 80 | 79 | 98.8% | 94.1% | 1 |
+| **Total** | 3916 | 2379 | 1156 | 191304 | 142933 | 74.7% | 33.6% | 518 |
+
+## jsdom
+
+| Directory | Files | Harness OK | All pass | Subtests | Passed | Pass rate | Score | Skipped |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| FileAPI/ | 6 | 4 | 2 | 201 | 129 | 64.2% | 70.3% | 0 |
+| FileAPI/BlobURL/ | 5 | 5 | 0 | 18 | 0 | 0.0% | 0.0% | 0 |
+| FileAPI/FileReader/ | 2 | 2 | 1 | 2 | 1 | 50.0% | 50.0% | 0 |
+| FileAPI/blob/ | 14 | 14 | 8 | 329 | 304 | 92.4% | 74.5% | 0 |
+| FileAPI/file/ | 15 | 15 | 4 | 207 | 97 | 46.9% | 26.7% | 0 |
+| FileAPI/filelist-section/ | 1 | 1 | 0 | 7 | 6 | 85.7% | 85.7% | 0 |
+| FileAPI/reading-data-section/ | 14 | 14 | 11 | 52 | 45 | 86.5% | 87.3% | 0 |
+| FileAPI/url/ | 12 | 7 | 0 | 41 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/ | 9 | 8 | 2 | 159 | 63 | 39.6% | 35.7% | 0 |
+| WebCryptoAPI/derive_bits_keys/ | 19 | 18 | 0 | 76 | 2 | 2.6% | 5.4% | 0 |
+| WebCryptoAPI/digest/ | 1 | 1 | 0 | 116 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/encrypt_decrypt/ | 6 | 1 | 0 | 26 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/generateKey/ | 46 | 1 | 0 | 405 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/import_export/ | 12 | 12 | 0 | 5319 | 34 | 0.6% | 0.4% | 0 |
+| WebCryptoAPI/modern-algos/ | 41 | 27 | 0 | 2249 | 7 | 0.3% | 0.6% | 0 |
+| WebCryptoAPI/secure-curves/ | 14 | 10 | 1 | 1600 | 20 | 1.3% | 7.3% | 0 |
+| WebCryptoAPI/secure_context/ | 1 | 1 | 0 | 2 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/serialization/ | 12 | 12 | 0 | 36 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/sign_verify/ | 6 | 4 | 0 | 247 | 0 | 0.0% | 0.0% | 0 |
+| WebCryptoAPI/wrapKey_unwrapKey/ | 2 | 2 | 0 | 4 | 0 | 0.0% | 0.0% | 0 |
+| css/cssom-view/ | 226 | 192 | 32 | 2410 | 573 | 23.8% | 17.4% | 11 |
+| css/cssom/ | 261 | 248 | 133 | 4368 | 2900 | 66.4% | 62.4% | 11 |
+| dom/ | 11 | 10 | 8 | 2067 | 1353 | 65.5% | 94.0% | 0 |
+| dom/abort/ | 6 | 6 | 6 | 37 | 37 | 100.0% | 100.0% | 0 |
+| dom/collections/ | 12 | 12 | 12 | 60 | 60 | 100.0% | 100.0% | 0 |
+| dom/events/ | 92 | 81 | 68 | 717 | 483 | 67.4% | 80.2% | 114 |
+| dom/lists/ | 5 | 5 | 4 | 189 | 185 | 97.9% | 99.5% | 0 |
+| dom/nodes/ | 364 | 324 | 233 | 10810 | 7204 | 66.6% | 66.6% | 7 |
+| dom/observable/ | 0 | 0 | 0 | 0 | 0 | - | - | 30 |
+| dom/ranges/ | 46 | 41 | 40 | 44494 | 40317 | 90.6% | 88.6% | 23 |
+| dom/traversal/ | 17 | 17 | 15 | 1609 | 1585 | 98.5% | 89.6% | 1 |
+| domparsing/ | 88 | 71 | 26 | 2586 | 351 | 13.6% | 37.0% | 4 |
+| encoding/ | 47 | 40 | 19 | 12067 | 7840 | 65.0% | 60.6% | 0 |
+| encoding/legacy-mb-japanese/ | 482 | 1 | 0 | 482 | 0 | 0.0% | 0.0% | 0 |
+| encoding/legacy-mb-korean/ | 435 | 0 | 0 | 435 | 0 | 0.0% | 0.0% | 0 |
+| encoding/legacy-mb-schinese/ | 4 | 4 | 2 | 660 | 359 | 54.4% | 50.6% | 0 |
+| encoding/legacy-mb-tchinese/ | 283 | 1 | 1 | 405 | 123 | 30.4% | 0.4% | 0 |
+| encoding/streams/ | 13 | 12 | 0 | 122 | 0 | 0.0% | 0.0% | 0 |
+| hr-time/ | 17 | 14 | 2 | 60 | 34 | 56.7% | 19.3% | 0 |
+| html/dom/ | 146 | 139 | 79 | 69535 | 52860 | 76.0% | 68.0% | 102 |
+| html/semantics/ | 447 | 367 | 228 | 5109 | 3855 | 75.5% | 59.3% | 210 |
+| intersection-observer/ | 115 | 64 | 0 | 215 | 5 | 2.3% | 0.1% | 0 |
+| intersection-observer/v2/ | 47 | 41 | 0 | 55 | 0 | 0.0% | 0.0% | 0 |
+| resize-observer/ | 36 | 13 | 0 | 86 | 5 | 5.8% | 0.3% | 0 |
+| url/ | 45 | 42 | 29 | 8917 | 6501 | 72.9% | 83.1% | 0 |
+| user-timing/ | 36 | 24 | 1 | 175 | 14 | 8.0% | 10.2% | 0 |
+| web-animations/interfaces/ | 43 | 34 | 0 | 375 | 5 | 1.3% | 1.3% | 2 |
+| xhr/ | 337 | 260 | 83 | 1383 | 431 | 31.2% | 27.3% | 2 |
+| xhr/formdata/ | 17 | 17 | 15 | 80 | 78 | 97.5% | 93.5% | 1 |
+| **Total** | 3916 | 2239 | 1065 | 180604 | 127866 | 70.8% | 31.3% | 518 |
+
+## Side by side
+
+| Directory | Files | Subtests | warpdom passed | warpdom rate | warpdom score | jsdom passed | jsdom rate | jsdom score |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| FileAPI/ | 6 | 204 | 176 | 86.3% | 88.4% | 129 | 63.2% | 70.0% |
+| FileAPI/BlobURL/ | 5 | 18 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| FileAPI/FileReader/ | 2 | 2 | 1 | 50.0% | 50.0% | 1 | 50.0% | 50.0% |
+| FileAPI/blob/ | 14 | 329 | 309 | 93.9% | 76.7% | 304 | 92.4% | 74.5% |
+| FileAPI/file/ | 15 | 207 | 97 | 46.9% | 26.7% | 97 | 46.9% | 26.7% |
+| FileAPI/filelist-section/ | 1 | 7 | 7 | 100.0% | 100.0% | 6 | 85.7% | 85.7% |
+| FileAPI/reading-data-section/ | 14 | 52 | 49 | 94.2% | 90.5% | 45 | 86.5% | 87.3% |
+| FileAPI/url/ | 12 | 41 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| WebCryptoAPI/ | 9 | 160 | 95 | 59.4% | 32.8% | 63 | 39.4% | 35.6% |
+| WebCryptoAPI/derive_bits_keys/ | 19 | 76 | 2 | 2.6% | 5.4% | 2 | 2.6% | 5.4% |
+| WebCryptoAPI/digest/ | 1 | 116 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| WebCryptoAPI/encrypt_decrypt/ | 6 | 26 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| WebCryptoAPI/generateKey/ | 46 | 5781 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| WebCryptoAPI/import_export/ | 12 | 5319 | 34 | 0.6% | 0.4% | 34 | 0.6% | 0.4% |
+| WebCryptoAPI/modern-algos/ | 41 | 6799 | 7 | 0.1% | 0.6% | 7 | 0.1% | 0.6% |
+| WebCryptoAPI/secure-curves/ | 14 | 1852 | 20 | 1.1% | 7.3% | 20 | 1.1% | 7.3% |
+| WebCryptoAPI/secure_context/ | 1 | 2 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| WebCryptoAPI/serialization/ | 12 | 36 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| WebCryptoAPI/sign_verify/ | 6 | 570 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| WebCryptoAPI/wrapKey_unwrapKey/ | 2 | 4 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| css/cssom-view/ | 226 | 2499 | 606 | 24.2% | 17.6% | 569 | 22.8% | 17.2% |
+| css/cssom/ | 261 | 4381 | 3161 | 72.2% | 63.4% | 2900 | 66.2% | 62.4% |
+| dom/ | 11 | 2128 | 1998 | 93.9% | 91.9% | 1353 | 63.6% | 93.8% |
+| dom/abort/ | 6 | 37 | 37 | 100.0% | 100.0% | 37 | 100.0% | 100.0% |
+| dom/collections/ | 12 | 60 | 60 | 100.0% | 100.0% | 60 | 100.0% | 100.0% |
+| dom/events/ | 92 | 737 | 608 | 82.5% | 80.3% | 483 | 65.5% | 80.0% |
+| dom/lists/ | 5 | 189 | 187 | 98.9% | 99.8% | 185 | 97.9% | 99.5% |
+| dom/nodes/ | 364 | 10810 | 7284 | 67.4% | 72.0% | 7204 | 66.6% | 66.6% |
+| dom/ranges/ | 46 | 44494 | 40318 | 90.6% | 89.2% | 40317 | 90.6% | 88.6% |
+| dom/traversal/ | 17 | 1609 | 1597 | 99.3% | 92.5% | 1585 | 98.5% | 89.6% |
+| domparsing/ | 88 | 2586 | 452 | 17.5% | 38.8% | 351 | 13.6% | 37.0% |
+| encoding/ | 47 | 12069 | 11824 | 98.0% | 81.3% | 7840 | 65.0% | 60.5% |
+| encoding/legacy-mb-japanese/ | 482 | 482 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| encoding/legacy-mb-korean/ | 435 | 435 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| encoding/legacy-mb-schinese/ | 4 | 660 | 359 | 54.4% | 50.6% | 359 | 54.4% | 50.6% |
+| encoding/legacy-mb-tchinese/ | 283 | 405 | 123 | 30.4% | 0.4% | 123 | 30.4% | 0.4% |
+| encoding/streams/ | 13 | 122 | 117 | 95.9% | 84.6% | 0 | 0.0% | 0.0% |
+| hr-time/ | 17 | 60 | 38 | 63.3% | 20.1% | 34 | 56.7% | 19.3% |
+| html/dom/ | 146 | 69552 | 61317 | 88.2% | 84.1% | 52860 | 76.0% | 68.0% |
+| html/semantics/ | 447 | 5109 | 3989 | 78.1% | 63.0% | 3855 | 75.5% | 59.3% |
+| intersection-observer/ | 115 | 207 | 5 | 2.4% | 0.1% | 5 | 2.4% | 0.1% |
+| intersection-observer/v2/ | 47 | 55 | 0 | 0.0% | 0.0% | 0 | 0.0% | 0.0% |
+| resize-observer/ | 36 | 86 | 5 | 5.8% | 0.3% | 5 | 5.8% | 0.3% |
+| url/ | 45 | 8919 | 7451 | 83.5% | 92.3% | 6501 | 72.9% | 83.1% |
+| user-timing/ | 36 | 177 | 39 | 22.0% | 15.9% | 14 | 7.9% | 10.2% |
+| web-animations/interfaces/ | 43 | 375 | 5 | 1.3% | 1.3% | 5 | 1.3% | 1.3% |
+| xhr/ | 337 | 1397 | 477 | 34.1% | 25.9% | 431 | 30.9% | 27.3% |
+| xhr/formdata/ | 17 | 80 | 79 | 98.8% | 94.1% | 78 | 97.5% | 93.5% |
+| **Total** | 3916 | 191321 | 142933 | 74.7% | 33.6% | 127862 | 66.8% | 31.3% |
+
