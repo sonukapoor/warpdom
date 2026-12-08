@@ -618,6 +618,16 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-08: Release 0.2.0, not 1.1 (decided by Sonu).** 1.0 has not
+  shipped (npm had 0.1.14), so the month since 0.1.14 (jsdom 31, the
+  `modernApis` opt-in, the 1.0 parity triage) ships as 0.2.0, a minor
+  release because of the new features; 1.0 follows from it after the
+  corpus check on the 1.0 candidate (road-to-1.0 criterion 3). Checked for
+  0.2.0 on 27 suites (dom-api-tracer timing runs 47965265072, 47965269382,
+  47965273638, 47965277667, 2 rounds, warpdom bed6f39): only documented
+  differences and solid-primitives' 901/922 report variance. Cold load
+  25.0 ms (0.1.14) to 35.5 ms (median of 5 interleaved, Node 22.17.1).
+  #35 closed (the api-gaps run keeps it current while closed).
 - **2026-10-19: XMLHttpRequest and WebSocket (decided by Sonu)** (issues
   #22, #26, #30).
   - **WebSocket:** option A, `window.WebSocket` is the host's WebSocket
