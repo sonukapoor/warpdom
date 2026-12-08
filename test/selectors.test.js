@@ -50,6 +50,16 @@ test('combinators', () => {
   assert.deepEqual(q('section>div>p'), ['p1']);
 });
 
+test('a descendant step tries every ancestor, not only the nearest match (nwsapi 2.2.22 and 2.2.23 do not)', () => {
+  const { document } = page('<div id="c"><div id="p"><ul><li id="x" class="x"></li></ul></div></div>');
+  const q = (sel) => ids(document.querySelectorAll(sel));
+  // The nearest div above li is #p, whose parent is not body; #c's is.
+  assert.deepEqual(q('body > div .x'), ['x']);
+  assert.deepEqual(q('body > div ul'), ['ul']);
+  assert.deepEqual(q('body > * .x'), ['x']);
+  assert.deepEqual(q('body > :not(p) li'), ['x']);
+});
+
 test('structural pseudo-classes', () => {
   const { document } = page(
     '<ul id="u"><li id="l1"></li><li id="l2"></li><li id="l3"></li><li id="l4"></li><li id="l5"></li></ul><div id="e"></div>',

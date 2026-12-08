@@ -53,6 +53,14 @@ warpdom follows the standard for:
 - failed custom elements and `:defined`
 - XPath functions jsdom's engine gets wrong
 - namespaced attributes in selectors and `dataset`
+- a selector with a descendant step after `>`, `+` or `~` whose
+  compound is only a type selector, `*` or `:not()` (`body > div .x`):
+  warpdom tries every ancestor. nwsapi 2.2.22 and 2.2.23 (September 2025
+  to June 2026), which jsdom 16 to 22 and 24 to 26 use when a lockfile
+  resolves to them, try only the nearest ancestor matching the compound,
+  and miss an element inside nested matches (seen in Element Plus, jsdom
+  16.4 with nwsapi 2.2.23: 30 Select tests, in a file pinned to happy-dom
+  and run on jsdom; [#14](https://github.com/sonukapoor/warpdom/issues/14))
 - MutationObserver's transient observers and notification order
 - directionality in shadow trees
 - `document.write` across several calls

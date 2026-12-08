@@ -372,6 +372,14 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   store of its own.
 - A submit button with `formnovalidate` submits without validating the
   form; jsdom only honors the form's `novalidate`.
+- Selectors: a descendant step after `>`, `+` or `~` whose compound is
+  only a type selector, `*` or `:not()` (`body > div .x`) tries every
+  ancestor. nwsapi 2.2.22 and 2.2.23 (jsdom 16 to 22 and 24 to 26 when a
+  lockfile has them) try only the nearest ancestor matching the compound.
+  Decided 2026-12-08 (#14): keep the standard; it is one nwsapi bug in two
+  patch releases, modeling it would need the installed nwsapi version and
+  a slower matcher, and the one case seen is Element Plus's Select file,
+  pinned to happy-dom, run on jsdom only by the corpus harness.
 - The `input` event fired by clicking a checkbox or radio button is
   composed; jsdom's is not.
 - `Selection.containsNode(node, true)` follows the Selection API's partial
@@ -639,6 +647,15 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   numbers moved to the run of 2026-12-03 (47064144125): 74.7% vs 66.8%
   of 191,321 subtests, ahead or level in every area. #5 closed (all its
   APIs shipped in 0.2.0).
+- **2026-12-08: Element Plus (#14) on 0.2.0** (dom-api-tracer timing run
+  48061656179, 2 rounds, jsdom 16.4.0): 1.44x, 32 tests differ, each
+  explained. 30 Select tests fail on jsdom and pass on warpdom: the file
+  is pinned to happy-dom, the harness runs it on jsdom, and nwsapi 2.2.23
+  misses `body > div:last-child .el-select-dropdown__item` (listed in
+  differences.md). menu `background-color` reads cssstyle's `_values`
+  (listed: underscore members), InputNumber reads `innerText` and expects
+  undefined (listed: an addition jsdom lacks). The October items (hex
+  colors, custom property access, rgba, disabled focus) no longer differ.
 - **2026-10-19: XMLHttpRequest and WebSocket (decided by Sonu)** (issues
   #22, #26, #30).
   - **WebSocket:** option A, `window.WebSocket` is the host's WebSocket
