@@ -372,14 +372,17 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   store of its own.
 - A submit button with `formnovalidate` submits without validating the
   form; jsdom only honors the form's `novalidate`.
-- Selectors: a descendant step after `>`, `+` or `~` whose compound is
-  only a type selector, `*` or `:not()` (`body > div .x`) tries every
-  ancestor. nwsapi 2.2.22 and 2.2.23 (jsdom 16 to 22 and 24 to 26 when a
-  lockfile has them) try only the nearest ancestor matching the compound.
-  Decided 2026-12-08 (#14): keep the standard; it is one nwsapi bug in two
-  patch releases, modeling it would need the installed nwsapi version and
-  a slower matcher, and the one case seen is Element Plus's Select file,
-  pinned to happy-dom, run on jsdom only by the corpus harness.
+- Selectors: a descendant step after `>`, `+` or `~` (`body > div .x`,
+  `.a > .m .z`, `body > [id] .x`) matches when more than one ancestor of
+  the element matches the compound before it. nwsapi 2.2.22 and 2.2.23
+  (jsdom 16 to 22, 23.0 to 23.1 and 24 to 26 when a lockfile has them;
+  23.2 and 27 on use @asamuzakjp/dom-selector) can miss the element,
+  depending on how those ancestors nest (two nested divs miss, three
+  match). Decided 2026-12-08 (#14): keep the standard; it is one nwsapi
+  bug in two patch releases, modeling it would need the installed nwsapi
+  version and a slower matcher, and the one case seen is Element Plus's
+  Select file (`body > div:last-child .el-select-dropdown__item`), pinned
+  to happy-dom, run on jsdom only by the corpus harness.
 - The `input` event fired by clicking a checkbox or radio button is
   composed; jsdom's is not.
 - `Selection.containsNode(node, true)` follows the Selection API's partial
