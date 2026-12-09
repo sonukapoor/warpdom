@@ -660,7 +660,12 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   a style element in the jsdom 26 profile across runs (median of 11
   interleaved: 3.93 vs 4.05 ms in the last run, Node 22.17.1); cold load
   unchanged (median of 5: 43.16 ms main, 42.22 ms branch); other profiles
-  do not run it.
+  do not run it. Review (#425): comments before a rule are skipped
+  as cssom does (/* x */ @media screen { .a {} } keeps its sheet), the ;
+  before an at-rule is searched in its prelude only (linear in a run of
+  rules), and insertRule() throws cssom's Unmatched " for a string left
+  open; legacy parsing not slower (4.74 vs 4.28 ms, median of 7
+  interleaved).
 - **2026-12-09: CSS Nesting, first part: jsdom 31's style sheets (go-ahead
   from Sonu 2026-12-09, the main feature of 0.3.0).** Measured on jsdom 20
   to 31 (black box): 20 to 26 drop a sheet with nesting ("Could not parse

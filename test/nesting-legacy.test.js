@@ -90,6 +90,11 @@ const SHEETS = [
   '@media screen { @media print { .a { color: red } } }',
   '@keyframes k { from { color: red } to { color: blue } }',
   '.a { color: red }',
+  // (comments before a rule are skipped: the group rule still holds rules)
+  '/* lead */ @media screen { .a { color: red } }',
+  '.x { } /* a */ /* b */ @supports (color: red) { .a { color: red } }',
+  '@media screen { /* c */ @media print { .a { color: red } } }',
+  '/* x */ .a { .b { } }',
 ];
 compare('CSS Nesting before jsdom 27: style sheets cssom cannot parse', (w) => {
   const out = [];
@@ -145,6 +150,12 @@ compare('CSS Nesting before jsdom 27: insertRule()', (w) => {
     '@layer x { .a { } }',
     '@container (min-width: 1px) { .a {} }',
     '}',
+    '/* c */ @media screen { .a { color: red } }',
+    // (a string left open: cssom's Unmatched)
+    '.a { content: "open',
+    ".a { content: 'open }",
+    '.a {\n  content: "x\n" } .b { c: "open',
+    '.a /* "x */ { content: "open',
   ]) {
     // (inserted or not: their serializations differ, docs/differences.md)
     out.push(attempt(() => sheet.insertRule(text, 0)));

@@ -970,7 +970,9 @@ function legacyBreak(text, jsdom) {
       if (head === i) continue;
       // (a ; is part of a selector, p; {}, but an at-rule after one is
       // read: p ; @media print {}; preludeEnd)
-      const semicolon = text.lastIndexOf(';', i);
+      // (searched in this prelude only, so a run of rules stays linear)
+      let semicolon = i - 1;
+      while (semicolon >= head && text.charCodeAt(semicolon) !== 59) semicolon--;
       if (semicolon >= head) {
         const after = nonSpace(text, semicolon + 1, i);
         if (text.charCodeAt(after) === 64) head = after;
@@ -988,12 +990,17 @@ function legacyBreak(text, jsdom) {
   }
   return -1;
 }
-// The first index from i to end that is not white space (or end).
+// The first index from i to end that is neither white space nor in a
+// comment (or end): cssom skips both before a rule.
 function nonSpace(text, i, end) {
   while (i < end) {
     const c = text.charCodeAt(i);
-    if (c !== 32 && c !== 10 && c !== 9 && c !== 13 && c !== 12) break;
-    i++;
+    if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      const close = text.indexOf('*/', i + 2);
+      if (close < 0 || close + 2 > end) return end;
+      i = close + 2;
+    } else if (c === 32 || c === 10 || c === 9 || c === 13 || c === 12) i++;
+    else break;
   }
   return i;
 }
@@ -1013,11 +1020,30 @@ function legacyBlock(text, i, jsdom) {
   return 2;
 }
 // cssom's error for the } at index i: Unexpected } (line 1, char 13).
+// (i: the unexpected }, or the quote of a string left open)
 function legacyError(text, i) {
   const before = text.slice(0, i);
   const line = before.split('\n').length;
   const char = i - before.lastIndexOf('\n');
-  return new Error(`Unexpected } (line ${line}, char ${char})`);
+  const what = text[i] === '}' ? 'Unexpected }' : `Unmatched ${text[i]}`;
+  return new Error(`${what} (line ${line}, char ${char})`);
+}
+// The quote of the first string cssom leaves open in text, or -1.
+function legacyOpenString(text) {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34 || c === 39) {
+      const end = legacyStringEnd(text, i);
+      if (end === -1) return i;
+      i = end;
+    } else if (c === 92) i++;
+    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return -1;
+      i = end + 1;
+    }
+  }
+  return -1;
 }
 // Whether a profile's sheet with this text has no rules at all in jsdom
 // (legacyBreak).
@@ -2614,6 +2640,7 @@ function insertRule(owner, text, index, sheet, parentRule, nested) {
     const t = String(text);
     const at = legacyBreak(t, LEGACY_JSDOM.get(s.protos.CSSRule));
     if (t[at] === '}') throw legacyError(t, at);
+    if (at === t.length) throw legacyError(t, legacyOpenString(t));
   }
   const record = parseOneRule(String(text), s.protos);
   const rule = record && createRule(s.protos, record, sheet, parentRule);
