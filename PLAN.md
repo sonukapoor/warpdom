@@ -629,6 +629,24 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-09: CSS Nesting, second part: jsdom 20 to 26 leave such a
+  sheet out.** Their CSS parser (cssom) reads a { in a declaration block
+  as text and ends the block at its first } outside strings, url() and a
+  value's parentheses; the } that then has nothing to close fails the
+  whole sheet (black box 20.0.3 to 26.1.0). Modeled in cssom.js
+  (legacyBreak, legacyBlockEnd): no sheet for the style element,
+  insertRule() throws cssom's Error. The same model covers a stray },
+  a { with no prelude, a string left open, and at-rules cssom reads as
+  declaration blocks (@layer before 26, @container and @starting-style
+  before 24, @scope, @document, @page with margin rules). Order of the
+  remaining parts changed: (3) jsdom 31's cascade next, as it changes
+  computed values; (4) 27 to 30's sheet structure last, as their computed
+  values already match. Cost, accepted for jsdom's results: one more pass
+  over a legacy sheet's text, 3 to 10% of parsing a 2,000-rule sheet from
+  a style element in the jsdom 26 profile across runs (median of 11
+  interleaved: 3.93 vs 4.05 ms in the last run, Node 22.17.1); cold load
+  unchanged (median of 5: 43.16 ms main, 42.22 ms branch); other profiles
+  do not run it.
 - **2026-12-09: CSS Nesting, first part: jsdom 31's style sheets (go-ahead
   from Sonu 2026-12-09, the main feature of 0.3.0).** Measured on jsdom 20
   to 31 (black box): 20 to 26 drop a sheet with nesting ("Could not parse
