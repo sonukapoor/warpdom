@@ -150,3 +150,81 @@ parity(
   },
   { jsdom: 31 },
 );
+
+// getComputedStyle() with nested rules (jsdom 31): a nested rule's & is
+// :is() of its parent's selectors; declarations after a nested rule apply
+// with the parent's selectors, each with its own specificity; group rules
+// in a style rule apply where they hold; an @scope rule's own declarations
+// apply to its root, and a nested @scope's start is relative to its
+// parent.
+const CASCADE_PAGE =
+  '<div id="x" class="a"><p class="b"><span class="c"></span></p></div><p class="c"></p><div class="b"><div class="a"><p class="b"></p></div></div>';
+const colors = (w) =>
+  [...w.document.body.querySelectorAll('*')].map((el) => w.getComputedStyle(el).color).join(' ') +
+  ` ${w.getComputedStyle(w.document.querySelector('.a'), '::before').color}`;
+const CASCADE31 = [
+  '.a { color: red; .b { color: blue } }',
+  '.a { color: red; .b { } color: green }',
+  '.a { .b { color: blue } } .b { color: red }',
+  '.b { color: red } .a { .b { color: blue } }',
+  '.a, #x { .b { color: blue } } .a .b { color: red }',
+  '.a { color: red; .x { } color: green } .a.a { color: blue }',
+  '.a, #x { color: red; .q {} color: green } .a.a { color: blue }',
+  '.a, #x { color: red; .q {} color: green } #x.a { color: blue }',
+  '.a { .b, #x { color: blue } } .b.b.b { color: red }',
+  '.a { @media screen { color: blue } @media print { color: red } }',
+  '.a { @media screen { @supports (color: red) { .b { color: blue } color: green } } }',
+  '.a { .b & { color: blue } } .c { .b & { color: green } }',
+  '.a { & { color: blue } } .b { && { color: green } }',
+  '.a { > .b { color: blue } + .c { color: green } }',
+  '.a { .b { .c { color: blue } } }',
+  '.a { .b { & & { color: blue } } } .b { .a & { color: green } }',
+  '.a { color: red !important; .x {} color: blue }',
+  '.a { .b { color: blue !important } } .b { color: red !important }',
+  '.a { &.a { color: blue } } .a.a { color: red }',
+  '.a { :is(&) { color: blue } } .c { :not(&) { color: green } }',
+  '@scope (.a) { color: blue } @scope (.c) { .b { color: green } }',
+  '@scope (.a) { .b { & .c { color: blue } } }',
+  '.a { @scope (.b) { color: blue } }',
+  '.a { @scope (& > .b) { color: blue } } .b { @scope (.c) to (.c) { color: green } }',
+  '.a { --v: red; .b { color: var(--v) } }',
+  '.a { @layer x { color: blue } color: red } .b { @layer y { .c { color: blue } } } .b .c { color: green }',
+  '.a { &::before { color: blue } }',
+  '.a::before { .b { color: blue } }',
+  '.a { @starting-style { color: blue } @container (min-width: 1px) { color: green } }',
+  '& { color: red } & .b { color: blue }',
+];
+for (const css of CASCADE31)
+  parity(
+    `CSS Nesting (jsdom 31): getComputedStyle() with ${css}`,
+    (w) => {
+      w.document.body.innerHTML = CASCADE_PAGE;
+      sheetOf(w, css);
+      return colors(w);
+    },
+    { jsdom: 31 },
+  );
+
+// The computed values follow the nested rules as the CSSOM changes them.
+parity(
+  'CSS Nesting (jsdom 31): getComputedStyle() after nested rules change',
+  (w) => {
+    w.document.body.innerHTML = CASCADE_PAGE;
+    const [rule] = sheetOf(w, '.a { }').cssRules;
+    const out = [colors(w)];
+    rule.insertRule('.b { color: blue }', 0);
+    out.push(colors(w));
+    rule.insertRule('color: green', 1);
+    out.push(colors(w));
+    rule.cssRules[0].selectorText = '.c';
+    out.push(colors(w));
+    rule.cssRules[1].style.color = 'red';
+    out.push(colors(w));
+    rule.deleteRule(0);
+    out.push(colors(w));
+    rule.selectorText = '.b';
+    out.push(colors(w));
+    return out;
+  },
+  { jsdom: 31 },
+);
