@@ -629,6 +629,20 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-09: CSS Nesting, third part: jsdom 31's cascade.** Measured
+  on jsdom 31.0.1 (black box, 49 cases): a nested rule's & matches as
+  :is() of its parent's selectors, with :is()'s specificity (.a { .b {} }
+  beats a later .b {}); a CSSNestedDeclarations applies with the parent's
+  selector list itself, each selector with its own specificity (not as
+  :is(): .a, #x { .q {} color: green } loses to .a.a on an element that is
+  only .a); group rules in a style rule apply where they hold; an @scope
+  rule's own declarations apply to its root, a nested @scope's start is
+  relative to its parent, and & inside @scope is :scope again. In
+  cascade.js walk31 (nest), scopeTokens(replacement), scopeOf(nest).
+  Unchanged: index rebuild and reads with 2,000 flat rules in the 31
+  profile 11.12 vs 11.15 ms (median of 7 runs of 41), cold load 39.32 vs
+  39.59 ms (median of 5 interleaved, Node 22.17.1). Left: jsdom 27 to
+  30's sheet structure (their computed values already match).
 - **2026-12-09: CSS Nesting, first part: jsdom 31's style sheets (go-ahead
   from Sonu 2026-12-09, the main feature of 0.3.0).** Measured on jsdom 20
   to 31 (black box): 20 to 26 drop a sheet with nesting ("Could not parse

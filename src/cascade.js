@@ -322,7 +322,9 @@ const DOCUMENT_ELEMENT = {};
 // outer: the enclosing @scope's, or null (a nested scope's roots and
 // elements are in it too).
 // spec31: jsdom 31's selector grammar.
-function scopeOf(rule, ss, outer, root, spec31) {
+// nest: the selector list of the style rule it is nested in, which its
+// start is relative to (& before each selector with none; walk31).
+function scopeOf(rule, ss, outer, root, spec31, nest = null) {
   // (jsdom 31: the texts to match by, cssom.js scopeSelector31)
   const { start, end } = rule[S].match ?? rule[S];
   try {
@@ -333,7 +335,7 @@ function scopeOf(rule, ss, outer, root, spec31) {
     return {
       // (& in a prelude is :scope: the enclosing scope's root for a start,
       // this scope's for an end)
-      start: start === null ? null : compileRuleSelector(scopeTokens(start).text, false, spec31),
+      start: start === null ? null : compileRuleSelector(startText(start, nest), false, spec31),
       end: end === null ? null : compileRuleSelector(scopeTokens(end).text, false, spec31),
       owner: owner !== null && owner[S].type === ELEMENT_NODE ? owner : constructedOwner,
       outer,
@@ -341,6 +343,16 @@ function scopeOf(rule, ss, outer, root, spec31) {
   } catch {
     return null;
   }
+}
+function startText(start, nest) {
+  if (nest === null) return scopeTokens(start).text;
+  const parent = `:is(${nest})`;
+  return splitSelectorList(start)
+    .map((selector) => {
+      const own = scopeTokens(selector.trim(), parent);
+      return own.text.includes(parent) ? own.text : `${parent} ${own.text}`;
+    })
+    .join(', ');
 }
 // Whether a scope's selectors read text (:empty, :dir(auto); what 'text')
 // or the URL (:local-link; 'url'): computed values then follow it
@@ -372,7 +384,9 @@ function isScopeToken(text, at) {
 }
 // A selector with its & tokens as :scope, and whether it has & or :scope,
 // outside strings and attribute selectors ([data-v="&"] is no &).
-function scopeTokens(selector) {
+// (replacement: what & becomes, :scope by default; a nested rule's parent,
+// walk31)
+function scopeTokens(selector, replacement = ':scope') {
   let out = '',
     scoped = false;
   for (let i = 0; i < selector.length; i++) {
@@ -395,7 +409,7 @@ function scopeTokens(selector) {
       out += selector.slice(i, j + 1);
       i = j;
     } else if (c === '&') {
-      out += ':scope';
+      out += replacement;
       scoped = true;
     } else {
       if (c === ':' && isScopeToken(selector, i + 1)) scoped = true;
@@ -997,10 +1011,9 @@ function buildIndex(sheets, mode, compat, lists, doc = null, root = null) {
     }
     return rest.join(',');
   };
-  const addRule = (rule) => {
-    // (jsdom 31: the text written where its serialization does not read
-    // back, cssom.js matchText)
-    const text = rule[S].matchText ?? rule[S].selectorText;
+  // (jsdom 31: the text written where its serialization does not read
+  // back, cssom.js matchText; a nested rule's with its parent for &, walk31)
+  const addRule = (rule, text = rule[S].matchText ?? rule[S].selectorText) => {
     // jsdom 31: selectors ending in a pseudo-element apply to it, through
     // its own index (index.pseudo; black box, 31.0.1)
     if (compat?.computed31 && text.includes(':')) {
@@ -1041,11 +1054,25 @@ function buildIndex(sheets, mode, compat, lists, doc = null, root = null) {
   const readsScheme = () => {
     index.readsScheme = true;
   };
-  const walk31 = (rules, ss) => {
+  // CSS Nesting 1 (black box, 31.0.1): nest is the selector list of the
+  // style rule the rules are nested in (null: none). A nested rule's & is
+  // :is() of it, with :is()'s specificity; a CSSNestedDeclarations applies
+  // as the list itself, each selector with its own specificity (.a, #x {
+  // .q {} color: green } loses to .a.a on an .a), or as :scope in an
+  // @scope rule's own block, where &
+  // is :scope again; a nested @scope rule's start is relative to it.
+  const walk31 = (rules, ss, nest = null) => {
     for (const rule of rules) {
       const proto = Object.getPrototypeOf(rule);
-      if (proto === ss.protos.CSSStyleRule) addRule(rule);
-      else if (proto === ss.protos.CSSLayerStatementRule)
+      if (proto === ss.protos.CSSStyleRule) {
+        let text = rule[S].matchText ?? rule[S].selectorText;
+        if (nest !== null) text = scopeTokens(text, `:is(${nest})`).text;
+        addRule(rule, text);
+        if (rule[S].rules.length !== 0) walk31(rule[S].rules, ss, text);
+      } else if (proto === ss.protos.CSSNestedDeclarations) {
+        if (nest !== null) addRule(rule, nest);
+        else if (scope !== null) addRule(rule, ':scope');
+      } else if (proto === ss.protos.CSSLayerStatementRule)
         for (const name of rule[S].nameList) layerNamed(layers, layer, name);
       else if (
         (proto === ss.protos.CSSMediaRule && mediaMatches(rule[S].media, doc, readsScheme)) ||
@@ -1059,7 +1086,7 @@ function buildIndex(sheets, mode, compat, lists, doc = null, root = null) {
           outerScope = scope;
         if (proto === ss.protos.CSSLayerBlockRule) layer = layerNamed(layers, layer, rule[S].name);
         else if (proto === ss.protos.CSSScopeRule) {
-          scope = scopeOf(rule, ss, outerScope, root, compat?.treeScopedSheets === true);
+          scope = scopeOf(rule, ss, outerScope, root, compat?.treeScopedSheets === true, nest);
           if (scope === null) {
             scope = outerScope;
             continue;
@@ -1067,7 +1094,7 @@ function buildIndex(sheets, mode, compat, lists, doc = null, root = null) {
           if (scopeReads(scope, 'text')) index.textDependent = true;
           if (scopeReads(scope, 'url')) index.urlDependent = true;
         }
-        walk31(ruleArray(rule), ss);
+        walk31(ruleArray(rule), ss, proto === ss.protos.CSSScopeRule ? null : nest);
         layer = outerLayer;
         scope = outerScope;
       }
