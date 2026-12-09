@@ -202,6 +202,49 @@ function blockEnd(text, open, nested = false, escapedName = false) {
   return text.length;
 }
 
+// The } that ends the declaration block opened at open as cssom (jsdom 20
+// to 26) reads it (legacyBreak): the first one outside strings, comments,
+// url() and a value's parentheses; a { is text there. The text's length
+// when there is none, -1 when a string is left open (cssom then fails).
+function legacyBlockEnd(text, open) {
+  let parens = 0;
+  let value = false; // (after the declaration's colon)
+  for (let i = open + 1; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34 || c === 39) {
+      i = legacyStringEnd(text, i);
+      if (i === -1) return -1;
+    } else if (c === 92) i++;
+    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return text.length;
+      i = end + 1;
+    } else if (c === 40) {
+      const end = urlTokenEnd(text, i);
+      if (end !== -1) i = end - 1;
+      else if (value) parens++;
+    } else if (c === 41) {
+      if (parens > 0) parens--;
+    } else if (parens === 0) {
+      if (c === 125) return i;
+      if (c === 58) value = true;
+      else if (c === 59) value = false;
+    }
+  }
+  return text.length;
+}
+// The index of a string's closing quote in cssom (jsdom 20 to 26): a
+// newline does not end it, a backslash escapes the next character. -1
+// when it is left open.
+function legacyStringEnd(text, i) {
+  const quote = text[i];
+  for (let k = i + 1; k < text.length; k++) {
+    if (text[k] === '\\') k++;
+    else if (text[k] === quote) return k;
+  }
+  return -1;
+}
+
 // Text without its comments; comment markers in strings are kept.
 // replacement: what a comment becomes (' ' where it separates tokens).
 function stripComments(text, replacement = '') {
@@ -338,7 +381,17 @@ function layerNames31(prelude) {
 // p ; a {} } has a {}). Elsewhere, and in every other version, the ; is
 // part of the selector (p ;a {} is one rule, kept or dropped as its
 // selector is; black box 20.0.3 to 31.0.1, #381).
-export function parseRules(text, strict = false, nested = false, css31 = false, cdo = true, semicolonEnds = false) {
+// legacy: as jsdom 20 to 26's cssom reads a style rule's block, which
+// ends at its first } (legacyBlockEnd).
+export function parseRules(
+  text,
+  strict = false,
+  nested = false,
+  css31 = false,
+  cdo = true,
+  semicolonEnds = false,
+  legacy = false,
+) {
   const records = [];
   const space = css31 ? CSS_SPACE : /[\s]/;
   let i = 0;
@@ -367,7 +420,11 @@ export function parseRules(text, strict = false, nested = false, css31 = false, 
     const prelude = css31 ? cssTrim(stripComments(raw)) : stripComments(raw).trim();
     let body = null;
     if (text[end] === '{') {
-      const close = blockEnd(text, end, nested, css31);
+      let close;
+      if (legacy && text[i] !== '@') {
+        close = legacyBlockEnd(text, end);
+        if (close === -1) close = text.length;
+      } else close = blockEnd(text, end, nested, css31);
       body = text.slice(end + 1, close);
       i = close + 1;
     } else {
@@ -869,6 +926,130 @@ const COUNTER_DESCRIPTORS = [
 // rule interfaces' prototypes and each rule has its own, as in jsdom.
 const LEGACY_RULES = new WeakSet();
 const legacyRules = (protos) => LEGACY_RULES.has(protos.CSSRule);
+// The jsdom version of a profile before 27.1 (legacyBreak).
+const LEGACY_JSDOM = new WeakMap();
+
+// Where the CSS parser of jsdom 20 to 26 (cssom) fails on a sheet's or a
+// rule's text, as the index of its unexpected } (the text's length for a
+// string left open), or -1 (black box, 20.0.3 to 26.1.0). It fails on CSS
+// Nesting: a { is text in a declaration block, which ends at its first }
+// (legacyBlockEnd), so the } that closes the outer rule has nothing to
+// close (.a { .b { } }, .a { --x: { a } }). Also on a } with nothing open
+// (.a { } }, a } in a selector) and the } of a { with no prelude ({ }),
+// and on a string left open. Group rules
+// hold rules: @media, @supports, @-moz-document, @host and keyframes in
+// all of them, @container and @starting-style from 24, @layer in 26;
+// other at-rules' blocks are declaration blocks (@scope, @document,
+// @page with margin rules: @page { @top-left { } }). jsdom then leaves the
+// sheet out ("Could not parse CSS stylesheet"), and insertRule() throws
+// cssom's Error.
+const LEGACY_GROUPS = new Set(['media', 'supports', '-moz-document', 'host']);
+const LEGACY_KEYFRAMES = /^(?:-[a-z]+-)?keyframes$/;
+function legacyBreak(text, jsdom) {
+  // (the open blocks, innermost last: true for keyframes, false a group)
+  const open = [];
+  let prelude = 0; // where the current prelude starts
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34 || c === 39) {
+      i = legacyStringEnd(text, i);
+      if (i === -1) return text.length;
+    } else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) break;
+      i = end + 1;
+    } else if (c === 92) i++;
+    else if (c === 125) {
+      if (open.length === 0) return i;
+      open.pop();
+      prelude = i + 1;
+    } else if (c === 123) {
+      // (no prelude: the block is text, and its } closes nothing)
+      let head = nonSpace(text, prelude, i);
+      prelude = i + 1;
+      if (head === i) continue;
+      // (a ; is part of a selector, p; {}, but an at-rule after one is
+      // read: p ; @media print {}; preludeEnd)
+      // (searched in this prelude only, so a run of rules stays linear)
+      let semicolon = i - 1;
+      while (semicolon >= head && text.charCodeAt(semicolon) !== 59) semicolon--;
+      if (semicolon >= head) {
+        const after = nonSpace(text, semicolon + 1, i);
+        if (text.charCodeAt(after) === 64) head = after;
+      }
+      const kind =
+        text.charCodeAt(head) === 64 && open[open.length - 1] !== true ? legacyBlock(text, head + 1, jsdom) : 2;
+      if (kind !== 2) open.push(kind === 1);
+      else {
+        // (a declaration block, to its })
+        i = legacyBlockEnd(text, i);
+        if (i === -1) return text.length;
+        prelude = i + 1;
+      }
+    }
+  }
+  return -1;
+}
+// The first index from i to end that is neither white space nor in a
+// comment (or end): cssom skips both before a rule.
+function nonSpace(text, i, end) {
+  while (i < end) {
+    const c = text.charCodeAt(i);
+    if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      const close = text.indexOf('*/', i + 2);
+      if (close < 0 || close + 2 > end) return end;
+      i = close + 2;
+    } else if (c === 32 || c === 10 || c === 9 || c === 13 || c === 12) i++;
+    else break;
+  }
+  return i;
+}
+// The kind of block an at-rule whose name starts at i has in cssom: 0 a
+// group, 1 keyframes, 2 declarations.
+function legacyBlock(text, i, jsdom) {
+  let end = i;
+  while (end < text.length && /[\w-]/.test(text[end])) end++;
+  const name = text.slice(i, end).toLowerCase();
+  if (LEGACY_KEYFRAMES.test(name)) return 1;
+  if (
+    LEGACY_GROUPS.has(name) ||
+    (jsdom >= 24 && (name === 'container' || name === 'starting-style')) ||
+    (jsdom >= 26 && name === 'layer')
+  )
+    return 0;
+  return 2;
+}
+// cssom's error for the } at index i: Unexpected } (line 1, char 13).
+// (i: the unexpected }, or the quote of a string left open)
+function legacyError(text, i) {
+  const before = text.slice(0, i);
+  const line = before.split('\n').length;
+  const char = i - before.lastIndexOf('\n');
+  const what = text[i] === '}' ? 'Unexpected }' : `Unmatched ${text[i]}`;
+  return new Error(`${what} (line ${line}, char ${char})`);
+}
+// The quote of the first string cssom leaves open in text, or -1.
+function legacyOpenString(text) {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34 || c === 39) {
+      const end = legacyStringEnd(text, i);
+      if (end === -1) return i;
+      i = end;
+    } else if (c === 92) i++;
+    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return -1;
+      i = end + 1;
+    }
+  }
+  return -1;
+}
+// Whether a profile's sheet with this text has no rules at all in jsdom
+// (legacyBreak).
+export function legacySheetFails(protos, text) {
+  return LEGACY_RULES.has(protos.CSSRule) && legacyBreak(text, LEGACY_JSDOM.get(protos.CSSRule)) !== -1;
+}
 // The CSSRule prototypes of windows whose cssstyle drops a value that is
 // an object (before 4.4: compat.cssomObjectValues false).
 const OBJECTS_DROPPED = new WeakSet();
@@ -973,7 +1154,16 @@ function ruleList(protos, body, sheet, parent) {
   const outerPrefixes = parsingPrefixes;
   if (parent === null) parsingPrefixes = new Set();
   try {
-    for (const record of parseRules(body ?? '', false, nestedBlocks(protos), spec31, true, spec31 && parent !== null)) {
+    const legacy = legacyRules(protos);
+    for (const record of parseRules(
+      body ?? '',
+      false,
+      nestedBlocks(protos),
+      spec31,
+      true,
+      spec31 && parent !== null,
+      legacy,
+    )) {
       const rule = createRule(protos, record, sheet, parent);
       if (!rule) continue;
       if (layersOnly && isLayerStatement(rule)) {
@@ -2446,6 +2636,12 @@ function insertRule(owner, text, index, sheet, parentRule, nested) {
   if (RULES31.has(s.protos.CSSRule)) return insertRule31(owner, String(text), i, sheet, parentRule, nested);
   if (i > list.length)
     throw domError(`The index provided (${i}) is larger than the maximum index (${list.length}).`, 'IndexSizeError');
+  if (legacyRules(s.protos)) {
+    const t = String(text);
+    const at = legacyBreak(t, LEGACY_JSDOM.get(s.protos.CSSRule));
+    if (t[at] === '}') throw legacyError(t, at);
+    if (at === t.length) throw legacyError(t, legacyOpenString(t));
+  }
   const record = parseOneRule(String(text), s.protos);
   const rule = record && createRule(s.protos, record, sheet, parentRule);
   if (!rule) throw domError(`Failed to parse the rule '${text}'.`, 'SyntaxError');
@@ -2915,17 +3111,23 @@ export function styleElementSheet(el) {
       s.sheet[S].ownerNode = null;
       s.sheet = null;
     }
+    s.sheetFailed = false;
     return null;
   }
   const text = childText(el);
-  if (!s.sheet || s.sheetText !== text || s.sheetRev !== s.rev) {
+  if ((!s.sheet && s.sheetFailed !== true) || s.sheetText !== text || s.sheetRev !== s.rev) {
     if (s.sheet) s.sheet[S].ownerNode = null;
-    s.sheet = createSheet(s.doc[S].window[S].protos, {
-      ownerNode: el,
-      text,
-      media: s.attrs.get('media') ?? '',
-      title: s.attrs.get('title') || null,
-    });
+    const protos = s.doc[S].window[S].protos;
+    // (jsdom 20 to 26: none for a text cssom cannot parse, legacyBreak)
+    s.sheetFailed = legacySheetFails(protos, text);
+    s.sheet = s.sheetFailed
+      ? null
+      : createSheet(protos, {
+          ownerNode: el,
+          text,
+          media: s.attrs.get('media') ?? '',
+          title: s.attrs.get('title') || null,
+        });
     s.sheetText = text;
     s.sheetRev = s.rev;
   }
@@ -3452,8 +3654,10 @@ export const CSSOM_INTERFACES = [
     statics: (compat) => RULE_STATICS[compat.cssomShape] ?? RULE_TYPES,
     compat(proto, compat) {
       if (compat.cssomObjectValues === false) OBJECTS_DROPPED.add(proto);
-      if (ruleVariant(compat) === 'cssom') LEGACY_RULES.add(proto);
-      else if (compat.cssomShape === null) OWN_CSSOM.add(proto);
+      if (ruleVariant(compat) === 'cssom') {
+        LEGACY_RULES.add(proto);
+        LEGACY_JSDOM.set(proto, compat.jsdom);
+      } else if (compat.cssomShape === null) OWN_CSSOM.add(proto);
       else ACEMIR_RULES.add(proto);
       if (compat.jsdom >= 31) RULES31.add(proto);
     },
