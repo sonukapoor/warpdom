@@ -956,6 +956,12 @@ const HEX_ESCAPE_END = /(?:^|[^\\])(?:\\\\)*\\[0-9a-fA-F]{1,6}$/;
 function ruleList(protos, body, sheet, parent) {
   const rules = [];
   if (parent === null && MEDIA31.has(protos.MediaList) && tooDeep(body ?? '')) return rules;
+  // (jsdom 31: a group rule in a style rule, or an @scope rule, reads its
+  // block as CSS Nesting 1 does; nestedBlock31)
+  if (parent !== null && RULES31.has(protos.CSSRule)) {
+    const context = nestingContext31(parent);
+    if (context !== null) return nestedBlock31(protos, body, sheet, parent, null).rules;
+  }
   let prefixOnly = parent === null; // only @import and @namespace rules so far
   let namespaces = false;
   // (jsdom 31: @layer statements before them too, which after them end
@@ -1684,7 +1690,8 @@ const dropWhitespace = (text) => text.replace(/\s+/g, '');
 // A rule object for a parsed record, or null for rules that are dropped.
 function createRule(protos, record, sheet, parentRule) {
   if (record.selector !== undefined) {
-    // A grouping rule (CSS nesting), with no nested rules parsed yet, as in jsdom.
+    // A grouping rule (CSS nesting): its nested rules in jsdom 31's profile
+    // (nestedBlock31); none in the others' yet.
     // body: the text its cssom style is made from (cssomStyle).
     const legacy = legacyRules(protos);
     // (jsdom 31: a selector its engine refuses drops the rule; the others
@@ -1693,7 +1700,11 @@ function createRule(protos, record, sheet, parentRule) {
     // U+00A0 stays, a type selector)
     let written = null;
     // (comments too: they separate tokens, selectors.js decomment31)
-    if (RULES31.has(protos.CSSRule)) written = record.raw ?? record.selector;
+    if (RULES31.has(protos.CSSRule)) {
+      written = record.raw ?? record.selector;
+      // (in a style rule, a relative selector: & before each one with none)
+      if (parentRule !== null && isStyleRule(nestingContext31(parentRule))) written = nestedSelector31(written);
+    }
     let selectorText = written === null ? record.selector : ruleSelector31(written);
     // (jsdom 29 and 30 end a selector that ends in a hex escape with the
     // space that ends an escape, .x\31 and .x\31 { } both .x\31 with
@@ -1730,6 +1741,12 @@ function createRule(protos, record, sheet, parentRule) {
       rule[S].style = declarationBlock(protos.CSSStyleProperties, plain ? text : '', rule, undefined, 'cssom');
       if (plain) plain = parsedPlain(rule[S].style);
       if (!plain) replayDeclarations(rule[S].style, blockEntries(body));
+    } else if (RULES31.has(protos.CSSRule) && record.body.includes('{')) {
+      // (jsdom 31: the declarations before its first nested rule, CSS
+      // Nesting 1; nestedBlock31)
+      const block = nestedBlock31(protos, record.body, sheet, rule, rule);
+      rule[S].style = declarationBlock(protos.CSSStyleProperties, block.leading, rule);
+      rule[S].rules = block.rules;
     } else rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule);
     return rule;
   }
@@ -1955,6 +1972,114 @@ const NEWER_RULES31 = {
 // @supports and @container rules, whose blocks are read so too. Other
 // rules are dropped.
 const FUNCTION_CONDITIONS = new Set(['media', 'supports', 'container']);
+// CSS Nesting 1 in jsdom 31 (black box, 31.0.1). A style rule's block,
+// and the block of a group rule in one, is a list of declarations and
+// rules: each run of declarations after a rule a CSSNestedDeclarations
+// (none for a run with no valid one; a rule dropped ends no run), the
+// style rule's leading run its own style. The rules there are style
+// rules, relative to it (& before a selector with none: .b is & .b), and
+// @media, @supports, @container, @layer and @scope blocks and
+// @starting-style rules; other at-rules and statements are dropped. An
+// @scope rule's own block has declarations too, its rules read as
+// elsewhere and its selectors as written.
+const NESTED_AT31 = new Set(['media', 'supports', 'container', 'layer', 'scope', 'starting-style']);
+const isStyleRule = (rule) => rule !== null && isA(rule, 'CSSStyleRule');
+// The style or @scope rule that makes rule's block a nesting context: the
+// nearest of rule and its ancestors, or null (an @scope rule only for its
+// own block).
+function nestingContext31(rule) {
+  for (let r = rule; r !== null; r = r[S].parentRule) {
+    if (isStyleRule(r)) return r;
+    if (isA(r, 'CSSScopeRule')) return r === rule ? r : null;
+  }
+  return null;
+}
+// leading: the style rule whose leading declarations are its own (null:
+// every run is a CSSNestedDeclarations). Returns { leading: their text,
+// rules }.
+function nestedBlock31(protos, body, sheet, parent, leading) {
+  const rules = [];
+  const inStyle = isStyleRule(nestingContext31(parent));
+  let run = '';
+  // (undefined while the run is still the style rule's own)
+  let leadingText = leading === null ? null : undefined;
+  const flush = () => {
+    if (leadingText === undefined) leadingText = run;
+    else if (run !== '') {
+      const nested = nestedDeclarations(protos, run, sheet, parent);
+      if (nested !== null) rules.push(nested);
+    }
+    run = '';
+  };
+  for (const item of parseBlockContents31(body ?? '', undefined, true)) {
+    if (item.decl !== null) {
+      run += run === '' ? item.text : `;${item.text}`;
+      continue;
+    }
+    const [record] = parseRules(item.rule, false, nestedBlocks(protos), true);
+    if (record === undefined) continue;
+    // (statements too in an @scope rule's block: @layer a;)
+    if (inStyle && (record.body === null || (record.at !== undefined && !NESTED_AT31.has(record.at)))) continue;
+    const rule = createRule(protos, record, sheet, parent);
+    if (rule === null || isImport(rule) || isNamespace(rule)) continue;
+    flush();
+    rules.push(rule);
+  }
+  flush();
+  return { leading: leadingText ?? '', rules };
+}
+// A CSSNestedDeclarations of the declarations, or null when none is valid.
+function nestedDeclarations(protos, text, sheet, parent) {
+  const rule = makeRule(protos, 'CSSNestedDeclarations', sheet, parent, {});
+  rule[S].style = declarationBlock(protos.CSSStyleProperties, text, rule);
+  return rule[S].style.length === 0 ? null : rule;
+}
+// A nested style rule's selector list with & before each selector that
+// has none (outside strings, comments and escapes): .b, > .c is & .b, & >
+// .c. A list with an empty entry (.b, or a comment alone) is left as it
+// is, which ruleSelector31 refuses.
+function nestedSelector31(text) {
+  const parts = selectorParts(text);
+  if (parts.some((part) => cssTrim(stripComments(part)) === '')) return text;
+  return parts.map((part) => (hasNestingSelector(part) ? part : `& ${cssTrim(part)}`)).join(',');
+}
+// text split at its commas outside strings, comments, escapes, ( and [.
+function selectorParts(text) {
+  const parts = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") i = stringEnd(text, i) - 1;
+    else if (c === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close < 0) break;
+      i = close + 1;
+    } else if (c === '(' || c === '[') depth++;
+    else if ((c === ')' || c === ']') && depth > 0) depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
+function hasNestingSelector(text) {
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") i = stringEnd(text, i) - 1;
+    else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return false;
+      i = end + 1;
+    } else if (c === '&') return true;
+  }
+  return false;
+}
+
 function functionBody31(protos, body, sheet, parent) {
   const rules = [];
   let run = '';
@@ -2171,6 +2296,12 @@ function ruleText(rule) {
       if (s.selectorText === '') return '';
       // cssom's (jsdom before 27.1.0): .a {color: red;}
       if (legacyRules(s.protos)) return `${s.selectorText} {${cssomStyle(rule).cssText}}`;
+      // (with nested rules, each on a line of its own after its
+      // declarations; black box, 31.0.1)
+      if (s.rules.length !== 0 && RULES31.has(s.protos.CSSRule)) {
+        const own = serializeDeclarations(s.style);
+        return `${s.selectorText} {\n${own ? `  ${own}\n` : ''}${s.rules.map((r) => `  ${ruleText(r)}\n`).join('')}}`;
+      }
       return `${s.selectorText} ${styleText(s.style)}`;
     case s.protos.CSSMediaRule:
       return `@media ${s.media[S].list.join(', ')} ${nested(ruleArray(rule))}`;
@@ -2246,6 +2377,7 @@ function ruleText(rule) {
       return `${functionPreludeText31(s.data)} ${rules.length ? `{ ${rules.map(ruleText).join(' ')} }` : '{ }'}`;
     }
     case s.protos.CSSFunctionDeclarations:
+    case s.protos.CSSNestedDeclarations:
       return serializeDeclarations(s.style);
     default:
       return '';
@@ -2351,7 +2483,18 @@ function insertRule31(owner, text, i, sheet, parentRule, nested) {
   if (records.length === 0) throw domError('Cannot parse missing rule', 'SyntaxError');
   // (the first rule read before what follows it: {} a{} is invalid)
   const [record] = records;
-  const rule = record.invalid ? null : createRule(s.protos, record, sheet, parentRule);
+  let rule = record.invalid ? null : createRule(s.protos, record, sheet, parentRule);
+  // (CSS Nesting 1: where declarations are read, text that is no rule may
+  // be declarations, a CSSNestedDeclarations: color: green; .q {} is
+  // color: green; bogus: 1 none)
+  const context = parentRule === null ? null : nestingContext31(parentRule);
+  if (!rule && context !== null && records.length === 1) rule = nestedDeclarations(s.protos, text, sheet, parentRule);
+  else if (
+    rule &&
+    isStyleRule(context) &&
+    (record.body === null || (record.at !== undefined && !NESTED_AT31.has(record.at)))
+  )
+    throw domError('Cannot insert this rule inside the parent grouping rule.', 'HierarchyRequestError');
   if (!rule) {
     // (a palette's name taken, its descriptors not)
     const palette = record.at === 'font-palette-values' && record.prelude.startsWith('--');
@@ -3473,8 +3616,8 @@ export const CSSOM_INTERFACES = [
     },
   },
   // CSS Nesting's declarations after a nested rule, from jsdom 27.2
-  // (applyCompat in window.js). warpdom's style sheets have no nested rules
-  // yet, so none is ever made: only the interface (style [PutForwards=cssText]).
+  // (applyCompat in window.js); made in jsdom 31's profile (nestedBlock31)
+  // (style [PutForwards=cssText]).
   {
     name: 'CSSNestedDeclarations',
     parent: 'CSSRule',
@@ -3605,7 +3748,9 @@ export const CSSOM_INTERFACES = [
         // (jsdom 31: a selector it takes, serialized; comments dropped, a
         // U+00A0 kept: #269 part F3a)
         if (RULES31.has(s.protos.CSSRule)) {
-          const written = String(v);
+          let written = String(v);
+          // (a nested rule's relative to its parent: .q is & .q)
+          if (s.parentRule !== null && isStyleRule(nestingContext31(s.parentRule))) written = nestedSelector31(written);
           const text = ruleSelector31(written);
           if (text !== null) {
             s.selectorText = text;
