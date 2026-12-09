@@ -2036,11 +2036,35 @@ function nestedDeclarations(protos, text, sheet, parent) {
 }
 // A nested style rule's selector list with & before each selector that
 // has none (outside strings, comments and escapes): .b, > .c is & .b, & >
-// .c.
+// .c. A list with an empty entry (.b, or a comment alone) is left as it
+// is, which ruleSelector31 refuses.
 function nestedSelector31(text) {
-  return splitTopLevel(text)
-    .map((part) => (hasNestingSelector(part) ? part : `& ${cssTrim(part)}`))
-    .join(',');
+  const parts = selectorParts(text);
+  if (parts.some((part) => cssTrim(stripComments(part)) === '')) return text;
+  return parts.map((part) => (hasNestingSelector(part) ? part : `& ${cssTrim(part)}`)).join(',');
+}
+// text split at its commas outside strings, comments, escapes, ( and [.
+function selectorParts(text) {
+  const parts = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") i = stringEnd(text, i) - 1;
+    else if (c === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close < 0) break;
+      i = close + 1;
+    } else if (c === '(' || c === '[') depth++;
+    else if ((c === ')' || c === ']') && depth > 0) depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts;
 }
 function hasNestingSelector(text) {
   for (let i = 0; i < text.length; i++) {

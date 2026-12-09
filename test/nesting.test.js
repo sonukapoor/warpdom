@@ -30,6 +30,10 @@ const NESTED31 = [
   '.a { .b & { color: blue } > .c { color: blue } + .d {} ~ .e {} }',
   '.a { div { color: blue } div:hover {} :hover {} ::before {} &::before {} }',
   '.a { .b, .c { color: blue } & .b , .c & {} }',
+  // (commas in comments, strings and brackets split nothing; an empty
+  // entry drops the rule)
+  '.a { .b/*,*/ & {} .b/**/ & {} .b/*x*/, .c {} [x=","], .c {} }',
+  '.a { .b, {} , .b {} .b,, .c {} .d {} }',
   '.a, .x { .b { color: blue } & {} && {} .b:is(&) {} }',
   '.a { color: red; .b { color: blue } margin: 0; .c { color: green } padding: 0 }',
   '.a { .b { .c { color: blue } } }',
@@ -132,6 +136,11 @@ parity(
     out.push(inner.selectorText);
     inner.selectorText = '& > .r';
     out.push(inner.selectorText, rule.cssText);
+    // (an empty entry is refused, the selector kept)
+    for (const text of ['', '  ', '.s,', ',.s', '.s/*,*/ &', '.t']) {
+      inner.selectorText = text;
+      out.push(inner.selectorText);
+    }
     const i = sheet.insertRule('.p { .q { color: red } }', 0);
     out.push(sheet.cssRules[i].cssText);
     const constructed = new w.CSSStyleSheet();
