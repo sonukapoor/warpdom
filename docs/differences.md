@@ -169,9 +169,9 @@ Not modeled:
   keep only the declarations before a nested rule and drop the rule (`.a {
   color: red; & .b {} margin: 0 }`), so no `CSSNestedDeclarations` is
   made. jsdom 27.2 and 28 keep the nested rule and drop the later
-  declarations; from 29 they also become a `CSSNestedDeclarations`. The
-  jsdom 31 profile has the nested rules as jsdom 31 does, but its
-  `getComputedStyle()` does not apply them yet, where jsdom 31 does
+  declarations; from 29 they also become a `CSSNestedDeclarations`. (The jsdom 31
+  profile has the nested rules as jsdom 31 does, and applies them in
+  `getComputedStyle()` as it does.)
 - with cssstyle 2.3 to 4.6 (jsdom 20 to 26), `cssText` ending in a
   name without a value (`color: blue; color:`) setting no `style`
   attribute, and a style rule ending that way (`.a{width: 1px; color:}`)
