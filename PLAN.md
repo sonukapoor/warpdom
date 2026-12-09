@@ -629,6 +629,22 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-09: CSS Nesting, first part: jsdom 31's style sheets (go-ahead
+  from Sonu 2026-12-09, the main feature of 0.3.0).** Measured on jsdom 20
+  to 31 (black box): 20 to 26 drop a sheet with nesting ("Could not parse
+  CSS stylesheet"); 27 and 28 keep nested rules and drop the declarations
+  after them; 29 and 30 also make CSSNestedDeclarations, but keep nested
+  selectors as written (& before them, nothing checked) and take @page and
+  @keyframes there; 31 checks and serializes them as its top-level ones
+  and takes only the conditional group rules. Only 31 applies nested rules
+  in getComputedStyle. Split into four PRs: (1) jsdom 31's sheets (this
+  one: nestedBlock31 in cssom.js, parseBlockContents31 returning qualified
+  rules, insertRule() of declarations, @scope blocks' declarations); (2)
+  29 and 30; (3) 27, 28 and 20 to 26; (4) jsdom 31's cascade. Cold load
+  unchanged (median of 5 interleaved, Node 22.17.1: 39.65 ms main, 38.64
+  ms branch; first window 3.03 vs 3.06 ms); parsing 2,000 flat rules in
+  the 31 profile 6.36 vs 6.35 ms (median of 10): a rule's block is read
+  as a list of rules and declarations only when it has a {.
 - **2026-12-08: Release 0.2.0, not 1.1 (decided by Sonu).** 1.0 has not
   shipped (npm had 0.1.14), so the month since 0.1.14 (jsdom 31, the
   `modernApis` opt-in, the 1.0 parity triage) ships as 0.2.0, a minor

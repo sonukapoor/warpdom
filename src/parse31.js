@@ -399,7 +399,9 @@ export function parseDeclarationList31(text, atRules, anyValue, badUrls = null) 
 // up to its ;, or { rule: the at-rule's text }. Other rules and
 // statements are dropped. Custom properties and anyValue (a name in
 // lowercase) take {} blocks in their values.
-export function parseBlockContents31(written, anyValue) {
+// qualified: other rules too, as { rule, qualified: true } (a style
+// rule's block, CSS Nesting 1), each up to its block's } or a ;.
+export function parseBlockContents31(written, anyValue, qualified = false) {
   badUrlsIn = null;
   // (read preprocessed, NUL as U+FFFD; each item's text as written, NUL
   // kept in a custom property's value; #353 review)
@@ -424,7 +426,8 @@ export function parseBlockContents31(written, anyValue) {
     }
     if (end === -1) {
       end = atRuleEnd(text, k);
-      if (type === AT) out.push({ decl: null, rule: raw(START[k], end < count ? END[end] : text.length) });
+      if (type === AT || qualified)
+        out.push({ decl: null, rule: raw(START[k], end < count ? END[end] : text.length), qualified: type !== AT });
       k = end + 1;
       continue;
     }

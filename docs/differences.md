@@ -26,7 +26,7 @@ Those that changed a test in the 25 measured suites:
 | --- | --- | --- | --- |
 | `DOMException` | An `Error` in the test's realm, as the standard says | In Vitest's default pools, not an `Error` in the test's realm | 1 svelte test |
 | `CSSStyleSheet.ownerNode` | The owning element in the jsdom 27 and 28 profiles, as in jsdom 29 and later; the jsdom 20 to 26 profiles have no `ownerNode`, as those versions | Measured on each release: 27.0 has no `ownerNode`, 27.1 and 27.2 give `null`, and 27.3 to 28.1 an internal object that is not a Node | 1 tanstack-query test (jsdom 27.4) |
-| Style-sheet parse errors | Not reported to the console | jsdom 16 cannot parse CSS nesting, drops such a sheet and reports "Could not parse CSS stylesheet". jsdom 29 and later also report it for some sheets whose values they still read (`p { --x: url(a b) }`, `p { --x: {} }`, `p { : red }`, a stray `}`; [#264](https://github.com/sonukapoor/warpdom/issues/264)) | 3 handsontable tests of its filter for that message (`jsdomThemeCssFilter.unit.js`) |
+| Style-sheet parse errors | Not reported to the console | jsdom 16 cannot parse CSS nesting, drops such a sheet and reports "Could not parse CSS stylesheet". jsdom 29 and later also report it for some sheets whose values they still read (`p { --x: url(a b) }`, `p { --x: {} }`, `p { : red }`, a stray `}`; [#264](https://github.com/sonukapoor/warpdom/issues/264)), jsdom 31 for a nested rule left open at the end of the sheet | 3 handsontable tests of its filter for that message (`jsdomThemeCssFilter.unit.js`) |
 
 <!-- source: PLAN.md "Deliberate deviations from jsdom" (DOMException, svelte whitespace-at-block-start; ownerNode measured per release, tanstack-query PiPContext.test.tsx; handsontable jsdomThemeCssFilter.unit.js); docs/research/data/ci-2026-10-13-208ad49-RESULTS.md 7 (svelte 27 of 27 rounds, tanstack-query 17 of 17, handsontable 22 of 22) -->
 
@@ -165,11 +165,13 @@ Not modeled:
   q {}` has `@media all {}` and `q`; warpdom: `p`, and `q` after a
   dropped `@namespace`;
   [#404](https://github.com/sonukapoor/warpdom/issues/404))
-- CSS Nesting: warpdom's style sheets keep only the declarations before a
-  nested rule and drop the rule (`.a { color: red; & .b {} margin: 0 }`),
-  so no `CSSNestedDeclarations` is made. jsdom 27.2 and 28 keep the nested
-  rule and drop the later declarations; from 29 they also become a
-  `CSSNestedDeclarations`
+- CSS Nesting before jsdom 31: in those profiles warpdom's style sheets
+  keep only the declarations before a nested rule and drop the rule (`.a {
+  color: red; & .b {} margin: 0 }`), so no `CSSNestedDeclarations` is
+  made. jsdom 27.2 and 28 keep the nested rule and drop the later
+  declarations; from 29 they also become a `CSSNestedDeclarations`. The
+  jsdom 31 profile has the nested rules as jsdom 31 does, but its
+  `getComputedStyle()` does not apply them yet, where jsdom 31 does
 - with cssstyle 2.3 to 4.6 (jsdom 20 to 26), `cssText` ending in a
   name without a value (`color: blue; color:`) setting no `style`
   attribute, and a style rule ending that way (`.a{width: 1px; color:}`)

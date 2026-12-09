@@ -575,8 +575,8 @@ for (const jsdom of [26, 30]) {
   );
 }
 
-// CSSNestedDeclarations (#66): the interface, from jsdom 27.2.0. warpdom's
-// style sheets do not nest rules yet, so none is made.
+// CSSNestedDeclarations (#66): the interface, from jsdom 27.2.0 (the rules
+// themselves: nesting.test.js).
 parity('CSSNestedDeclarations: the interface (jsdom 30)', (w) => {
   const C = w.CSSNestedDeclarations;
   const d = Object.getOwnPropertyDescriptor(C.prototype, 'style');
