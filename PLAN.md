@@ -586,13 +586,12 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 - An iframe's `WebAssembly` (and console) is made in warpdom's one realm:
   its `WebAssembly` is the top-level window's realm's, where jsdom gives
   each frame its own realm.
-- warpdom's style sheets do not nest rules (CSS Nesting): `.a { color: red;
-  & .b {} margin: 0 }` keeps only the declarations before the nested rule
-  and drops the rule, so no `CSSNestedDeclarations` object is ever made
-  (the interface exists from jsdom 27.2). jsdom 27.2 and 28 keep the nested
-  rule (and drop the later declarations), 29 and later also make a
-  `CSSNestedDeclarations` of them. Not done: it needs nesting in the CSSOM
-  parser, serializer and cascade.
+- In the jsdom 27 and 28 profiles warpdom's style sheets do not nest rules
+  (CSS Nesting): `.a { color: red; & .b {} margin: 0 }` keeps only the
+  declarations before the nested rule and drops the rule. jsdom 27.2 and
+  28 keep the nested rule (and drop the later declarations). The 20 to 26
+  and 29 to 31 profiles match jsdom (2026-12-09, 2026-12-10); in 29 and
+  30, insertRule() into a style rule is left (docs/differences.md).
 - `CSSNestedDeclarations` (like the other CSS rule interfaces) is an
   illegal constructor in every profile; jsdom 27.2 and 28's (rrweb-cssom)
   can be constructed and has `[object Object]` as its class string.
@@ -629,6 +628,33 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-10: CSS Nesting, fourth part (a): jsdom 29 and 30's style
+  sheets.** Measured on 29.1.1 and 30.1.3 (black box, 317 cases, the same
+  in both): a nested selector list is checked loosely (selector30.js:
+  combinators anywhere, unknown pseudo-classes with any arguments taken;
+  .b!!, 1.b, "s", [x!=y], :nth-child(foo) refused) and made relative, &
+  before each selector without one when taken, before the whole text when
+  not. The block is a list of declarations at its start and after each ;:
+  a name and a colon run to the ;, a non-custom one with a {} block being
+  a rule of that block's declarations (div:hover {} .c {} keeps only
+  div:hover); after a style rule's block, up to the ;, it reads as
+  nesting. The declaration in that tail is one CSSNestedDeclarations, the
+  others up to the next rule another, kept also when empty (and left out
+  when serialized). @media, @supports, @container, @layer, @scope,
+  @keyframes, @page and @counter-style are kept in a style rule (their
+  statements with empty blocks), other at-rules dropped; an @scope block
+  is a nesting context only inside a style rule. The cascade still applies
+  no nested rule, as in jsdom 29 and 30; a rule's own declarations are now
+  those before its first rule (.a { @media screen; color: red } has no
+  color, as in jsdom). In cssom.js nestedBlock30; parse31.js
+  parseBlockContents31 takes customBlocks. Left for part (b): insertRule()
+  into nested rules and its messages; part (c): 27 and 28. Cost: flat
+  sheets unchanged within noise (2,000 rules from a style element in the
+  30.1.3 profile, median of 9 interleaved: 3.64 ms main, 3.72 ms branch;
+  the profile shows no new self time); a sheet with nested rules now
+  builds them (500 nested rules: 0.73 ms main, which dropped them, 2.7 ms
+  branch; 3.7 ms in the 31 profile); cold load unchanged (median of 5:
+  41.5 ms main, 41.2 ms branch, Node 22.17.1).
 - **2026-12-09: CSS Nesting, third part: jsdom 31's cascade.** Measured
   on jsdom 31.0.1 (black box, 49 cases): a nested rule's & matches as
   :is() of its parent's selectors, with :is()'s specificity (.a { .b {} }

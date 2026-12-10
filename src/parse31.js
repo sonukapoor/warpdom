@@ -401,7 +401,9 @@ export function parseDeclarationList31(text, atRules, anyValue, badUrls = null) 
 // lowercase) take {} blocks in their values.
 // qualified: other rules too, as { rule, qualified: true } (a style
 // rule's block, CSS Nesting 1), each up to its block's } or a ;.
-export function parseBlockContents31(written, anyValue, qualified = false) {
+// customBlocks: false where a custom property's {} block makes it a rule
+// (jsdom 29 and 30 after a nested rule: --x: { a } is the rule --x:).
+export function parseBlockContents31(written, anyValue, qualified = false, customBlocks = true) {
   badUrlsIn = null;
   // (read preprocessed, NUL as U+FFFD; each item's text as written, NUL
   // kept in a custom property's value; #353 review)
@@ -421,7 +423,7 @@ export function parseBlockContents31(written, anyValue, qualified = false) {
     let end = -1;
     if (type === IDENT) {
       const name = decode(text, START[k], END[k]);
-      const blocks = name.startsWith('--') || name.toLowerCase() === anyValue;
+      const blocks = (customBlocks && name.startsWith('--')) || name.toLowerCase() === anyValue;
       end = blockDeclarationEnd(text, k, blocks ? name.toLowerCase() : undefined);
     }
     if (end === -1) {
