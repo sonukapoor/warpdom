@@ -1907,7 +1907,7 @@ function createRule(protos, record, sheet, parentRule) {
       selectorText += ' ';
     // (jsdom 29 and 30: one read in a style rule's block, relative to it;
     // selector30.js)
-    if (record.relative30) selectorText = nestedSelector30(cssTrim(record.raw ?? record.selector), selectorParts);
+    if (record.relative30) selectorText = nestedSelector30(cssTrim(record.raw ?? record.selector));
     // (jsdom 27.1 to 28: checked and partly rewritten too; selector28.js)
     if (ACEMIR_RULES.has(protos.CSSRule))
       selectorText = ruleSelector28(record.raw ?? record.selector, (prefix) => parsingPrefixes?.has(prefix) === true);
@@ -2249,8 +2249,9 @@ function nestedDeclarations(protos, text, sheet, parent, keepEmpty = false) {
 // CSS Nesting in jsdom 29 and 30 (black box, 29.1.1 and 30.1.3): a style
 // rule's block, and the block of a group rule in one, holds rules, each
 // style rule's selector relative to the style rule (selector30.js), and
-// the at-rules in AT30 (an @media, @supports or @scope statement as one
-// with an empty block); other at-rules are dropped, and so are their
+// the at-rules in AT30 (an @media, @supports, @scope or @container
+// statement with a condition as one with an empty block, an @layer
+// statement as itself); other at-rules are dropped, and so are their
 // statements (nestedBlock30 for the declarations). An @scope rule's own
 // block is one only in a style rule; at the top level jsdom reads it as a
 // grouping rule's.
@@ -2266,9 +2267,19 @@ const AT30 = new Set([
   'page',
   'counter-style',
 ]);
+// The style or @scope rule that makes rule's block a nesting context in
+// jsdom 29 and 30: as nestingContext31, but past an @scope rule that is an
+// ancestor (.a { @scope (.b) { @media screen { .c {} } } } has & .c).
+function nestingContext30(rule) {
+  for (let r = rule; r !== null; r = r[S].parentRule) {
+    if (isStyleRule(r)) return r;
+    if (r === rule && isA(r, 'CSSScopeRule')) return r;
+  }
+  return null;
+}
 function nesting30(protos, rule) {
   if (!OWN_CSSOM.has(protos.CSSRule) || RULES31.has(protos.CSSRule)) return false;
-  const context = nestingContext31(rule);
+  const context = nestingContext30(rule);
   if (context === null) return false;
   for (let r = context; r !== null; r = r[S].parentRule) if (isStyleRule(r)) return true;
   return false;
@@ -2296,7 +2307,7 @@ function nesting30(protos, rule) {
 function nestedBlock30(protos, body, sheet, parent, leading) {
   const text = body ?? '';
   const rules = [];
-  const inStyle = isStyleRule(nestingContext31(parent));
+  const inStyle = isStyleRule(nestingContext30(parent));
   let own = leading === null ? null : '';
   // (the declarations not yet in a rule: their text and count; tail:
   // whether the last item was a rule, in its tail)
@@ -2337,7 +2348,7 @@ function nestedBlock30(protos, body, sheet, parent, leading) {
   for (;;) {
     i = skipSeparators30(text, i);
     if (i >= text.length) break;
-    const name = text[i] === '@' ? null : DECLARATION30.exec(text.slice(i, i + 256));
+    const name = text[i] === '@' ? null : declarationAt30(text, i);
     if (name === null) {
       // (an at-rule, or a style rule; after a style rule's block, its tail)
       const end = itemEnd30(text, i, true);
@@ -2347,6 +2358,19 @@ function nestedBlock30(protos, body, sheet, parent, leading) {
       if (at) tail = false;
       if (!kept || at || text[end - 1] === ';') continue;
       const semi = itemEnd30(text, i, false);
+      // (a declaration alone there is read as the others are: color: red
+      // !bad is color: red !important)
+      const start = skipSeparators30(text, i);
+      if (
+        start < semi &&
+        declarationAt30(text, start) !== null &&
+        itemEnd30(text.slice(start, semi), 0, false, true) === -1
+      ) {
+        declaration(text.slice(start, semi));
+        tail = false;
+        i = semi + 1;
+        continue;
+      }
       for (const item of parseBlockContents31(text.slice(i, semi), undefined, true, false)) {
         if (item.decl !== null) declaration(item.text);
         else add(parseRules(item.rule, false, nestedBlocks(protos), false)[0]);
@@ -2365,7 +2389,8 @@ function nestedBlock30(protos, body, sheet, parent, leading) {
     }
     const close = itemEnd30(item, brace, true);
     const selector = `${name[1]}:${cssTrimEnd30(item.slice(name[0].length, brace))}`;
-    add({ selector, body: item.slice(brace + 1, close - 1), raw: selector, flat30: true });
+    // (a block left open runs to the end)
+    add({ selector, body: item.slice(brace + 1, blockClosed30 ? close - 1 : close), raw: selector, flat30: true });
     tail = false;
     // (without its priority: color:hover {} margin: 0 !important is margin: 0)
     const after = convertedTail30(item, close);
@@ -2388,16 +2413,20 @@ function convertedTail30(item, i) {
     }
     if (i >= item.length) return null;
     const rest = item.slice(i);
-    if (DECLARATION30.test(rest)) return itemEnd30(rest, 0, false, true) === -1 ? rest : null;
+    if (declarationAt30(rest, 0) !== null) return itemEnd30(rest, 0, false, true) === -1 ? rest : null;
     const brace = itemEnd30(rest, 0, false, true);
     if (brace === -1) return null;
     i += itemEnd30(rest, brace, true);
   }
 }
-// A declaration's start: a name (an identifier, escapes read loosely) and
-// its colon.
+// A declaration's start at i: a name (an identifier, escapes read
+// loosely), white space and comments, and its colon; or null.
 const DECLARATION30 =
-  /^((?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\[^\n\r\f]))(?:[\w\u0080-\uffff-]|\\[^\n\r\f])*)[ \t\n\r\f]*:/;
+  /((?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\[^\n\r\f]))(?:[\w\u0080-\uffff-]|\\[^\n\r\f])*)(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)*:/y;
+function declarationAt30(text, i) {
+  DECLARATION30.lastIndex = i;
+  return DECLARATION30.exec(text);
+}
 const cssTrimEnd30 = (t) => t.replace(/[ \t\n\r\f]+$/, '');
 const IMPORTANT_END30 = /![ \t\n\r\f]*important[ \t\n\r\f]*$/i;
 const CLOSERS30 = { '(': ')', '[': ']', '{': '}' };
@@ -2414,15 +2443,33 @@ function skipSeparators30(text, i) {
   return i;
 }
 // Where an item starting at i ends: at its ; (its index; the text's
-// length when none), strings, comments and brackets skipped. atRule: past
-// the ; or the } of its first {} block. brace: the index of its first {
-// instead (-1 when none).
+// length when none), strings, comments, url() tokens and brackets
+// skipped. atRule: past the ; or the } of its first {} block
+// (blockClosed30: whether that } was found). brace: the index of its
+// first { instead (-1 when none).
+let blockClosed30 = false;
+// The index after the string whose quote is at i: past its closing quote,
+// at the line break that ends it unescaped, or the end (an escaped CRLF is
+// one line break).
+function stringEnd30(text, i) {
+  const quote = text[i];
+  for (let k = i + 1; k < text.length; k++) {
+    const c = text[k];
+    if (c === '\\') k += text[k + 1] === '\r' && text[k + 2] === '\n' ? 2 : 1;
+    else if (c === quote) return k + 1;
+    else if (c === '\n' || c === '\r' || c === '\f') return k;
+  }
+  return text.length;
+}
 function itemEnd30(text, i, atRule, brace = false) {
   const open = [];
+  blockClosed30 = false;
   for (let k = i; k < text.length; k++) {
     const c = text[k];
-    if (c === '\\') k++;
-    else if (c === '"' || c === "'") k = stringEnd(text, k) - 1;
+    const url = c === '(' ? urlTokenEnd(text, k) : -1;
+    if (url !== -1) k = url - 1;
+    else if (c === '\\') k++;
+    else if (c === '"' || c === "'") k = stringEnd30(text, k) - 1;
     else if (c === '/' && text[k + 1] === '*') {
       const close = text.indexOf('*/', k + 2);
       if (close < 0) break;
@@ -2432,7 +2479,10 @@ function itemEnd30(text, i, atRule, brace = false) {
       open.push(CLOSERS30[c]);
     } else if (c === ')' || c === ']' || c === '}') {
       if (open[open.length - 1] === c) open.pop();
-      if (atRule && c === '}' && open.length === 0) return k + 1;
+      if (atRule && c === '}' && open.length === 0) {
+        blockClosed30 = true;
+        return k + 1;
+      }
     } else if (c === ';' && open.length === 0) return atRule ? k + 1 : k;
   }
   return brace ? -1 : text.length;

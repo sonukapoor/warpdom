@@ -296,12 +296,24 @@ const NESTED30 = [
   '@media screen { .a { .b { color: blue } color: red } } @media screen { color: red; .a { } margin: 0 }',
   '& { color: red } & .b { color: blue } .a { .b { color: blue }',
   '.a { .b { color: red; .c { } margin: 0 } }',
+  // (#429 review: an @scope rule between, comments and white space before
+  // the colon, a priority after a rule, a block left open, url() tokens,
+  // comments in a selector, |= outside an attribute)
+  '.a { @scope (.b) { @media screen { color:red; .c {} } } } .d { @scope (.e) { .f {} } }',
+  `.a { color${' '.repeat(252)}:red; .b {} } .c { color/**/: red; .d {} }`,
+  '.a { .b {} color: red !bad; margin:0 } .c { --x: url(data:/*); .d {} }',
+  '.a { .b/* a /* b */, .c {} :hover(x/*)*/), .c {} a |= b {} .c {} }',
+  '.a { @container (width > 1px); @container x; @layer x; }',
+  '.a { a:hover {color:red',
 ];
 // (jsdom 29 and 30 report "Could not parse CSS stylesheet" for most of
-// these, which warpdom does not: docs/differences.md)
+// these, which warpdom does not: docs/differences.md; other messages are
+// still compared)
 const quiet = (f) => {
   const log = console.error;
-  console.error = () => {};
+  console.error = (...args) => {
+    if (!String(args[0]).startsWith('Could not parse CSS stylesheet')) log(...args);
+  };
   try {
     return f();
   } finally {
@@ -311,6 +323,22 @@ const quiet = (f) => {
 for (const jsdom of [29, 30])
   for (const css of NESTED30)
     parity(`CSS Nesting (jsdom ${jsdom}): ${css}`, (w) => quiet(() => rulesOf(w, css)), { jsdom });
+
+// Selector lists through replaceSync(), where a line break can be CRLF,
+// and one nested past the call stack's depth (refused, as in jsdom).
+for (const jsdom of [29, 30])
+  parity(
+    `CSS Nesting (jsdom ${jsdom}): nested selector lists in replaceSync()`,
+    (w) => {
+      const deep = `${':is('.repeat(3000)}.b${')'.repeat(3000)}`;
+      return ['.a { [x="a\\\r\nb"], .c {} }', `.a { ${deep}, .c {} }`].map((css) => {
+        const sheet = new w.CSSStyleSheet();
+        quiet(() => sheet.replaceSync(css));
+        return sheet.cssRules[0].cssRules[0].selectorText.slice(-20);
+      });
+    },
+    { jsdom },
+  );
 
 // The rule's own declarations are those before its first rule, and the
 // nested rules do not apply (jsdom 29 and 30).

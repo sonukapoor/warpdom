@@ -641,8 +641,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   nesting. The declaration in that tail is one CSSNestedDeclarations, the
   others up to the next rule another, kept also when empty (and left out
   when serialized). @media, @supports, @container, @layer, @scope,
-  @keyframes, @page and @counter-style are kept in a style rule (their
-  statements with empty blocks), other at-rules dropped; an @scope block
+  @keyframes, @page and @counter-style are kept in a style rule, other
+  at-rules dropped (an @layer statement stays one; an @media, @supports,
+  @scope or @container (width > 1px) statement is a rule with an empty
+  block; @container x; is dropped); an @scope block
   is a nesting context only inside a style rule. The cascade still applies
   no nested rule, as in jsdom 29 and 30; a rule's own declarations are now
   those before its first rule (.a { @media screen; color: red } has no

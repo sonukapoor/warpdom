@@ -33,9 +33,16 @@ const ANB = /^(?:odd|even|[+-]?\d*n(?:[ \t\n\r\f]*[+-][ \t\n\r\f]*\d+)?|[+-]?\d+
 // Whether jsdom 29 and 30 take text, a nested rule's selector list (its
 // prelude, CSS whitespace trimmed). A comma at its end, with only white
 // space after it, is taken (.b,), an empty selector elsewhere is not.
+// One nested too deeply for the call stack is refused, as jsdom refuses
+// :is() nested 3,000 deep.
 export function selectorList30(text) {
   const p = { text, i: 0 };
-  return list(p, true) && p.i === text.length;
+  try {
+    return list(p, true) && p.i === text.length;
+  } catch (err) {
+    if (err instanceof RangeError) return false;
+    throw err;
+  }
 }
 
 // A nested selector list made relative as jsdom 29 and 30 make it: when
@@ -43,32 +50,64 @@ export function selectorList30(text) {
 // has one) gets & before it, with white space and comments trimmed from
 // both ends of each, joined with ", " (.b ,.c is & .b, & .c); otherwise
 // the whole text gets & before it (.b!!, .c is & .b!!, .c).
-export function nestedSelector30(prelude, parts) {
+export function nestedSelector30(prelude) {
   if (!selectorList30(prelude)) return `& ${prelude}`;
-  const selectors = parts(prelude).map(trimEdges);
+  const selectors = splitList(prelude).map(trimEdges);
   if (selectors.length > 1 && selectors[selectors.length - 1] === '') selectors.pop();
   return selectors.map((s) => (s.includes('&') ? s : `& ${s}`)).join(', ');
 }
 
-// text without the white space and comments at its ends.
-function trimEdges(text) {
+// A taken list split at its commas outside strings, comments, escapes and
+// brackets.
+function splitList(text) {
+  const parts = [];
+  let depth = 0;
   let from = 0;
-  let to = text.length;
-  for (;;) {
-    while (from < to && isSpace(text[from])) from++;
-    if (!text.startsWith('/*', from)) break;
-    const close = text.indexOf('*/', from + 2);
-    if (close < 0 || close + 2 > to) break;
-    from = close + 2;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") {
+      const p = { text, i };
+      i = string(p) ? p.i - 1 : text.length;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close < 0) break;
+      i = close + 1;
+    } else if (c === '(' || c === '[') depth++;
+    else if ((c === ')' || c === ']') && depth > 0) depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
   }
-  for (;;) {
-    while (to > from && isSpace(text[to - 1])) to--;
-    if (to - from < 4 || !text.startsWith('*/', to - 2)) break;
-    const open = text.lastIndexOf('/*', to - 3);
-    if (open < from) break;
-    to = open;
+  parts.push(text.slice(from));
+  return parts;
+}
+
+// text without the white space and comments at its ends (read forward:
+// a /* in a comment or a string is neither's start).
+function trimEdges(text) {
+  let from = -1;
+  let to = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (isSpace(c)) continue;
+    if (c === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close < 0) break;
+      i = close + 1;
+      continue;
+    }
+    if (from === -1) from = i;
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") {
+      const p = { text, i };
+      if (string(p)) i = p.i - 1;
+      else i = text.length - 1;
+    }
+    to = i + 1;
   }
-  return text.slice(from, to);
+  return from === -1 ? '' : text.slice(from, Math.min(to, text.length));
 }
 
 // White space and comments from p.i.
@@ -145,9 +184,11 @@ function compound(p) {
   }
 }
 
-// A type or universal selector with its namespace prefixes (a|b, *|*, |b).
+// A type or universal selector with its namespace prefixes (a|b, *|*, |b);
+// one that is nothing (|= outside an attribute) is refused.
 function typeSelector(p) {
   const { text } = p;
+  const from = p.i;
   if (text[p.i] === '*') p.i++;
   else if (text[p.i] !== '|' && !ident(p)) return false;
   while (text[p.i] === '|' && text[p.i + 1] !== '=') {
@@ -155,7 +196,7 @@ function typeSelector(p) {
     if (text[p.i] === '*') p.i++;
     else if (!ident(p)) return false;
   }
-  return true;
+  return p.i > from;
 }
 
 function attribute(p) {
@@ -227,7 +268,11 @@ function balanced(p) {
   const open = [')'];
   while (p.i < text.length) {
     const c = text[p.i];
-    if (c === '\\') p.i += 2;
+    if (c === '/' && text[p.i + 1] === '*') {
+      const close = text.indexOf('*/', p.i + 2);
+      if (close < 0) return false;
+      p.i = close + 2;
+    } else if (c === '\\') p.i += 2;
     else if (c === '"' || c === "'") {
       if (!string(p)) return false;
     } else if (c === '(') {
@@ -249,8 +294,11 @@ function string(p) {
   const { text } = p;
   const quote = text[p.i];
   for (let k = p.i + 1; k < text.length; k++) {
-    if (text[k] === '\\') k++;
-    else if (text[k] === quote) {
+    if (text[k] === '\\') {
+      // (an escaped line break, CRLF one)
+      if (text[k + 1] === '\r' && text[k + 2] === '\n') k++;
+      k++;
+    } else if (text[k] === quote) {
       p.i = k + 1;
       return true;
     } else if (text[k] === '\n' || text[k] === '\r' || text[k] === '\f') return false;
