@@ -62,6 +62,7 @@ import { readEscapes, trimUnescaped, urlNamesRead, urlTokenEnd } from './css-val
 import { compileRuleSelector, matchText31, ruleSelector31, scopeSelector31, supportsSelector31 } from './selectors.js';
 import { addAttributeStep } from './attributes.js';
 import { ruleSelector28 } from './selector28.js';
+import { nestedSelector30 } from './selector30.js';
 import {
   serializeMedium31,
   mediumMatches31,
@@ -1143,6 +1144,9 @@ function ruleList(protos, body, sheet, parent) {
     const context = nestingContext31(parent);
     if (context !== null) return nestedBlock31(protos, body, sheet, parent, null).rules;
   }
+  // (jsdom 29 and 30: one in a style rule, and an @scope rule there;
+  // nestedBlock30)
+  if (parent !== null && nesting30(protos, parent)) return nestedBlock30(protos, body, sheet, parent, null).rules;
   let prefixOnly = parent === null; // only @import and @namespace rules so far
   let namespaces = false;
   // (jsdom 31: @layer statements before them too, which after them end
@@ -1901,6 +1905,9 @@ function createRule(protos, record, sheet, parentRule) {
     // it; black box 29.1.1 and 30.1.3, #393)
     if (MEDIA30.has(protos.MediaList) && selectorText.includes('\\') && HEX_ESCAPE_END.test(selectorText))
       selectorText += ' ';
+    // (jsdom 29 and 30: one read in a style rule's block, relative to it;
+    // selector30.js)
+    if (record.relative30) selectorText = nestedSelector30(cssTrim(record.raw ?? record.selector));
     // (jsdom 27.1 to 28: checked and partly rewritten too; selector28.js)
     if (ACEMIR_RULES.has(protos.CSSRule))
       selectorText = ruleSelector28(record.raw ?? record.selector, (prefix) => parsingPrefixes?.has(prefix) === true);
@@ -1936,6 +1943,19 @@ function createRule(protos, record, sheet, parentRule) {
       // Nesting 1; nestedBlock31)
       const block = nestedBlock31(protos, record.body, sheet, rule, rule);
       rule[S].style = declarationBlock(protos.CSSStyleProperties, block.leading, rule);
+      rule[S].rules = block.rules;
+    } else if (
+      (record.body.includes('{') || record.body.includes('@')) &&
+      record.flat30 !== true &&
+      OWN_CSSOM.has(protos.CSSRule) &&
+      !RULES31.has(protos.CSSRule)
+    ) {
+      // (jsdom 29 and 30 too, their own way, with the at-rule statements
+      // they keep: .a { @layer x; }; nestedBlock30). A block of
+      // declarations only is read as before (an unclosed block in a value
+      // runs to the end of the sheet: --v: (a } .b { }; #264 item 68).
+      const block = nestedBlock30(protos, record.body, sheet, rule, rule);
+      rule[S].style = declarationBlock(protos.CSSStyleProperties, block.items ? block.leading : record.body, rule);
       rule[S].rules = block.rules;
     } else rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule);
     return rule;
@@ -2218,11 +2238,254 @@ function nestedBlock31(protos, body, sheet, parent, leading) {
   flush();
   return { leading: leadingText ?? '', rules };
 }
-// A CSSNestedDeclarations of the declarations, or null when none is valid.
-function nestedDeclarations(protos, text, sheet, parent) {
+// A CSSNestedDeclarations of the declarations, or null when none is valid
+// (unless keepEmpty: jsdom 29 and 30 keep one).
+function nestedDeclarations(protos, text, sheet, parent, keepEmpty = false) {
   const rule = makeRule(protos, 'CSSNestedDeclarations', sheet, parent, {});
   rule[S].style = declarationBlock(protos.CSSStyleProperties, text, rule);
-  return rule[S].style.length === 0 ? null : rule;
+  return rule[S].style.length === 0 && !keepEmpty ? null : rule;
+}
+
+// CSS Nesting in jsdom 29 and 30 (black box, 29.1.1 and 30.1.3): a style
+// rule's block, and the block of a group rule in one, holds rules, each
+// style rule's selector relative to the style rule (selector30.js), and
+// the at-rules in AT30 (an @media, @supports, @scope or @container
+// statement with a condition as one with an empty block, an @layer
+// statement as itself); other at-rules are dropped, and so are their
+// statements (nestedBlock30 for the declarations). An @scope rule's own
+// block is one only in a style rule; at the top level jsdom reads it as a
+// grouping rule's.
+const AT30 = new Set([
+  'media',
+  'supports',
+  'container',
+  'layer',
+  'scope',
+  'keyframes',
+  '-webkit-keyframes',
+  '-moz-keyframes',
+  'page',
+  'counter-style',
+]);
+// The style or @scope rule that makes rule's block a nesting context in
+// jsdom 29 and 30: as nestingContext31, but past an @scope rule that is an
+// ancestor (.a { @scope (.b) { @media screen { .c {} } } } has & .c).
+function nestingContext30(rule) {
+  for (let r = rule; r !== null; r = r[S].parentRule) {
+    if (isStyleRule(r)) return r;
+    if (r === rule && isA(r, 'CSSScopeRule')) return r;
+  }
+  return null;
+}
+function nesting30(protos, rule) {
+  if (!OWN_CSSOM.has(protos.CSSRule) || RULES31.has(protos.CSSRule)) return false;
+  const context = nestingContext30(rule);
+  if (context === null) return false;
+  for (let r = context; r !== null; r = r[S].parentRule) if (isStyleRule(r)) return true;
+  return false;
+}
+// leading: the style rule whose leading declarations are its own (null
+// for a group rule's block). Returns { leading: their text, rules, items:
+// whether the block has anything but declarations }.
+// The block is read as a list of declarations (at its start and after
+// each ; at its top level): one that starts with a name and a colon runs
+// to its ; (strings and blocks skipped). A custom property's value takes
+// {} blocks; another's with a {} block is, in a style rule's block, a
+// rule whose selector is its name, a colon and the value up to the block,
+// with that block's declarations (div:hover { color: red } .c {} is that
+// rule alone: a declaration after the block, before the ;, is kept,
+// other text not), and in a group rule's block a declaration (not
+// valid). Anything else that is not an at-rule is a rule up to its
+// block. After a style rule's block, up to the next ; (its tail), the
+// block is read as CSS Nesting 1 reads it, a custom property with a {}
+// block being a rule too (.b {} --x: { a } has the rule --x:).
+// The declarations after a rule: the one in a style rule's tail is one
+// CSSNestedDeclarations, the others up to the next rule another (.b {}
+// margin: 0; padding: 0; top: 0 is margin, then padding and top; .b {} ;
+// margin: 0; padding: 0 is one; @layer x; color: red; margin: 0 is one),
+// made also when none is valid.
+function nestedBlock30(protos, body, sheet, parent, leading) {
+  const text = body ?? '';
+  const rules = [];
+  const inStyle = isStyleRule(nestingContext30(parent));
+  let own = leading === null ? null : '';
+  // (the declarations not yet in a rule: their text and count; tail:
+  // whether the last item was a rule, in its tail)
+  let run = '';
+  let count = 0;
+  let tail = false;
+  let items = false;
+  const flush = () => {
+    if (count !== 0) rules.push(nestedDeclarations(protos, run, sheet, parent, true));
+    run = '';
+    count = 0;
+  };
+  const declaration = (item) => {
+    if (own !== null && rules.length === 0) own += own === '' ? item : `;${item}`;
+    else if (tail) rules.push(nestedDeclarations(protos, item, sheet, parent, true));
+    else {
+      run += run === '' ? item : `;${item}`;
+      count++;
+    }
+    tail = false;
+  };
+  // (a record kept as a rule, or not)
+  const add = (record) => {
+    items = true;
+    tail = false;
+    if (record === undefined) return false;
+    if (record.at === undefined ? record.body === null : !AT30.has(record.at)) return false;
+    if (record.at === undefined) record.relative30 = inStyle;
+    const rule = createRule(protos, record, sheet, parent);
+    if (rule === null) return false;
+    flush();
+    rules.push(rule);
+    tail = true;
+    return true;
+  };
+  const parse = (from, to) => parseRules(text.slice(from, to), false, nestedBlocks(protos), false)[0];
+  let i = 0;
+  for (;;) {
+    i = skipSeparators30(text, i);
+    if (i >= text.length) break;
+    const name = text[i] === '@' ? null : declarationAt30(text, i);
+    if (name === null) {
+      // (an at-rule, or a style rule; after a style rule's block, its tail)
+      const end = itemEnd30(text, i, true);
+      const kept = add(parse(i, end));
+      const at = text[i] === '@';
+      i = end;
+      if (at) tail = false;
+      if (!kept || at || text[end - 1] === ';') continue;
+      const semi = itemEnd30(text, i, false);
+      // (a declaration alone there is read as the others are: color: red
+      // !bad is color: red !important)
+      const start = skipSeparators30(text, i);
+      if (
+        start < semi &&
+        declarationAt30(text, start) !== null &&
+        itemEnd30(text.slice(start, semi), 0, false, true) === -1
+      ) {
+        declaration(text.slice(start, semi));
+        tail = false;
+        i = semi + 1;
+        continue;
+      }
+      for (const item of parseBlockContents31(text.slice(i, semi), undefined, true, false)) {
+        if (item.decl !== null) declaration(item.text);
+        else add(parseRules(item.rule, false, nestedBlocks(protos), false)[0]);
+      }
+      tail = false;
+      i = semi + 1;
+      continue;
+    }
+    const end = itemEnd30(text, i, false);
+    const item = text.slice(i, end);
+    const brace = name[1].startsWith('--') ? -1 : itemEnd30(item, 0, false, true);
+    i = end + 1;
+    if (brace === -1 || leading === null) {
+      declaration(item);
+      continue;
+    }
+    const close = itemEnd30(item, brace, true);
+    const selector = `${name[1]}:${cssTrimEnd30(item.slice(name[0].length, brace))}`;
+    // (a block left open runs to the end)
+    add({ selector, body: item.slice(brace + 1, blockClosed30 ? close - 1 : close), raw: selector, flat30: true });
+    tail = false;
+    // (without its priority: color:hover {} margin: 0 !important is margin: 0)
+    const after = convertedTail30(item, close);
+    if (after !== null) declaration(after.replace(IMPORTANT_END30, ''));
+  }
+  flush();
+  return { leading: own ?? '', rules, items };
+}
+// The declaration kept after a rule made from a declaration (from i to
+// the ;): the first one that starts there or after a {} block, unless a
+// {} block follows it too; or null.
+function convertedTail30(item, i) {
+  for (;;) {
+    while (i < item.length && /[ \t\n\r\f]/.test(item[i])) i++;
+    if (item.startsWith('/*', i)) {
+      const close = item.indexOf('*/', i + 2);
+      if (close < 0) return null;
+      i = close + 2;
+      continue;
+    }
+    if (i >= item.length) return null;
+    const rest = item.slice(i);
+    if (declarationAt30(rest, 0) !== null) return itemEnd30(rest, 0, false, true) === -1 ? rest : null;
+    const brace = itemEnd30(rest, 0, false, true);
+    if (brace === -1) return null;
+    i += itemEnd30(rest, brace, true);
+  }
+}
+// A declaration's start at i: a name (an identifier, escapes read
+// loosely), white space and comments, and its colon; or null.
+const DECLARATION30 =
+  /((?:--|-?(?:[A-Za-z_\u0080-\uffff]|\\[^\n\r\f]))(?:[\w\u0080-\uffff-]|\\[^\n\r\f])*)(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)*:/y;
+function declarationAt30(text, i) {
+  DECLARATION30.lastIndex = i;
+  return DECLARATION30.exec(text);
+}
+const cssTrimEnd30 = (t) => t.replace(/[ \t\n\r\f]+$/, '');
+const IMPORTANT_END30 = /![ \t\n\r\f]*important[ \t\n\r\f]*$/i;
+const CLOSERS30 = { '(': ')', '[': ']', '{': '}' };
+// i past white space, comments and ;.
+function skipSeparators30(text, i) {
+  while (i < text.length) {
+    const c = text[i];
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f' || c === ';') i++;
+    else if (c === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      i = close < 0 ? text.length : close + 2;
+    } else break;
+  }
+  return i;
+}
+// Where an item starting at i ends: at its ; (its index; the text's
+// length when none), strings, comments, url() tokens and brackets
+// skipped. atRule: past the ; or the } of its first {} block
+// (blockClosed30: whether that } was found). brace: the index of its
+// first { instead (-1 when none).
+let blockClosed30 = false;
+// The index after the string whose quote is at i: past its closing quote,
+// at the line break that ends it unescaped, or the end (an escaped CRLF is
+// one line break).
+function stringEnd30(text, i) {
+  const quote = text[i];
+  for (let k = i + 1; k < text.length; k++) {
+    const c = text[k];
+    if (c === '\\') k += text[k + 1] === '\r' && text[k + 2] === '\n' ? 2 : 1;
+    else if (c === quote) return k + 1;
+    else if (c === '\n' || c === '\r' || c === '\f') return k;
+  }
+  return text.length;
+}
+function itemEnd30(text, i, atRule, brace = false) {
+  const open = [];
+  blockClosed30 = false;
+  for (let k = i; k < text.length; k++) {
+    const c = text[k];
+    const url = c === '(' ? urlTokenEnd(text, k) : -1;
+    if (url !== -1) k = url - 1;
+    else if (c === '\\') k++;
+    else if (c === '"' || c === "'") k = stringEnd30(text, k) - 1;
+    else if (c === '/' && text[k + 1] === '*') {
+      const close = text.indexOf('*/', k + 2);
+      if (close < 0) break;
+      k = close + 1;
+    } else if (Object.hasOwn(CLOSERS30, c)) {
+      if (brace && c === '{' && open.length === 0) return k;
+      open.push(CLOSERS30[c]);
+    } else if (c === ')' || c === ']' || c === '}') {
+      if (open[open.length - 1] === c) open.pop();
+      if (atRule && c === '}' && open.length === 0) {
+        blockClosed30 = true;
+        return k + 1;
+      }
+    } else if (c === ';' && open.length === 0) return atRule ? k + 1 : k;
+  }
+  return brace ? -1 : text.length;
 }
 // A nested style rule's selector list with & before each selector that
 // has none (outside strings, comments and escapes): .b, > .c is & .b, & >
@@ -2441,7 +2704,13 @@ function styleText(style) {
   return text ? `{ ${text} }` : '{ }';
 }
 
-const nested = (rules) => (rules.length ? `{\n${rules.map((r) => `  ${ruleText(r)}`).join('\n')}\n}` : '{\n}');
+const nested = (list) => {
+  const rules = list.filter(written);
+  return rules.length ? `{\n${rules.map((r) => `  ${ruleText(r)}`).join('\n')}\n}` : '{\n}';
+};
+// Whether a rule is written in its parent's text: not an empty
+// CSSNestedDeclarations (jsdom 29 and 30 keep those; nestedBlock30).
+const written = (rule) => rule?.[S] === undefined || !isA(rule, 'CSSNestedDeclarations') || rule[S].style.length !== 0;
 
 // A keyframes name in a sheet, jsdom 31: one identifier or one string,
 // read (\61 b is ab, "a b" is a b); an identifier that is a CSS-wide
@@ -2488,9 +2757,11 @@ function ruleText(rule) {
       if (legacyRules(s.protos)) return `${s.selectorText} {${cssomStyle(rule).cssText}}`;
       // (with nested rules, each on a line of its own after its
       // declarations; black box, 31.0.1)
-      if (s.rules.length !== 0 && RULES31.has(s.protos.CSSRule)) {
+      // (jsdom 29 and 30 too, leaving out an empty CSSNestedDeclarations)
+      if (s.rules.length !== 0 && OWN_CSSOM.has(s.protos.CSSRule)) {
         const own = serializeDeclarations(s.style);
-        return `${s.selectorText} {\n${own ? `  ${own}\n` : ''}${s.rules.map((r) => `  ${ruleText(r)}\n`).join('')}}`;
+        const rules = s.rules.filter(written);
+        return `${s.selectorText} {\n${own ? `  ${own}\n` : ''}${rules.map((r) => `  ${ruleText(r)}\n`).join('')}}`;
       }
       return `${s.selectorText} ${styleText(s.style)}`;
     case s.protos.CSSMediaRule:
