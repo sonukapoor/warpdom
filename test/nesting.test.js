@@ -305,6 +305,8 @@ const NESTED30 = [
   '.a { .b/* a /* b */, .c {} :hover(x/*)*/), .c {} a |= b {} .c {} }',
   '.a { @container (width > 1px); @container x; @layer x; }',
   '.a { a:hover {color:red',
+  // (old hacks before a name in a tail: a declaration there, not valid)
+  '.a { .b {} *color: red; margin: 0 } .c { .d {} #x: 1; +y: 2; /z: 3; top: 0 } .e { .f {} **x: 1; top: 0 }',
 ];
 // (jsdom 29 and 30 report "Could not parse CSS stylesheet" for most of
 // these, which warpdom does not: docs/differences.md; other messages are

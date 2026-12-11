@@ -2363,7 +2363,7 @@ function nestedBlock30(protos, body, sheet, parent, leading) {
       const start = skipSeparators30(text, i);
       if (
         start < semi &&
-        declarationAt30(text, start) !== null &&
+        hackedDeclarationAt30(text, start) !== null &&
         itemEnd30(text.slice(start, semi), 0, false, true) === -1
       ) {
         declaration(text.slice(start, semi));
@@ -2427,6 +2427,12 @@ function declarationAt30(text, i) {
   DECLARATION30.lastIndex = i;
   return DECLARATION30.exec(text);
 }
+// The same after one of the old hack characters or none (*color, $color,
+// #color, +color, /color; not **color or * color): jsdom 29 and 30 read
+// such an item as a declaration (not valid) in a rule's tail and in
+// insertRule().
+const NAME_HACKS30 = '*$#+/';
+const hackedDeclarationAt30 = (text, i) => declarationAt30(text, NAME_HACKS30.includes(text[i]) ? i + 1 : i);
 const cssTrimEnd30 = (t) => t.replace(/[ \t\n\r\f]+$/, '');
 const IMPORTANT_END30 = /![ \t\n\r\f]*important[ \t\n\r\f]*$/i;
 const CLOSERS30 = { '(': ')', '[': ']', '{': '}' };
@@ -2980,6 +2986,7 @@ function insertRule30(owner, text, i, sheet, parentRule, nested) {
 }
 // Declarations insertRule() adds to a style rule's block in jsdom 29 and
 // 30: each item up to a ; a name and a colon (x or .q is none of them),
+// the name after an old hack character or none (hackedDeclarationAt30),
 // at least one valid; or null.
 function insertedDeclarations30(protos, text, sheet, parent) {
   const items = [];
@@ -2987,7 +2994,7 @@ function insertedDeclarations30(protos, text, sheet, parent) {
   for (;;) {
     i = skipSeparators30(text, i);
     if (i >= text.length) break;
-    if (declarationAt30(text, i) === null) return null;
+    if (hackedDeclarationAt30(text, i) === null) return null;
     const end = itemEnd30(text, i, false);
     items.push(text.slice(i, end));
     i = end + 1;

@@ -116,6 +116,13 @@ for (const jsdom of [29, 30]) {
     'color: green; x',
     'color: green; :x',
     'color: green; x:',
+    // (old hacks before a name: one *, $, #, + or /)
+    'color: green; *color: red',
+    'color: green; $color: red; #x: 1; +x: 1; /x: 1',
+    'color: green; **color: red',
+    'color: green; * color: red',
+    'color: green; *: red',
+    'color: green; !color: red',
     'color: green; .q',
     'color: green; .q {}',
     '.q {} color: green',
