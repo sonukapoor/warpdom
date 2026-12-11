@@ -590,8 +590,7 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   (CSS Nesting): `.a { color: red; & .b {} margin: 0 }` keeps only the
   declarations before the nested rule and drops the rule. jsdom 27.2 and
   28 keep the nested rule (and drop the later declarations). The 20 to 26
-  and 29 to 31 profiles match jsdom (2026-12-09, 2026-12-10); in 29 and
-  30, insertRule() into a style rule is left (docs/differences.md).
+  and 29 to 31 profiles match jsdom (2026-12-09 to 2026-12-11).
 - `CSSNestedDeclarations` (like the other CSS rule interfaces) is an
   illegal constructor in every profile; jsdom 27.2 and 28's (rrweb-cssom)
   can be constructed and has `[object Object]` as its class string.
@@ -628,6 +627,29 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-11: CSS Nesting, fourth part (b): insertRule() and
+  deleteRule() in jsdom 29 and 30.** Measured on 29.1.1 and 30.1.3 (black
+  box, the same in both). In a rule whose block a style rule's block reads
+  (nesting30: a style rule, or a group rule in one), text that is no rule
+  is read as declarations: each item up to a ; must be a name and a colon
+  (x, :x, .q fail the whole text) and at least one must be valid; the
+  result is a CSSNestedDeclarations. There an @font-face rule is a
+  HierarchyRequestError. An inserted rule's own block is read as at the
+  top level (.a's insertRule('@media print { .z {} }') keeps .z, not
+  & .z), then the rule is attached. The messages are jsdom's ("Failed to
+  parse the rule.", "Index is out of range.", "@import rules are not
+  allowed inside grouping rules.", and so on). The index is checked first
+  in a rule, but only after parsing in a sheet. A sheet's order rules
+  differ from warpdom's earlier ones: an @import may follow @layer
+  statements, an @namespace may go anywhere while only @import,
+  @namespace and @layer statements exist, and an @layer statement may go
+  anywhere. In cssom.js: insertRule30, insertedDeclarations30, and the
+  messages in deleteRule. Not a hot path; insertRule/deleteRule of 2,000
+  sheet rules and 500 nested ones took the same time (median of 5
+  interleaved: 107.1 ms main, 106.6 ms branch, Node 22.17.1). Gaps found
+  on the way that are not about nesting: #430 (27/28 insertRule messages,
+  empty keyframes in 27 to 30, @page margin rules, the cssText setter in
+  29/30). Left: part (c), jsdom 27 and 28.
 - **2026-12-10: CSS Nesting, fourth part (a): jsdom 29 and 30's style
   sheets.** Measured on 29.1.1 and 30.1.3 (black box, 317 cases, the same
   in both): a nested selector list is checked loosely (selector30.js:
