@@ -2363,7 +2363,7 @@ function nestedBlock30(protos, body, sheet, parent, leading) {
       const start = skipSeparators30(text, i);
       if (
         start < semi &&
-        declarationAt30(text, start) !== null &&
+        hackedDeclarationAt30(text, start) !== null &&
         itemEnd30(text.slice(start, semi), 0, false, true) === -1
       ) {
         declaration(text.slice(start, semi));
@@ -2427,6 +2427,12 @@ function declarationAt30(text, i) {
   DECLARATION30.lastIndex = i;
   return DECLARATION30.exec(text);
 }
+// The same after one of the old hack characters or none (*color, $color,
+// #color, +color, /color; not **color or * color): jsdom 29 and 30 read
+// such an item as a declaration (not valid) in a rule's tail and in
+// insertRule().
+const NAME_HACKS30 = '*$#+/';
+const hackedDeclarationAt30 = (text, i) => declarationAt30(text, NAME_HACKS30.includes(text[i]) ? i + 1 : i);
 const cssTrimEnd30 = (t) => t.replace(/[ \t\n\r\f]+$/, '');
 const IMPORTANT_END30 = /![ \t\n\r\f]*important[ \t\n\r\f]*$/i;
 const CLOSERS30 = { '(': ')', '[': ']', '{': '}' };
@@ -2905,6 +2911,7 @@ function insertRule(owner, text, index, sheet, parentRule, nested) {
   const list = ruleArray(owner);
   const i = index === undefined ? 0 : index >>> 0;
   if (RULES31.has(s.protos.CSSRule)) return insertRule31(owner, String(text), i, sheet, parentRule, nested);
+  if (OWN_CSSOM.has(s.protos.CSSRule)) return insertRule30(owner, String(text), i, sheet, parentRule, nested);
   if (i > list.length)
     throw domError(`The index provided (${i}) is larger than the maximum index (${list.length}).`, 'IndexSizeError');
   if (legacyRules(s.protos)) {
@@ -2934,6 +2941,65 @@ function insertRule(owner, text, index, sheet, parentRule, nested) {
   cssomChanges.rev++;
   ruleListsChanged(s.protos);
   return i;
+}
+
+// jsdom 29 and 30's (black box, 29.1.1 and 30.1.3): their messages; the
+// index checked first in a rule, after the rule is read in a sheet; in a
+// sheet, an @import only after @import rules and @layer statements, an
+// @namespace anywhere while the others are only those, an @layer
+// statement anywhere, any other rule only after the @import and
+// @namespace rules. Where a style rule's block reads them (nesting30),
+// declarations that are no rule are a CSSNestedDeclarations, and an
+// @font-face rule is refused. The rule is read as at the top level, its
+// parent set after (.a's insertRule('@media print { .z {} }') has .z).
+function insertRule30(owner, text, i, sheet, parentRule, nested) {
+  const s = owner[S];
+  const list = ruleArray(owner);
+  const range = () => domError('Index is out of range.', 'IndexSizeError');
+  if (nested && i > list.length) throw range();
+  const record = parseOneRule(text, s.protos);
+  let rule = record && createRule(s.protos, record, sheet, null);
+  const style = parentRule !== null && nesting30(s.protos, parentRule);
+  if (!rule && style) rule = insertedDeclarations30(s.protos, text, sheet, parentRule);
+  if (!rule) throw domError('Failed to parse the rule.', 'SyntaxError');
+  if (i > list.length) throw range();
+  rule[S].parentRule = parentRule;
+  const hierarchy = (message) => domError(message, 'HierarchyRequestError');
+  if (nested && isImport(rule)) throw hierarchy('@import rules are not allowed inside grouping rules.');
+  if (nested && isNamespace(rule)) throw hierarchy('@namespace rules are not allowed inside grouping rules.');
+  if (style && isA(rule, 'CSSFontFaceRule')) throw hierarchy('@font-face rules are not allowed inside style rules.');
+  const before = list.slice(0, i);
+  const prefix = (r) => isImport(r) || isNamespace(r);
+  if (isImport(rule)) {
+    if (before.some((r) => !isImport(r) && !isLayerStatement(r)))
+      throw hierarchy('@import rules must precede all other rules.');
+    rule[S].inserted = true;
+  } else if (isNamespace(rule)) {
+    if (list.some((r) => !prefix(r) && !isLayerStatement(r)))
+      throw domError('Cannot insert @namespace rule when other rules exist.', 'InvalidStateError');
+  } else if (!isLayerStatement(rule) && list.slice(i).some(prefix))
+    throw hierarchy('Cannot insert a rule before @import or @namespace rules.');
+  list.splice(i, 0, rule);
+  cssomChanges.rev++;
+  ruleListsChanged(s.protos);
+  return i;
+}
+// Declarations insertRule() adds to a style rule's block in jsdom 29 and
+// 30: each item up to a ; a name and a colon (x or .q is none of them),
+// the name after an old hack character or none (hackedDeclarationAt30),
+// at least one valid; or null.
+function insertedDeclarations30(protos, text, sheet, parent) {
+  const items = [];
+  let i = 0;
+  for (;;) {
+    i = skipSeparators30(text, i);
+    if (i >= text.length) break;
+    if (hackedDeclarationAt30(text, i) === null) return null;
+    const end = itemEnd30(text, i, false);
+    items.push(text.slice(i, end));
+    i = end + 1;
+  }
+  return items.length === 0 ? null : nestedDeclarations(protos, items.join(';'), sheet, parent);
 }
 
 // jsdom 31's (black box, 31.0.1): its messages; the index checked first;
@@ -3045,13 +3111,21 @@ function deleteRule(owner, index) {
     detach(rule);
     return;
   }
+  // (jsdom 29 and 30: their messages, and an @namespace deleted beside
+  // @layer statements)
+  const own30 = OWN_CSSOM.has(owner[S].protos.CSSRule);
+  if (own30) {
+    if (i >= list.length) throw domError('Index is out of range.', 'IndexSizeError');
+    if (isNamespace(list[i]) && list.some((r) => !isImport(r) && !isNamespace(r) && !isLayerStatement(r)))
+      throw domError('Cannot delete @namespace rule when other rules exist.', 'InvalidStateError');
+  }
   if (i >= list.length)
     throw domError(
       `The index provided (${i}) is larger than the maximum index (${list.length - 1}).`,
       'IndexSizeError',
     );
   const rule = list[i];
-  if (isNamespace(rule) && list.some((r) => !isImport(r) && !isNamespace(r))) {
+  if (!own30 && isNamespace(rule) && list.some((r) => !isImport(r) && !isNamespace(r))) {
     throw domError('Cannot delete a @namespace rule from a list with other rules.', 'InvalidStateError');
   }
   list.splice(i, 1);

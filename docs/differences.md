@@ -170,12 +170,7 @@ Not modeled:
   (`.a { color: red; & .b {} margin: 0 }`). jsdom 27.2 and 28 keep the
   nested rule and drop the later declarations. (jsdom 20 to 26 leave such
   a sheet out, and so do their profiles; the jsdom 29, 30 and 31 profiles
-  read nested rules as those versions do.) In the jsdom 29 and 30
-  profiles, `insertRule()` in a style rule, or in a group rule nested in
-  one, does not yet make a `CSSNestedDeclarations` of declarations or
-  read an inserted group rule's block as jsdom does, and its errors have
-  warpdom's messages (`Index is out of range.` and `Failed to parse the
-  rule.` in jsdom).
+  read nested rules as those versions do.)
 - with cssstyle 2.3 to 4.6 (jsdom 20 to 26), `cssText` ending in a
   name without a value (`color: blue; color:`) setting no `style`
   attribute, and a style rule ending that way (`.a{width: 1px; color:}`)

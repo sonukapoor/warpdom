@@ -1,0 +1,202 @@
+// insertRule() and deleteRule() in jsdom 29 and 30 (black box, 29.1.1 and
+// 30.1.3): their messages, the order they keep in a sheet, and the rules
+// of a style rule (CSS Nesting 1).
+import { parity } from './parity.js';
+
+const sheetOf = (w, css) => {
+  const style = w.document.createElement('style');
+  style.textContent = css;
+  w.document.head.append(style);
+  return style.sheet;
+};
+const attempt = (f) => {
+  try {
+    return f();
+  } catch (err) {
+    return `${err.name}: ${err.message}`;
+  }
+};
+// (jsdom 29 and 30 report "Could not parse CSS stylesheet" for a nested
+// sheet, which warpdom does not: docs/differences.md)
+const quiet = (f) => {
+  const log = console.error;
+  console.error = (...args) => {
+    if (!String(args[0]).startsWith('Could not parse CSS stylesheet')) log(...args);
+  };
+  try {
+    return f();
+  } finally {
+    console.error = log;
+  }
+};
+
+// A sheet's: @import after @layer statements only, @namespace anywhere
+// while only @import, @namespace and @layer statements are there, an
+// @layer statement anywhere; the index checked after the rule is read.
+const SHEET = [
+  ['', '@import url(a);', 0],
+  ['@import url(a);', '@layer x;', 0],
+  ['@import url(a);', '.x {}', 0],
+  ['@import url(a);', '@namespace url(n);', 0],
+  ['@namespace url(n);', '@import url(a);', 1],
+  ['@namespace url(n);', '@import url(a);', 0],
+  ['@namespace url(n);', '.x {}', 0],
+  ['@namespace url(n);', '@layer x;', 0],
+  ['.x {}', '@import url(a);', 1],
+  ['.x {}', '@namespace url(n);', 0],
+  ['.x {}', '@namespace url(n);', 1],
+  ['@layer x; @import url(a);', '@layer y;', 1],
+  ['@layer x; @import url(a);', '.y {}', 1],
+  ['@layer x;', '@import url(a);', 1],
+  ['@layer x; .y {}', '@import url(a);', 1],
+  ['.y {} @layer x;', '@import url(a);', 2],
+  ['@namespace url(a); @layer x;', '@namespace url(b);', 2],
+  ['.x {}', '.y {}', 5],
+  ['.x {}', '.y {}', -1],
+  ['.x {}', 'bogus', 99],
+  ['.x {}', '@namespace url(n);', 99],
+  ['.x {}', '@media print { .a {} } .b {}', 0],
+  ['.x {}', '.y {};', 0],
+  ['.x {}', '', 0],
+];
+const DELETE = [
+  ['@import url(a); @namespace url(n); .x {}', 1],
+  ['@namespace url(n); @layer x;', 0],
+  ['@namespace url(n); .x {}', 0],
+  ['.x {}', 5],
+];
+for (const jsdom of [29, 30]) {
+  parity(
+    `insertRule() and deleteRule() of a sheet (jsdom ${jsdom})`,
+    (w) => [
+      ...SHEET.map(([css, text, index]) => {
+        const sheet = sheetOf(w, css);
+        const result = attempt(() => sheet.insertRule(text, index));
+        return [result, [...sheet.cssRules].map((r) => r.cssText)];
+      }),
+      ...DELETE.map(([css, index]) => {
+        const sheet = sheetOf(w, css);
+        const result = attempt(() => sheet.deleteRule(index));
+        return [result, [...sheet.cssRules].map((r) => r.cssText)];
+      }),
+    ],
+    { jsdom },
+  );
+
+  // A grouping rule's, and a style rule's and those in its block: the
+  // index checked first; declarations, where a style rule's block reads
+  // them, as a CSSNestedDeclarations (each one a name and a colon, at
+  // least one valid); an @font-face rule refused there; a rule inserted
+  // there read as at the top level (.z in @media is not & .z).
+  const OWNERS =
+    '.a { .b {} @media screen { .c {} } } @media print { } @supports (color: red) { .x { @media print { } } } @layer L { } @scope (.s) { } .d { @scope (.e) { } }';
+  const TEXTS = [
+    'color: green',
+    'color: green;',
+    'bogus: 1',
+    '',
+    '  ',
+    'x',
+    'color: green; margin: 0',
+    'color: green; bogus: 1',
+    'bogus: 1; color: green',
+    'color: green !important; color: red',
+    'margin: 0 !bad',
+    '--x: 1',
+    '--x: }',
+    '/* c */ color: green',
+    ' color : green ',
+    'color: green;;margin: 0',
+    'color: green /* x',
+    'color: green}',
+    'color: "x',
+    'color: green; margin: "x',
+    'color: green; margin: 0)',
+    'margin: (0; color: green',
+    'color: green; x',
+    'color: green; :x',
+    'color: green; x:',
+    // (old hacks before a name: one *, $, #, + or /)
+    'color: green; *color: red',
+    'color: green; $color: red; #x: 1; +x: 1; /x: 1',
+    'color: green; **color: red',
+    'color: green; * color: red',
+    'color: green; *: red',
+    'color: green; !color: red',
+    'color: green; .q',
+    'color: green; .q {}',
+    '.q {} color: green',
+    '.q { color: red; .r {} }',
+    '& .q {}',
+    '> .q {}',
+    '.x {} .y {}',
+    '@import url(x.css);',
+    '@namespace x url(y);',
+    '@font-face { font-family: x }',
+    '@font-face',
+    '@media print { .z { color: red } .w { .v {} } }',
+    '@supports (color: red) { color: red }',
+    '@supports (color: red) { @media print { .z {} } }',
+    '@scope (.s) { color: red; .z {} }',
+    '@layer l { .z { color: red; .y {} } }',
+    '@container (width > 1px) { .z {} }',
+    '@layer l;',
+    '@page { margin: 0 }',
+    '@counter-style c { system: cyclic }',
+    '@property --p { syntax: "*"; inherits: false }',
+    '@unknown x;',
+  ];
+  parity(
+    `insertRule() of grouping and style rules (jsdom ${jsdom})`,
+    (w) => {
+      const sheet = quiet(() => sheetOf(w, OWNERS));
+      const [style, media, supports, layer, scope, d] = sheet.cssRules;
+      const owners = [style, style.cssRules[1], media, supports.cssRules[0], layer, scope, d.cssRules[0]];
+      const out = [];
+      for (const owner of owners) {
+        for (const text of TEXTS)
+          out.push(
+            attempt(() => {
+              const i = owner.insertRule(text, 0);
+              const rule = owner.cssRules[i];
+              return [rule.cssText, Object.prototype.toString.call(rule)];
+            }),
+          );
+        out.push(attempt(() => owner.insertRule('.i {}', 99)));
+        out.push(attempt(() => owner.insertRule('bogus', 99)));
+        out.push(attempt(() => owner.deleteRule(99)));
+      }
+      return out;
+    },
+    { jsdom },
+  );
+
+  parity(
+    `insertRule() of declarations in a style rule (jsdom ${jsdom})`,
+    (w) => {
+      const sheet = quiet(() => sheetOf(w, '.a { color: red; .b { color: blue } margin: 0 } .c { @media print { } }'));
+      const [a, c] = sheet.cssRules;
+      const out = [a.insertRule('color: green', 1), a.insertRule('@media print { .z {} }', 0)];
+      const declarations = a.cssRules[2];
+      const media = a.cssRules[0];
+      out.push(
+        a.cssText,
+        a.cssRules.length,
+        declarations.type,
+        declarations.parentRule === a,
+        declarations.parentStyleSheet === sheet,
+        declarations.style.parentRule === declarations,
+        media.parentRule === a,
+        media.cssRules[0].parentRule === media,
+        media.cssRules[0].selectorText,
+      );
+      declarations.style.padding = '1px';
+      c.cssRules[0].insertRule('color: red', 0);
+      out.push(a.cssText, c.cssText);
+      a.deleteRule(2);
+      out.push(a.cssText);
+      return out;
+    },
+    { jsdom },
+  );
+}
