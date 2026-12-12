@@ -626,6 +626,19 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-12: CSS Nesting, fourth part (e): declarations from
+  insertRule() in jsdom 27.1 to 28.** Measured on 27.4.0 and 28.1.0 (black
+  box). In a style rule's or @scope rule's block (a group rule's in a
+  style rule too), text that is no rule and has no { is declarations: read
+  up to the first } outside comments, strings and url(), items split at
+  each ; whatever the brackets (margin: (0; color: green has color; an
+  item with an unclosed ( or [ left out), at least one valid (x alone,
+  bogus: 1 fail; color: green; x and color: green; .q do not). The result
+  is a CSSNestedDeclarations whose style's parentRule is null (a flag on
+  the rule, styleParentHidden, that only the getter reads: the field
+  itself decides how values parse). Not modeled: a custom property with
+  an unclosed ( (--x: (a; b); color: green keeps only --x: (a in jsdom).
+  Next: #427.
 - **2026-12-12: CSS Nesting, fourth part (d): insertRule() and
   deleteRule() in jsdom 27.1 to 28.** Measured on 27.4.0 and 28.1.0
   (black box, the same in both; insertRule28). Messages name the method

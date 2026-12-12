@@ -6627,7 +6627,9 @@ export const CSS_INTERFACES = [
         return s.decls.size;
       },
       get parentRule() {
-        return styleState(this).parentRule ?? null;
+        const rule = styleState(this).parentRule ?? null;
+        // (jsdom 27.1 to 28: none for declarations insertRule() added)
+        return rule !== null && rule[S]?.styleParentHidden === true ? null : rule;
       },
       item(index) {
         if (index === undefined && arguments.length === 0) tooFew('item', 1, 0);
