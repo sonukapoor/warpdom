@@ -179,7 +179,12 @@ Not modeled:
   selectors jsdom takes there (`[x!=y]`, `[]`) or refuses
   (`:is(&!!)`). (jsdom 20 to 27.0 leave such a sheet out, and so do
   their profiles; the jsdom 29, 30 and 31 profiles read nested rules as
-  those versions do.)
+  those versions do.) `insertRule()` takes no declarations into a style
+  rule's or `@scope` rule's block yet (jsdom 27.1 to 28 insert them as a
+  `CSSNestedDeclarations`). Into an `@scope` rule in a style rule
+  (`.d { @scope (.e) {} }`), jsdom's `insertRule()` throws a `TypeError`
+  for most rules, or inserts the first rule inside the given one; warpdom
+  inserts as into a top-level `@scope` rule
 - with cssstyle 2.3 to 4.6 (jsdom 20 to 26), `cssText` ending in a
   name without a value (`color: blue; color:`) setting no `style`
   attribute, and a style rule ending that way (`.a{width: 1px; color:}`)
