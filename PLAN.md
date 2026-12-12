@@ -586,11 +586,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 - An iframe's `WebAssembly` (and console) is made in warpdom's one realm:
   its `WebAssembly` is the top-level window's realm's, where jsdom gives
   each frame its own realm.
-- In the jsdom 27 and 28 profiles warpdom's style sheets do not nest rules
-  (CSS Nesting): `.a { color: red; & .b {} margin: 0 }` keeps only the
-  declarations before the nested rule and drops the rule. jsdom 27.2 and
-  28 keep the nested rule (and drop the later declarations). The 20 to 26
-  and 29 to 31 profiles match jsdom (2026-12-09 to 2026-12-11).
+- CSS Nesting in the jsdom 27.1 to 28 profiles: statements of group
+  rules in a style rule, nested @starting-style, and a few selectors and
+  declaration items differ (docs/differences.md). The 20 to 27.0 and 29
+  to 31 profiles match jsdom (2026-12-09 to 2026-12-12).
 - `CSSNestedDeclarations` (like the other CSS rule interfaces) is an
   illegal constructor in every profile; jsdom 27.2 and 28's (rrweb-cssom)
   can be constructed and has `[object Object]` as its class string.
@@ -627,6 +626,41 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-12: CSS Nesting, fourth part (c): jsdom 27.1 to 28's style
+  sheets.** Measured on 27.1.0, 27.2.0, 27.4.0, 28.0.0 and 28.1.0 (black
+  box, the same in all; 27.0.1 drops such a sheet as 26 does). A style
+  rule's block, a group rule's in one and an @scope rule's hold nested
+  rules (nestedBlock28 in cssom.js): style rules, and @media, @supports,
+  @container, @layer, @scope, @keyframes (with its prefixes) and @page
+  (an @scope rule outside style rules also keeps @font-face and @layer
+  statements); other at-rules and statements are dropped. Selectors: in a
+  style rule's block, & before each one without (comments gone, empty
+  entries left out); in a group rule's block only after declarations or
+  when the list does not start with ., #, [ or *; in an @scope block
+  none. Declarations: those before the first rule are the rule's own (an
+  @keyframes rule ends none); the others are a CSSNestedDeclarations for
+  each run between rules, kept also when none is valid unless a style
+  rule ends the run, with no parentRule when an at-rule ends it. In a
+  style rule's block (not in @scope) a rule whose relative selector starts
+  with &, white space and ., : or \ (.b, & .b, :hover; not &.b, .b &,
+  div), an @page rule and a dropped rule drop the declarations after them
+  up to the next group rule's block; a ; there drops the next rule. An
+  item that is no declaration drops the next item unless it follows a
+  rule, an empty item right after a rule does. A style rule nested in a
+  style rule is dropped when one of its group rules holds a style rule.
+  Serialized as 29 and 30 serialize them; an empty CSSNestedDeclarations
+  alone in a group rule is an empty line. The 330 cases of the 29/30
+  work: 126 the same on main, 304 now; the rest are in
+  docs/differences.md (statements of group rules read on to the next {,
+  nested @starting-style, a few selectors and items), or not about
+  nesting: @keyframes text, @supports (x:y), @charset in a style rule
+  (#430). Cost: flat sheets unchanged within noise (2,000 rules from a
+  style element in the 27.4.0 profile, median of 7 interleaved: 3.35 ms
+  main, 3.42 ms branch); a sheet with nested rules now builds them (500
+  nested: 0.78 ms main, which dropped them, 2.34 ms branch, as in 29 and
+  30); cold load unchanged (median of 5 interleaved: 35.82 ms main, 35.44
+  ms branch, Node 22.17.1). Left for CSS Nesting: insertRule() into
+  nested rules in 27.1 to 28 (with #430's messages), then #427.
 - **2026-12-11: CSS Nesting, fourth part (b): insertRule() and
   deleteRule() in jsdom 29 and 30.** Measured on 29.1.1 and 30.1.3 (black
   box, the same in both). In a rule whose block a style rule's block reads
