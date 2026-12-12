@@ -1144,6 +1144,8 @@ function ruleList(protos, body, sheet, parent) {
     const context = nestingContext31(parent);
     if (context !== null) return nestedBlock31(protos, body, sheet, parent, null).rules;
   }
+  // (jsdom 27.1 to 28: one in a style rule; nestedBlock28)
+  if (parent !== null && nesting28(protos, parent)) return nestedBlock28(protos, body, sheet, parent, false).rules;
   // (jsdom 29 and 30: one in a style rule, and an @scope rule there;
   // nestedBlock30)
   if (parent !== null && nesting30(protos, parent)) return nestedBlock30(protos, body, sheet, parent, null).rules;
@@ -1957,6 +1959,12 @@ function createRule(protos, record, sheet, parentRule) {
       const block = nestedBlock30(protos, record.body, sheet, rule, rule);
       rule[S].style = declarationBlock(protos.CSSStyleProperties, block.items ? block.leading : record.body, rule);
       rule[S].rules = block.rules;
+    } else if (ACEMIR_RULES.has(protos.CSSRule) && record.body.includes('{')) {
+      // (jsdom 27.1 to 28 their way; nestedBlock28)
+      const block = nestedBlock28(protos, record.body, sheet, rule, true);
+      if (block === null) return null;
+      rule[S].style = declarationBlock(protos.CSSStyleProperties, block.leading, rule);
+      rule[S].rules = block.rules;
     } else rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule);
     return rule;
   }
@@ -2493,6 +2501,218 @@ function itemEnd30(text, i, atRule, brace = false) {
   }
   return brace ? -1 : text.length;
 }
+// CSS Nesting in jsdom 27.1 to 28 (@acemir/cssom; black box, 27.1.0 to
+// 28.1.0): a style rule's block, the block of a group rule in one, and
+// an @scope rule's hold rules: style rules, and the at-rules in AT28
+// (other at-rules and all statements dropped). In a style rule's block each selector without
+// & gets & before it (comments gone, white space trimmed, empty entries
+// left out); in a group rule's block only after declarations or when the
+// list does not start with ., #, [ or *; in an @scope rule's block none.
+// Declarations before the first rule of a style rule's block are its
+// own (an @keyframes rule ends none: @keyframes k {} color: red has
+// color); the others are CSSNestedDeclarations, one for each run between
+// rules (also when none is valid). In a style rule's block, a rule whose
+// selector, made relative, starts with &, white space and ., : or a
+// backslash, an @page rule, and a rule dropped, drop the declarations
+// after it up to the next block of a group rule in GROUPS28 (.b {}
+// margin: 0 and & .b {} margin: 0 have no margin, &.b {} margin: 0 and
+// .b & {} margin: 0 have); there, a ; in what precedes a block drops
+// that rule (.b {} x; .c {} .d {} keeps .d). An item that is no
+// declaration (x, : 1) drops the item after it, unless it comes right
+// after a rule; an empty one does that only right after a rule (&.b {};
+// margin: 0 has no margin).
+const AT28 = new Set([
+  'media',
+  'supports',
+  'container',
+  'layer',
+  'starting-style',
+  'scope',
+  'keyframes',
+  '-webkit-keyframes',
+  '-moz-keyframes',
+  '-o-keyframes',
+  'page',
+]);
+const GROUPS28 = new Set(['media', 'supports', 'container', 'layer', 'starting-style', 'scope']);
+const DROPS_TAIL28 = /^&[ \t\n\r\f]+[.:\\]/;
+const ABSOLUTE28 = /^[.#[*]/;
+// Whether rule's block is read as nesting in jsdom 27.1 to 28: a group
+// rule in a style rule (past other group rules), or an @scope rule and
+// those in it.
+function nesting28(protos, rule) {
+  if (!ACEMIR_RULES.has(protos.CSSRule)) return false;
+  for (let r = rule; r !== null; r = r[S].parentRule) if (isStyleRule(r) || isA(r, 'CSSScopeRule')) return true;
+  return false;
+}
+// Whether rule is in an @scope rule (where no selector drops the
+// declarations after it: @scope (.a) { .b { .c {} margin: 0 } } keeps
+// margin).
+function inScope28(rule) {
+  for (let r = rule; r !== null; r = r[S].parentRule) if (isA(r, 'CSSScopeRule')) return true;
+  return false;
+}
+// A nested selector list as jsdom 27.1 to 28 write it, or null when it
+// has nothing but empty entries.
+function nestedSelector28(prelude, relative) {
+  const parts = selectorParts(stripComments(prelude))
+    .map(cssTrim)
+    .filter((part) => part !== '');
+  if (parts.length === 0) return null;
+  return parts.map((part) => (relative && !part.includes('&') ? `& ${part}` : part)).join(', ');
+}
+// Whether a group rule in a nested style rule's block holds a style rule
+// (such a nested rule is dropped: .a { .x { @media screen { .b {} } } }
+// has no .x).
+function groupsHoldStyle28(rules) {
+  for (const rule of rules) {
+    if (isStyleRule(rule) || !rule[S].rules) continue;
+    if (rule[S].rules.some((r) => isStyleRule(r) || (r[S].rules && groupsHoldStyle28([r])))) return true;
+  }
+  return false;
+}
+// style: whether the block is a style rule's (its leading declarations
+// its own). Returns { leading, rules }, or null for a nested style rule
+// that is dropped (groupsHoldStyle28).
+function nestedBlock28(protos, body, sheet, parent, style) {
+  const text = body ?? '';
+  const rules = [];
+  const scope = isA(parent, 'CSSScopeRule');
+  // (an @scope rule's block outside style rules: a run an at-rule ends is
+  // left out, @scope (.a) { color: red; @layer x; } has none)
+  let topScope = scope;
+  for (let r = parent; topScope && r !== null; r = r[S].parentRule) if (isStyleRule(r)) topScope = false;
+  let own = style ? '' : null;
+  let leading = style; // own declarations still read
+  let run = null; // the open CSSNestedDeclarations' text
+  let afterRule = false; // the last item was a rule
+  let declared = false; // the last item was a declaration (or none)
+  let skip = false; // the next item is dropped
+  let dropping = false; // declarations dropped (a style rule's block)
+  let tainted = false; // a ; since the last block, while dropping
+  // (a group rule's block before its first item: x; .b {} keeps & .b)
+  let fresh = !style;
+  // (a run that an at-rule ends has no parentRule: .a { &.b {} margin: 0;
+  // @layer x; }; black box 27.4.0, 28.1.0)
+  // (one with no valid declaration that a style rule ends is left out:
+  // .b {} bogus: 1; .c {}; black box 27.4.0, 28.1.0)
+  const flush = (atRule = false, styleRule = false) => {
+    if (run !== null) {
+      const rule = nestedDeclarations(protos, run, sheet, parent, !styleRule);
+      if (rule !== null && atRule) rule[S].parentRule = null;
+      if (rule !== null && !(atRule && topScope)) rules.push(rule);
+    }
+    run = null;
+  };
+  const declare = (item) => {
+    if (leading && run === null) own += own === '' ? item : `;${item}`;
+    else run = run === null ? item : `${run};${item}`;
+  };
+  // (a group rule's or style rule's record, made a rule; atRule: an
+  // at-rule's)
+  const add = (record, atRule = false) => {
+    const rule = record === undefined ? null : createRule(protos, record, sheet, parent);
+    flush(atRule, !atRule);
+    afterRule = true;
+    declared = false;
+    if (rule === null) return null;
+    rules.push(rule);
+    return rule;
+  };
+  let i = 0;
+  for (;;) {
+    while (i < text.length && /[ \t\n\r\f]/.test(text[i])) i++;
+    if (text.startsWith('/*', i)) {
+      const close = text.indexOf('*/', i + 2);
+      i = close < 0 ? text.length : close + 2;
+      continue;
+    }
+    if (i >= text.length) break;
+    if (text[i] === ';') {
+      i++;
+      if (afterRule) skip = true;
+      afterRule = false;
+      if (dropping) tainted = true;
+      continue;
+    }
+    if (text[i] === '@') {
+      const end = itemEnd30(text, i, true);
+      const record = parseRules(text.slice(i, end), false, nestedBlocks(protos), false)[0];
+      const at = /^@([\w-]*)/.exec(text.slice(i))[1].toLowerCase();
+      const block = text[end - 1] !== ';' && blockClosed30;
+      i = end;
+      tainted = false;
+      skip = false;
+      fresh = false;
+      // (an @scope rule outside style rules also keeps @font-face rules
+      // and @layer statements)
+      const kept = block ? AT28.has(at) || (topScope && at === 'font-face') : topScope && at === 'layer';
+      if (!kept) {
+        // (a statement or an at-rule dropped: the run ends)
+        flush(true);
+        continue;
+      }
+      if (add(record, true) !== null && !at.endsWith('keyframes')) leading = false;
+      if (GROUPS28.has(at)) dropping = false;
+      else if (at === 'page' && style) dropping = true;
+      continue;
+    }
+    const end = itemEnd30(text, i, false);
+    const brace = itemEnd30(text.slice(i, end), 0, false, true);
+    if (brace === -1) {
+      // (a declaration, or an item that is none)
+      const item = text.slice(i, end);
+      i = end + 1;
+      if (dropping) {
+        tainted = true;
+        continue;
+      }
+      if (skip) {
+        skip = false;
+        if (run === null && !leading) run = '';
+        afterRule = false;
+        continue;
+      }
+      if (declarationAt30(item, 0) !== null) declare(item);
+      else if (!afterRule && !fresh) skip = true;
+      afterRule = false;
+      fresh = false;
+      declared = true;
+      continue;
+    }
+    // (a style rule)
+    const close = itemEnd30(text, i + brace, true);
+    const closed = blockClosed30;
+    const prelude = text.slice(i, i + brace);
+    const ruleBody = text.slice(i + brace + 1, closed ? close - 1 : close);
+    i = close;
+    fresh = false;
+    if (skip || tainted) {
+      skip = false;
+      tainted = false;
+      flush();
+      afterRule = true;
+      declared = false;
+      if (style) dropping = true;
+      continue;
+    }
+    const written = cssTrim(stripComments(prelude));
+    const relative = style || (!scope && (declared || !ABSOLUTE28.test(written)));
+    const selector = nestedSelector28(prelude, relative);
+    const rule = selector === null ? null : add({ selector, body: ruleBody });
+    if (selector === null) {
+      flush();
+      afterRule = true;
+      declared = false;
+    }
+    if (rule !== null) leading = false;
+    if (style && (rule === null || (DROPS_TAIL28.test(selector) && !inScope28(parent)))) dropping = true;
+  }
+  flush();
+  if (style && parent[S].parentRule !== null && isStyleRule(parent[S].parentRule) && groupsHoldStyle28(rules))
+    return null;
+  return { leading: own ?? '', rules };
+}
 // A nested style rule's selector list with & before each selector that
 // has none (outside strings, comments and escapes): .b, > .c is & .b, & >
 // .c. A list with an empty entry (.b, or a comment alone) is left as it
@@ -2712,7 +2932,10 @@ function styleText(style) {
 
 const nested = (list) => {
   const rules = list.filter(written);
-  return rules.length ? `{\n${rules.map((r) => `  ${ruleText(r)}`).join('\n')}\n}` : '{\n}';
+  if (rules.length !== 0) return `{\n${rules.map((r) => `  ${ruleText(r)}`).join('\n')}\n}`;
+  // (jsdom 27.1 to 28: an empty line for empty CSSNestedDeclarations alone;
+  // black box 27.4.0, 28.1.0)
+  return list.length !== 0 && ACEMIR_RULES.has(list[0][S]?.protos.CSSRule) ? '{\n  \n}' : '{\n}';
 };
 // Whether a rule is written in its parent's text: not an empty
 // CSSNestedDeclarations (jsdom 29 and 30 keep those; nestedBlock30).
@@ -2764,7 +2987,8 @@ function ruleText(rule) {
       // (with nested rules, each on a line of its own after its
       // declarations; black box, 31.0.1)
       // (jsdom 29 and 30 too, leaving out an empty CSSNestedDeclarations)
-      if (s.rules.length !== 0 && OWN_CSSOM.has(s.protos.CSSRule)) {
+      // (and 27.1 to 28; nestedBlock28)
+      if (s.rules.length !== 0 && (OWN_CSSOM.has(s.protos.CSSRule) || ACEMIR_RULES.has(s.protos.CSSRule))) {
         const own = serializeDeclarations(s.style);
         const rules = s.rules.filter(written);
         return `${s.selectorText} {\n${own ? `  ${own}\n` : ''}${rules.map((r) => `  ${ruleText(r)}\n`).join('')}}`;

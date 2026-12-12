@@ -165,12 +165,21 @@ Not modeled:
   q {}` has `@media all {}` and `q`; warpdom: `p`, and `q` after a
   dropped `@namespace`;
   [#404](https://github.com/sonukapoor/warpdom/issues/404))
-- CSS Nesting in jsdom 27 and 28: in those profiles warpdom's style
-  sheets keep only the declarations before a nested rule and drop the rule
-  (`.a { color: red; & .b {} margin: 0 }`). jsdom 27.2 and 28 keep the
-  nested rule and drop the later declarations. (jsdom 20 to 26 leave such
-  a sheet out, and so do their profiles; the jsdom 29, 30 and 31 profiles
-  read nested rules as those versions do.)
+- CSS Nesting in jsdom 27.1 to 28: warpdom reads nested rules as those
+  versions do, with these exceptions. An `@media`, `@supports`,
+  `@container`, `@scope` or `@keyframes` statement in a style rule
+  (`.a { @media screen; color: red }`): jsdom reads its prelude on to
+  the next `{`, past the rule's end, while warpdom drops the statement. A
+  nested `@starting-style` rule, which warpdom drops (it has no
+  `@starting-style` before jsdom 31). After a rule made from a
+  declaration with a block (`color:hover {} .c {} margin: 0`), jsdom
+  keeps the declarations after the next rule, which warpdom drops. An
+  item that is no declaration (`.b;`) in a block without nested rules:
+  jsdom drops the declaration after it, warpdom keeps it. A few
+  selectors jsdom takes there (`[x!=y]`, `[]`) or refuses
+  (`:is(&!!)`). (jsdom 20 to 27.0 leave such a sheet out, and so do
+  their profiles; the jsdom 29, 30 and 31 profiles read nested rules as
+  those versions do.)
 - with cssstyle 2.3 to 4.6 (jsdom 20 to 26), `cssText` ending in a
   name without a value (`color: blue; color:`) setting no `style`
   attribute, and a style rule ending that way (`.a{width: 1px; color:}`)

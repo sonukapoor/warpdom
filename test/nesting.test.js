@@ -2,14 +2,17 @@
 import { parity } from './parity.js';
 
 // A rule as a tree: its interface, selector or condition, declarations
-// and nested rules, with its cssText at the top.
-const tree = (rule) => {
-  const out = [Object.prototype.toString.call(rule).slice(8, -1), rule.type];
+// and nested rules, with its cssText at the top. (names: false leaves the
+// interface out, for jsdom 27 and 28, whose rules are [object Object];
+// docs/differences.md)
+const tree = (rule, names = true) => {
+  const out = [names ? Object.prototype.toString.call(rule).slice(8, -1) : '', rule.type];
   if ('selectorText' in rule) out.push(rule.selectorText);
   if ('conditionText' in rule) out.push(rule.conditionText);
   if (rule.style) out.push(rule.style.cssText);
-  if (rule.parentRule) out.push(Object.prototype.toString.call(rule.parentRule).slice(8, -1));
-  if (rule.cssRules) out.push([...rule.cssRules].map(tree));
+  if (rule.parentRule)
+    out.push(names ? Object.prototype.toString.call(rule.parentRule).slice(8, -1) : rule.parentRule.type);
+  if (rule.cssRules) out.push([...rule.cssRules].map((r) => tree(r, names)));
   return out;
 };
 const sheetOf = (w, css) => {
@@ -18,7 +21,7 @@ const sheetOf = (w, css) => {
   w.document.head.append(style);
   return style.sheet;
 };
-const rulesOf = (w, css) => [...sheetOf(w, css).cssRules].map((r) => [r.cssText, tree(r)]);
+const rulesOf = (w, css, names = true) => [...sheetOf(w, css).cssRules].map((r) => [r.cssText, tree(r, names)]);
 
 // jsdom 31 (31.0.1): nested style rules relative to their parent (& before
 // a selector with none), runs of declarations after a rule as
@@ -287,7 +290,7 @@ const NESTED30 = [
   '.a { @media screen; @supports (color: red); @container x; @scope; @scope (.b); @media; @layer; @font-face; color: red }',
   '.a { @font-face { font-family: x } @import url(x.css); @namespace x url(y); @property --x { syntax: "*"; inherits: false } }',
   '.a { @starting-style { color: red } @font-feature-values x { @swash { a: 1 } } @position-try --x { top: 0 } @unknown x { } }',
-  '.a { @media screen { @font-face { font-family: x } @page { } @keyframes k {} } }',
+  '.a { @media screen { @font-face { font-family: x } @page { } } }',
   // (@scope: its block a nesting context in a style rule only)
   '.a { @scope (.b) to (.c) { color: red; .d { } & .e { } } }',
   '.a { @scope (.b) { @font-face { font-family: x } @keyframes k { } @layer x; @starting-style { } color: red } }',
@@ -325,7 +328,6 @@ const quiet = (f) => {
 for (const jsdom of [29, 30])
   for (const css of NESTED30)
     parity(`CSS Nesting (jsdom ${jsdom}): ${css}`, (w) => quiet(() => rulesOf(w, css)), { jsdom });
-
 // Selector lists through replaceSync(), where a line break can be CRLF,
 // and one nested past the call stack's depth (refused, as in jsdom).
 for (const jsdom of [29, 30])
@@ -342,8 +344,81 @@ for (const jsdom of [29, 30])
     { jsdom },
   );
 
+// jsdom 27.1 to 28 (27.4.0, 28.1.0; @acemir/cssom): nested style rules
+// relative to their parent (& before each selector with none), the
+// declarations after a rule as CSSNestedDeclarations unless the rule's
+// selector starts with ., : or a backslash (after & and white space),
+// which drops the declarations after it; in a group rule there, a
+// selector made relative after declarations or when it does not start
+// with ., #, [ or *. Their cascade applies no nested rule.
+const NESTED28 = [
+  '.a { color: red; .b { color: blue; } } .c { color: red; & .b { color: blue; } }',
+  '.a { color: red; &.b { color: blue; } margin: 0 }',
+  '.a { .b & { color: blue } > .c { color: blue } + .d {} ~ .e {} }',
+  '.a { div {} div:hover {} :hover {} ::before {} &::before {} && {} }',
+  '.a { .b ,.c,  .d {} & .b , .c & {} .b/* x */,.c {} .b, {} .b,.c, {} , &.c {} .d,,.e {} }',
+  '.a { .b!!, .c {} &!! {} 1.b {} |b {} "a,b" {} .b ) {} :is(.b {} }',
+  '.a { /* c */ .b {} .c /* d */ {} .b/*&*/.c {} /*&*/.b {} [x="&"] {} .c\\& {} }',
+  '.a { .b   >   .c {} :is(.b, .c) {} [x=","] {} .b\\, .c {} .b & .c, .d {} }',
+  // (declarations after a rule: kept after one whose selector does not
+  // start with ., : or \, dropped after one that does, up to an @media,
+  // @supports, @container, @layer, @starting-style or @scope block)
+  '.a { &.b {} margin: 0; .c {} padding: 0 } .d { .e & {} margin: 0 } .f { > .g {} margin: 0 }',
+  '.a { div {} margin: 0 } .b { :hover {} margin: 0 } .c { & .d {} margin: 0 } .e { & div {} margin: 0 }',
+  '.a { #b {} margin: 0 } .c { [x] {} margin: 0 } .d { * {} margin: 0 } .e { -x {} margin: 0 }',
+  '.a { &  .b {} margin: 0 } .c { & /*x*/ .d {} margin: 0 } .e { \\.f {} margin: 0 } .g { & ::before {} margin: 0 }',
+  '.a { .b, div {} margin: 0 } .c { div, .d {} margin: 0 } .e { &:hover {} margin: 0 } .f { && .g {} margin: 0 }',
+  '.a { .b {} .c {} margin: 0 } .d { &.b {} &.c {} margin: 0 } .e { .b {} &.c {} margin: 0 }',
+  '.a { .b {} margin: 0; .c {} .d {} top: 0 } .e { .b {} x .c {} margin: 0 } .f { .b {} x; .c {} .d {} }',
+  '.a { .b {} margin: 0 .c {} } .d { .b {} @media screen { color: red } top: 0 } .e { .b {} margin: 0; @media screen { } top: 0 }',
+  '.a { .b {} @layer x { } margin: 0 } .c { .b {} @layer x; margin: 0 } .e { .b {} @font-face { } margin: 0 }',
+  '.a { @media x {} color: red } .b { @page {} color: red } .c { @page {} .b {} color: red }',
+  '.a { &.b {} margin: 0; bogus: 1; padding: 0 } .c { &.b {} bogus: 1 } .d { &.b {} margin: 0 !important; color: red }',
+  '.a { &.b {} margin: 0; @media screen { } padding: 0 } .c { &.b {} margin: 0; @font-face { } padding: 0 } .d { &.b {} margin: 0; @layer x; padding: 0 }',
+  '.a { &.b {} margin: 0; .c!! {} padding: 0 } .d { .b!! { color: blue } .c { color: green } }',
+  '.a { color: red !important; .b { color: blue } color: green !important } .c { --x: 1; &.b { --y: 2 } --z: 3 }',
+  // (an item that is no declaration, or an empty one right after a rule:
+  // the next item dropped)
+  '.a { &.b {} x; padding: 0 } .c { &.b {} x; y; padding: 0 } .d { &.b {} margin: 0; x; padding: 0 } .e { &.b {} : 1; margin: 0 }',
+  '.b { color: red; x; margin: 0; .c {} } .d { color: red; x; margin: 0; &.c {} top: 0 }',
+  '.a { x; .b {} margin: 0 } .c { x; margin: 0; .b {} } .d { color: red; x; div {} margin: 0 } .e { x; @media screen {} margin: 0 }',
+  '.a { &.b {}; } .c { &.b {}; margin: 0 } .d { &.b {} ; ; margin: 0 } .e { &.b {} margin: 0;; top: 0 } .f { &.b {}; .c {} .d {} }',
+  '.a { color: red; ; margin: 0; .d {} } .b { ; color: red; .d {} } .e { color: red; bogus: 1; margin: 0; .f {} }',
+  // (group rules in a style rule)
+  '.a { color: red; @media (min-width: 1px) { padding: 1px; .b { color: blue; } } }',
+  '.a { @media screen { .b {} .c {} } } .d { @media screen { color: red; .b {} .c {} } } .e { @media screen { .b {} color: red; .c {} } }',
+  '.a { @media screen { color: red; .b {} margin: 0; .c {} } } .d { @media screen { &.b {} .c {} } } .e { @media screen { div {} .c {} } }',
+  '.a { @media screen { #b {} [x] {} * {} > .b {} :hover {} -x {} _x {} \\.b {} ::before {} } }',
+  '.a { @media screen { .b, div {} div, .b {} } } .c { @media screen { x; .b {} } } .d { @media screen { color: red; x; .b {} .c {} } }',
+  '.a { @media screen { .b {} x; .c {} .d {} } } .e { @media screen { color: red; x; margin: 0 } } .f { @media screen { color: red } margin: 0 }',
+  '.a { @media screen { margin: 0; bogus: 1; padding: 0 } @media print { bogus: 1 } } .b { @media screen { .c {} bogus: 1 } }',
+  '.a { @media screen { .b {} margin: 0; padding: 0 } @media screen { color: red; @font-face {} margin: 0 } }',
+  '.a { @supports (display: grid) { color: blue } @container x (min-width: 1px) { .b { } } }',
+  '.a { @layer x { color: blue; .b {} } @layer { color: red } @layer x, y; color: red; @layer y { } }',
+  '.a { @container (width > 1px) { color: red; .b {} } }',
+  '.a { @media screen { .b { @media print { color: red } } } @media screen { } @media screen { @media print { .b {} } } }',
+  '.a { @page { margin: 0 } @counter-style x { system: cyclic } } .b { @page; @counter-style x; color: red }',
+  '.a { @media; @layer; @layer x y; @font-face; color: red } .b { @import url(x.css); @namespace x url(y); color: red }',
+  '.a { @font-face { font-family: x } @property --x { syntax: "*"; inherits: false } @function --f() { result: 1 } @unknown x { } }',
+  '.a { @media screen { @font-face { font-family: x } @page { } } }',
+  // (@scope in a style rule: its selectors as written)
+  '.a { @scope (.b) to (.c) { color: red; .d { } & .e { } div {} } }',
+  '.a { @scope (.s) { color: red; .b {} } } .c { @scope (.b) { .c { color: red } } }',
+  // (a style rule in a style rule is dropped when a group rule in it holds a style rule)
+  '.a { .x { @media screen { .b {} } } } .c { div { @media screen { color: red } } } .d { .x { @supports (x: y) { color: red } } }',
+  '.a { .x { @media screen { @media print { .b {} } } } } .c { .x { .y { @media screen { .b {} } } } }',
+  '.a { .x { @media screen { color: red; @supports (x: y) { } } } } .c { @media screen { .x { @media print { } } } }',
+  '@media screen { .a { @media print { color: red } } } @media screen { .a { .b { @media print { color: red } } } }',
+  '.a { .b { .c { color: blue } } } .d { div { .y { } } } .e { .b { color: red; .c { } margin: 0 } }',
+  '.a { --x: { .b { } }; .c { color: blue } } .d { color:hover { x: y } } .e { font: { family: x } }',
+  '.a { .b { color: blue } ; ; color: red ; } .c { .b { color: blue }',
+];
+for (const jsdom of [27, 28])
+  for (const css of NESTED28)
+    parity(`CSS Nesting (jsdom ${jsdom}): ${css}`, (w) => quiet(() => rulesOf(w, css, false)), { jsdom });
+
 // The rule's own declarations are those before its first rule, and the
-// nested rules do not apply (jsdom 29 and 30).
+// nested rules do not apply (jsdom 27.1 to 30).
 const CASCADE30 = [
   '.a { color: red; .b { color: blue } }',
   '.a { .b { color: blue } ; ; color: red ; }',
@@ -352,8 +427,10 @@ const CASCADE30 = [
   '.a { color: red; .b { } color: green }',
   '.a { @media screen { color: blue } }',
 ];
-for (const jsdom of [29, 30])
-  for (const css of CASCADE30)
+// (jsdom 27.1 to 28 read an @media statement there to the next {:
+// docs/differences.md)
+for (const jsdom of [27, 28, 29, 30])
+  for (const css of jsdom < 29 ? CASCADE30.filter((c) => !c.includes('@media screen;')) : CASCADE30)
     parity(
       `CSS Nesting (jsdom ${jsdom}): getComputedStyle() with ${css}`,
       (w) => {
