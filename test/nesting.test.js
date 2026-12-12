@@ -412,7 +412,24 @@ const NESTED28 = [
   '.a { .b { .c { color: blue } } } .d { div { .y { } } } .e { .b { color: red; .c { } margin: 0 } }',
   '.a { --x: { .b { } }; .c { color: blue } } .d { color:hover { x: y } } .e { font: { family: x } }',
   '.a { .b { color: blue } ; ; color: red ; } .c { .b { color: blue }',
+  // (#432 review: @scope outside style rules, which keeps @font-face and
+  // @layer statements and leaves out a run an at-rule ends)
+  '@scope (.a) { color: red; @layer x; } @scope (.a) { color: red; @font-face { font-family: x } margin: 0 }',
+  '@scope (.a) { color: red; .b { color: blue } margin: 0 } @scope (.a) { div {} color: red; div {} }',
+  '@scope (.a) { .b { color: red; .c {} margin: 0 } } @scope (.a) { color: red; @layer x {} margin: 0 }',
 ];
+// (#432 review: deleteRule() leaving only empty CSSNestedDeclarations)
+for (const jsdom of [27, 28])
+  parity(
+    `CSS Nesting (jsdom ${jsdom}): deleteRule() down to empty declarations`,
+    (w) =>
+      ['.a { &.b {} bogus: 1 }', '.a { color: red; &.b {} bogus: 1 }', '.a { &.b {} }'].map((css) => {
+        const rule = quiet(() => sheetOf(w, css)).cssRules[0];
+        rule.deleteRule(0);
+        return [rule.cssRules.length, rule.cssText];
+      }),
+    { jsdom },
+  );
 for (const jsdom of [27, 28])
   for (const css of NESTED28)
     parity(`CSS Nesting (jsdom ${jsdom}): ${css}`, (w) => quiet(() => rulesOf(w, css, false)), { jsdom });

@@ -2657,8 +2657,11 @@ function nestedBlock28(protos, body, sheet, parent, style) {
       else if (at === 'page' && style) dropping = true;
       continue;
     }
-    const end = itemEnd30(text, i, false);
-    const brace = itemEnd30(text.slice(i, end), 0, false, true);
+    // (one scan to the first { or ; at the top level, so a long run of
+    // rules is read in linear time)
+    const stop = itemEnd30(text, i, false, true);
+    const brace = stop !== -1 && text[stop] === '{' ? stop - i : -1;
+    const end = stop === -1 ? text.length : stop;
     if (brace === -1) {
       // (a declaration, or an item that is none)
       const item = text.slice(i, end);
@@ -2991,7 +2994,11 @@ function ruleText(rule) {
       if (s.rules.length !== 0 && (OWN_CSSOM.has(s.protos.CSSRule) || ACEMIR_RULES.has(s.protos.CSSRule))) {
         const own = serializeDeclarations(s.style);
         const rules = s.rules.filter(written);
-        return `${s.selectorText} {\n${own ? `  ${own}\n` : ''}${rules.map((r) => `  ${ruleText(r)}\n`).join('')}}`;
+        // (jsdom 27.1 to 28: an empty line when only empty
+        // CSSNestedDeclarations are left, .a { &.b {} bogus: 1 } after
+        // deleteRule(0); black box 27.4.0)
+        const blank = rules.length === 0 && ACEMIR_RULES.has(s.protos.CSSRule) ? '  \n' : '';
+        return `${s.selectorText} {\n${own ? `  ${own}\n` : ''}${blank}${rules.map((r) => `  ${ruleText(r)}\n`).join('')}}`;
       }
       return `${s.selectorText} ${styleText(s.style)}`;
     case s.protos.CSSMediaRule:
