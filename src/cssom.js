@@ -3235,13 +3235,12 @@ const ruleListFail28 = (owner, method, message, name) =>
   domError(`Failed to execute '${method}' on '${listOwner28(owner)}': ${message}`, name);
 // The block a rule's list is in, for jsdom 27.1 to 28's insertRule():
 // 'style' (a style rule's, or a group rule's in one), 'scope' (an @scope
-// rule's outside style rules) or 'group'.
+// rule's own, outside style rules) or 'group' (a group rule in an @scope
+// rule's block too: @scope (.s) { @media all {} }'s @media refuses an
+// @import as a group rule; #433 review).
 function listBlock28(rule) {
-  for (let r = rule; r !== null; r = r[S].parentRule) {
-    if (isStyleRule(r)) return 'style';
-    if (isA(r, 'CSSScopeRule')) return 'scope';
-  }
-  return 'group';
+  for (let r = rule; r !== null; r = r[S].parentRule) if (isStyleRule(r)) return 'style';
+  return isA(rule, 'CSSScopeRule') ? 'scope' : 'group';
 }
 // The text a rule's list names when it reads no rule: trimmed, a leading
 // comment left out (/*a*/ /*b*/ x names /*b*/ x).
@@ -3278,7 +3277,9 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
     const records = parseRules(text, true, nestedBlocks(s.protos), false);
     if (records.length > 0 && !records[0].invalid && records.slice(1).every((r) => r.invalid)) record = records[0];
   }
-  if (block === 'style' && /^@font-face(?![\w-])/i.test(cssTrim(stripComments(text))))
+  // (as written after a leading comment: @font/**/-face is not read,
+  // @font-facex is refused; #433 review)
+  if (block === 'style' && unreadText28(text).startsWith('@font-face'))
     throw fail(
       'Only conditional nested group rules, style rules, @scope rules, @apply rules, and nested declaration rules may be nested.',
       'HierarchyRequestError',
@@ -3305,8 +3306,12 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
     if (selector === null) throw unread();
     record = { ...record, selector, raw: selector };
   }
-  const rule = createRule(s.protos, record, sheet, parentRule);
+  // (in a group rule outside style rules, read as at the top level, its
+  // parent set after: @scope (.s) { @media all {} }'s @media takes no
+  // declarations into an @supports rule inserted there; #433 review)
+  const rule = createRule(s.protos, record, sheet, block === 'group' ? null : parentRule);
   if (!rule) throw unread();
+  rule[S].parentRule = parentRule;
   if (!nested) {
     const hierarchy = () => fail('Failed to insert the rule.', 'HierarchyRequestError');
     const before = list.slice(0, i);

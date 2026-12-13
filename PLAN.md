@@ -658,7 +658,12 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   rule's selector relative to it (& before each one without), @font-face
   refused ("Only conditional nested group rules, ..."), @counter-style not
   read; a group rule outside those ignores text with no block after the
-  rule (.q {} color: green inserts .q). Left in docs/differences.md:
+  rule (.q {} color: green inserts .q), and reads the rule as at the top
+  level; a group rule in an @scope rule's block is such a group rule
+  (#433 review). The @font-face check is on the text as written after a
+  leading comment (@font-facex refused, @font/**/-face not read).
+  At-rule names are case-sensitive in 27.1 to 28 (@MEDIA is a style
+  rule, @FONT-FACE dropped), sheets too: #430. Left in docs/differences.md:
   declarations inserted into a style rule's or @scope rule's block (next
   part), and @scope in a style rule, where jsdom's insertRule() throws a
   TypeError. Next: those declarations, then #427.
