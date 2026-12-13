@@ -63,9 +63,10 @@ const DELETE = [
 // own; an @layer statement not read; in a style rule's block (a group
 // rule's in it too) a style rule's selector relative to it, an
 // @font-face rule refused and an @counter-style rule not read.
-// (@scope in a style rule: docs/differences.md.)
+// (A group rule in an @scope rule reads as one outside it; @scope in a
+// style rule: docs/differences.md.)
 const OWNERS =
-  '.a { .b {} @media screen { .c {} } } @media print { } @supports (color: red) { .x { @media print { } } } @layer L { } @scope (.s) { }';
+  '.a { .b {} @media screen { .c {} } } @media print { } @supports (color: red) { .x { @media print { } } } @layer L { } @scope (.s) { @media all { } }';
 const TEXTS = [
   'bogus: 1',
   '',
@@ -85,10 +86,14 @@ const TEXTS = [
   '> .q {}',
   '.q, > .r, & .s {}',
   '.x {} .y {}',
+  '.q {} color: green',
   '@import url(x.css);',
   '@namespace x url(y);',
   '@font-face { font-family: x }',
   '@font-face',
+  '/* x */ @font-face {}',
+  '@font/**/-face {}',
+  '@font-facex {}',
   '@media print { .z { color: red } .w { .v {} } }',
   '@supports (color: red) { color: red }',
   '@supports (color: red) { @media print { .z {} } }',
@@ -126,7 +131,7 @@ for (const jsdom of [27, 28]) {
     (w) => {
       const sheet = sheetOf(w, OWNERS);
       const [style, media, supports, layer, scope] = sheet.cssRules;
-      const owners = [style, style.cssRules[1], media, supports.cssRules[0], layer, scope];
+      const owners = [style, style.cssRules[1], media, supports.cssRules[0], layer, scope, scope.cssRules[0]];
       const out = [];
       for (const owner of owners) {
         for (const text of TEXTS)
