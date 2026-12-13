@@ -3143,6 +3143,7 @@ function insertRule(owner, text, index, sheet, parentRule, nested) {
   const i = index === undefined ? 0 : index >>> 0;
   if (RULES31.has(s.protos.CSSRule)) return insertRule31(owner, String(text), i, sheet, parentRule, nested);
   if (OWN_CSSOM.has(s.protos.CSSRule)) return insertRule30(owner, String(text), i, sheet, parentRule, nested);
+  if (ACEMIR_RULES.has(s.protos.CSSRule)) return insertRule28(owner, String(text), i, sheet, parentRule, nested);
   if (i > list.length)
     throw domError(`The index provided (${i}) is larger than the maximum index (${list.length}).`, 'IndexSizeError');
   if (legacyRules(s.protos)) {
@@ -3215,6 +3216,111 @@ function insertRule30(owner, text, i, sheet, parentRule, nested) {
   ruleListsChanged(s.protos);
   return i;
 }
+// The interface jsdom 27.1 to 28 name in a rule's insertRule() and
+// deleteRule() messages (CSSGroupingRule in 29 and 30's).
+const LIST_OWNERS28 = [
+  'CSSStyleRule',
+  'CSSMediaRule',
+  'CSSSupportsRule',
+  'CSSContainerRule',
+  'CSSLayerBlockRule',
+  'CSSScopeRule',
+  'CSSStartingStyleRule',
+];
+const listOwner28 = (owner) =>
+  isA(owner, 'CSSStyleSheet')
+    ? 'CSSStyleSheet'
+    : (LIST_OWNERS28.find((iface) => isA(owner, iface)) ?? 'CSSGroupingRule');
+const ruleListFail28 = (owner, method, message, name) =>
+  domError(`Failed to execute '${method}' on '${listOwner28(owner)}': ${message}`, name);
+// The block a rule's list is in, for jsdom 27.1 to 28's insertRule():
+// 'style' (a style rule's, or a group rule's in one), 'scope' (an @scope
+// rule's own, outside style rules) or 'group' (a group rule in an @scope
+// rule's block too: @scope (.s) { @media all {} }'s @media refuses an
+// @import as a group rule; #433 review).
+function listBlock28(rule) {
+  for (let r = rule; r !== null; r = r[S].parentRule) if (isStyleRule(r)) return 'style';
+  return isA(rule, 'CSSScopeRule') ? 'scope' : 'group';
+}
+// The text a rule's list names when it reads no rule: trimmed, a leading
+// comment left out (/*a*/ /*b*/ x names /*b*/ x).
+function unreadText28(text) {
+  const t = cssTrim(text);
+  const end = t.startsWith('/*') ? t.indexOf('*/', 2) : -1;
+  return end === -1 ? t : cssTrim(t.slice(end + 2));
+}
+// The at-rules a style rule's list does not read in jsdom 27.1 to 28
+// (an @font-face rule there is refused).
+const UNREAD_IN_STYLE28 = new Set(['import', 'namespace', 'counter-style']);
+
+// jsdom 27.1 to 28's (black box, 27.4.0 and 28.1.0, @acemir/cssom): their
+// messages, on the sheet's or the rule's interface; the index checked
+// first; in a sheet, an @import only after @import rules, an @namespace
+// anywhere while the others are only those and @layer statements, an
+// @layer statement anywhere, any other rule only after the @import and
+// @namespace rules. In a rule's list: no @layer statement; @import and
+// @namespace refused in a group rule, not read in a style rule's or
+// @scope rule's block; where a style rule's block reads it, a style
+// rule's selector relative to it, an @font-face rule refused and an
+// @counter-style rule not read. A group rule outside those ignores text
+// after the rule with no block in it (.q {} color: green inserts .q).
+function insertRule28(owner, text, i, sheet, parentRule, nested) {
+  const s = owner[S];
+  const list = ruleArray(owner);
+  const fail = (message, name) => ruleListFail28(owner, 'insertRule', message, name);
+  if (i > list.length)
+    throw fail(`The index provided (${i}) is larger than the maximum index (${list.length}).`, 'IndexSizeError');
+  const unread = () => fail(`Failed to parse the rule '${nested ? unreadText28(text) : text}'.`, 'SyntaxError');
+  const block = nested ? listBlock28(parentRule) : null;
+  let record = parseOneRule(text, s.protos);
+  if (record === null && block === 'group') {
+    const records = parseRules(text, true, nestedBlocks(s.protos), false);
+    if (records.length > 0 && !records[0].invalid && records.slice(1).every((r) => r.invalid)) record = records[0];
+  }
+  // (as written after a leading comment: @font/**/-face is not read,
+  // @font-facex is refused; #433 review)
+  if (block === 'style' && unreadText28(text).startsWith('@font-face'))
+    throw fail(
+      'Only conditional nested group rules, style rules, @scope rules, @apply rules, and nested declaration rules may be nested.',
+      'HierarchyRequestError',
+    );
+  if (record === null) throw unread();
+  const at = record.at?.toLowerCase();
+  if (nested && at === 'layer' && record.body === null) throw unread();
+  if (block === 'group' && (at === 'import' || at === 'namespace'))
+    throw fail(`'@${at}' rules cannot be inserted inside a group rule.`, 'HierarchyRequestError');
+  if (block !== null && block !== 'group' && (at === 'import' || at === 'namespace')) throw unread();
+  if (block === 'style' && UNREAD_IN_STYLE28.has(at)) throw unread();
+  if (block === 'style' && at === undefined) {
+    const selector = nestedSelector28(record.raw ?? record.selector, true);
+    if (selector === null) throw unread();
+    record = { ...record, selector, raw: selector };
+  }
+  // (in a group rule outside style rules, read as at the top level, its
+  // parent set after: @scope (.s) { @media all {} }'s @media takes no
+  // declarations into an @supports rule inserted there; #433 review)
+  const rule = createRule(s.protos, record, sheet, block === 'group' ? null : parentRule);
+  if (!rule) throw unread();
+  rule[S].parentRule = parentRule;
+  if (!nested) {
+    const hierarchy = () => fail('Failed to insert the rule.', 'HierarchyRequestError');
+    const before = list.slice(0, i);
+    const prefix = (r) => isImport(r) || isNamespace(r);
+    if (isImport(rule)) {
+      if (before.some((r) => !isImport(r))) throw hierarchy();
+      rule[S].inserted = true;
+    } else if (isNamespace(rule)) {
+      if (list.slice(i).some(isImport)) throw hierarchy();
+      if (list.some((r) => !prefix(r) && !isLayerStatement(r)))
+        throw fail('Failed to insert the rule.', 'InvalidStateError');
+    } else if (!isLayerStatement(rule) && list.slice(i).some(prefix)) throw hierarchy();
+  }
+  list.splice(i, 0, rule);
+  cssomChanges.rev++;
+  ruleListsChanged(s.protos);
+  return i;
+}
+
 // Declarations insertRule() adds to a style rule's block in jsdom 29 and
 // 30: each item up to a ; a name and a colon (x or .q is none of them),
 // the name after an old hack character or none (hackedDeclarationAt30),
@@ -3335,6 +3441,25 @@ function deleteRule(owner, index) {
         'Cannot delete @namespace when rules other than @import or @namespace already exist.',
         'InvalidStateError',
       );
+    const rule = list[i];
+    list.splice(i, 1);
+    cssomChanges.rev++;
+    ruleListsChanged(owner[S].protos);
+    detach(rule);
+    return;
+  }
+  // (jsdom 27.1 to 28: their messages, and an @namespace deleted beside
+  // @layer statements)
+  if (ACEMIR_RULES.has(owner[S].protos.CSSRule)) {
+    if (i >= list.length)
+      throw ruleListFail28(
+        owner,
+        'deleteRule',
+        `The index provided (${i}) is larger than the maximum index (${list.length}).`,
+        'IndexSizeError',
+      );
+    if (isNamespace(list[i]) && list.some((r) => !isImport(r) && !isNamespace(r) && !isLayerStatement(r)))
+      throw ruleListFail28(owner, 'deleteRule', 'Failed to delete rule.', 'InvalidStateError');
     const rule = list[i];
     list.splice(i, 1);
     cssomChanges.rev++;
@@ -3983,6 +4108,7 @@ export const STYLE_ELEMENT_MEMBERS = {
 // --- interfaces --------------------------------------------------------------------------
 
 const rules = (self) => state(self).rules;
+const groupingInterface = (rule) => (ACEMIR_RULES.has(rule[S].protos.CSSRule) ? listOwner28(rule) : 'CSSGroupingRule');
 
 const groupingMembers = {
   get cssRules() {
@@ -3991,7 +4117,8 @@ const groupingMembers = {
   },
   insertRule(rule, index = 0) {
     const s = state(this);
-    required(arguments.length, 1, 'CSSGroupingRule', 'insertRule');
+    // (jsdom 27.1 to 28 name the rule's own interface)
+    required(arguments.length, 1, groupingInterface(this), 'insertRule');
     if (!legacyRules(s.protos)) return insertRule(this, rule, index, s.sheet, this, true);
     // Before jsdom 27.1.0 the new rule, and the rules inside it, belong to
     // a style sheet of their own that holds only it, a new one per call,
@@ -4003,7 +4130,7 @@ const groupingMembers = {
   },
   deleteRule(index) {
     state(this);
-    required(arguments.length, 1, 'CSSGroupingRule', 'deleteRule');
+    required(arguments.length, 1, groupingInterface(this), 'deleteRule');
     deleteRule(this, index);
   },
 };

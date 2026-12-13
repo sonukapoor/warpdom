@@ -626,6 +626,34 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-12: CSS Nesting, fourth part (d): insertRule() and
+  deleteRule() in jsdom 27.1 to 28.** Measured on 27.4.0 and 28.1.0
+  (black box, the same in both; insertRule28). Messages name the method
+  and the sheet's or rule's own interface ("Failed to execute
+  'insertRule' on 'CSSMediaRule': ...", the argument count too, where 29
+  and 30 say CSSGroupingRule); the index is checked first, against the
+  list's length in both methods. In a sheet: an @import only after
+  @import rules (not after @layer statements, as 29 and 30 allow); an
+  @namespace before an @import is a HierarchyRequestError, beside other
+  rules than @import, @namespace and @layer statements an
+  InvalidStateError ("Failed to insert the rule."), and may be deleted
+  beside @layer statements. In a rule's list: the text of a rule not read
+  trimmed, one leading comment left out; no @layer statement; @import and
+  @namespace refused in a group rule ("'@import' rules cannot be inserted
+  inside a group rule."), not read in a style rule's or @scope rule's
+  block; in a style rule's block (a group rule's in it too) a style
+  rule's selector relative to it (& before each one without), @font-face
+  refused ("Only conditional nested group rules, ..."), @counter-style not
+  read; a group rule outside those ignores text with no block after the
+  rule (.q {} color: green inserts .q), and reads the rule as at the top
+  level; a group rule in an @scope rule's block is such a group rule
+  (#433 review). The @font-face check is on the text as written after a
+  leading comment (@font-facex refused, @font/**/-face not read).
+  At-rule names are case-sensitive in 27.1 to 28 (@MEDIA is a style
+  rule, @FONT-FACE dropped), sheets too: #430. Left in docs/differences.md:
+  declarations inserted into a style rule's or @scope rule's block (next
+  part), and @scope in a style rule, where jsdom's insertRule() throws a
+  TypeError. Next: those declarations, then #427.
 - **2026-12-12: CSS Nesting, fourth part (c): jsdom 27.1 to 28's style
   sheets.** Measured on 27.1.0, 27.2.0, 27.4.0, 28.0.0 and 28.1.0 (black
   box, the same in all; 27.0.1 drops such a sheet as 26 does). A style
