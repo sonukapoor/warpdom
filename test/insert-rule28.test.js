@@ -62,7 +62,10 @@ const DELETE = [
 // refused, in a group rule outside style rules with a message of their
 // own; an @layer statement not read; in a style rule's block (a group
 // rule's in it too) a style rule's selector relative to it, an
-// @font-face rule refused and an @counter-style rule not read.
+// @font-face rule refused and an @counter-style rule not read; there and
+// in an @scope rule's own, text that is no rule is declarations (up to
+// the first }, items split at each ;), at least one valid, as a
+// CSSNestedDeclarations whose style has no parentRule.
 // (A group rule in an @scope rule reads as one outside it; @scope in a
 // style rule: docs/differences.md.)
 const OWNERS =
@@ -77,6 +80,35 @@ const TEXTS = [
   '/*a*/ /*b*/ x',
   'x /* y */ ',
   'margin: 0 !bad',
+  'color: green',
+  'color: green;',
+  'color: green; margin: 0',
+  'color: green; bogus: 1',
+  'bogus: 1; color: green',
+  'color: green !important; color: red',
+  '--x: 1',
+  '/* c */ color: green',
+  ' color : green ',
+  'color: green;;margin: 0',
+  'color: green}',
+  'color: green; margin: "x',
+  'color: green; margin: 0)',
+  'margin: (0; color: green',
+  'color: green; x',
+  'color: green; :x',
+  'color: green; x:',
+  'color: green; *color: red',
+  'color: green; $color: red; #x: 1; +x: 1; /x: 1',
+  'color: green; .q',
+  'color: /* x */ green',
+  'color: green} margin: 0',
+  '} color: green',
+  'content: "}"; color: green',
+  'color: green /* } */; margin: 0',
+  'background: url(a;b); color: green',
+  'color: green; margin: (0; padding: 1px)',
+  'margin: 0); color: green',
+  'color: red; color: green !important; color: blue',
   '--x: }',
   'color: green /* x',
   'color: "x',
@@ -157,6 +189,35 @@ for (const jsdom of [27, 28]) {
         attempt(() => sheet.insertRule()),
         attempt(() => sheet.deleteRule()),
       );
+      return out;
+    },
+    { jsdom },
+  );
+
+  parity(
+    `insertRule() of declarations in a style rule (jsdom ${jsdom})`,
+    (w) => {
+      const sheet = sheetOf(w, '.a { color: red; .b { color: blue } margin: 0 } .c { @media print { } }');
+      const [a, c] = sheet.cssRules;
+      const out = [a.insertRule('color: green', 1), a.insertRule('@media print { .z {} }', 0)];
+      const declarations = a.cssRules[2];
+      const media = a.cssRules[0];
+      out.push(
+        a.cssText,
+        a.cssRules.length,
+        declarations.type,
+        declarations.parentRule === a,
+        declarations.parentStyleSheet === sheet,
+        String(declarations.style.parentRule),
+        media.parentRule === a,
+        media.cssRules[0].parentRule === media,
+        media.cssRules[0].selectorText,
+      );
+      declarations.style.padding = '1px';
+      c.cssRules[0].insertRule('color: red', 0);
+      out.push(a.cssText, c.cssText);
+      a.deleteRule(2);
+      out.push(a.cssText);
       return out;
     },
     { jsdom },

@@ -6627,7 +6627,12 @@ export const CSS_INTERFACES = [
         return s.decls.size;
       },
       get parentRule() {
-        return styleState(this).parentRule ?? null;
+        const state = styleState(this);
+        const rule = state.parentRule ?? null;
+        if (rule === null || rule[S]?.styleParentHidden !== true) return rule;
+        // None for declarations insertRule() added (jsdom 27.1 to 28):
+        // undefined with cssstyle 5 (27.4.0), null with cssstyle 6 (28.1.0)
+        return state.surface?.key.startsWith('cssstyle5') === true ? undefined : null;
       },
       item(index) {
         if (index === undefined && arguments.length === 0) tooFew('item', 1, 0);

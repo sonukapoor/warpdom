@@ -3284,6 +3284,16 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
       'Only conditional nested group rules, style rules, @scope rules, @apply rules, and nested declaration rules may be nested.',
       'HierarchyRequestError',
     );
+  // (in a style rule's or @scope rule's block, text that is no rule and
+  // has no block is declarations, at least one valid: a
+  // CSSNestedDeclarations)
+  if (record === null && (block === 'style' || block === 'scope') && !text.includes('{')) {
+    const declarations = nestedDeclarations(s.protos, declarationItems28(text), sheet, parentRule);
+    if (declarations === null) throw unread();
+    // (its style's parentRule null)
+    declarations[S].styleParentHidden = true;
+    return insertListRule28(owner, list, i, declarations);
+  }
   if (record === null) throw unread();
   const at = record.at?.toLowerCase();
   if (nested && at === 'layer' && record.body === null) throw unread();
@@ -3315,9 +3325,48 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
         throw fail('Failed to insert the rule.', 'InvalidStateError');
     } else if (!isLayerStatement(rule) && list.slice(i).some(prefix)) throw hierarchy();
   }
+  return insertListRule28(owner, list, i, rule);
+}
+// The declarations jsdom 27.1 to 28's insertRule() reads from text that
+// is no rule: up to the first } outside comments, strings and url(), in
+// items split at each ; there, brackets or not (margin: (0; color: green
+// has color); an item with an unclosed ( or [ is left out.
+function declarationItems28(text) {
+  const items = [];
+  let from = 0;
+  let i = 0;
+  const item = (end) => {
+    const t = text.slice(from, end);
+    let depth = 0;
+    for (let k = 0; k < t.length;) {
+      const next = skipToken(t, k);
+      if (next > k) {
+        k = next;
+        continue;
+      }
+      if (t[k] === '(' || t[k] === '[') depth++;
+      else if ((t[k] === ')' || t[k] === ']') && depth > 0) depth--;
+      k++;
+    }
+    if (depth === 0) items.push(t);
+  };
+  while (i < text.length && text[i] !== '}') {
+    if (text[i] === ';') {
+      item(i);
+      from = i + 1;
+      i++;
+      continue;
+    }
+    const next = skipToken(text, i);
+    i = next > i ? next : i + 1;
+  }
+  item(Math.min(i, text.length));
+  return items.join(';');
+}
+function insertListRule28(owner, list, i, rule) {
   list.splice(i, 0, rule);
   cssomChanges.rev++;
-  ruleListsChanged(s.protos);
+  ruleListsChanged(owner[S].protos);
   return i;
 }
 
