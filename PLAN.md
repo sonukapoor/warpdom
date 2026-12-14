@@ -634,9 +634,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   each ; whatever the brackets (margin: (0; color: green has color; an
   item with an unclosed ( or [ left out), at least one valid (x alone,
   bogus: 1 fail; color: green; x and color: green; .q do not). The result
-  is a CSSNestedDeclarations whose style's parentRule is null (a flag on
-  the rule, styleParentHidden, that only the getter reads: the field
-  itself decides how values parse). Not modeled: a custom property with
+  is a CSSNestedDeclarations whose style's parentRule is undefined with
+  cssstyle 5 (27.4.0) and null with cssstyle 6 (28.1.0; #434 review) (a
+  flag on the rule, styleParentHidden, that only the getter reads: the
+  field itself decides how values parse). Not modeled: a custom property with
   an unclosed ( (--x: (a; b); color: green keeps only --x: (a in jsdom).
   Next: #427.
 - **2026-12-12: CSS Nesting, fourth part (d): insertRule() and

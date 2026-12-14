@@ -208,7 +208,7 @@ for (const jsdom of [27, 28]) {
         declarations.type,
         declarations.parentRule === a,
         declarations.parentStyleSheet === sheet,
-        declarations.style.parentRule === declarations,
+        String(declarations.style.parentRule),
         media.parentRule === a,
         media.cssRules[0].parentRule === media,
         media.cssRules[0].selectorText,
