@@ -176,6 +176,9 @@ compare('CSS Nesting before jsdom 27: insertRule()', (w) => {
     '.a { } } /* open',
     '/* open "x',
     '.a { content: "x /* open',
+    // (what is left open first wins, in url() too; #435 review)
+    '.a { b: url(a"b) } /* open',
+    '.a { b: url(/* x) } /* open',
   ]) {
     // (inserted or not: their serializations differ, docs/differences.md)
     out.push(attempt(() => sheet.insertRule(text, 0)));

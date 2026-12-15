@@ -635,9 +635,13 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   legacyOpenString) gives the first string or comment left open; its
   lastIndexOf('/*') and quote check skips the scan for nearly every
   sheet. A } that fails comes first only when it is before what is left
-  open (legacyFirst). A comment between a ; and an at-rule is skipped
-  (atRuleAfter), so p ; /* c */ @media print {} has the @media rule, in
-  20 to 28 (27.4.0 and 28.1.0 too). jsdom 29 and 30 keep comments in a
+  open (legacyFirst; so does a string or comment left open in a url()
+  before a later open comment, #435 review). A comment between a ; and an
+  at-rule is skipped (separatorsEnd), so p ; /* c */ @media print {} has
+  the @media rule, in 20 to 28 (27.4.0 and 28.1.0 too). preludeEnd reads
+  each run of ;s, spaces and comments once and jumps past it (#435
+  review): p plus 20,000 ;/**/ took 3.4 s, and 20,000 '; ' 2.2 s already
+  on main; now under 2 ms (jsdom 26 profile, Node 24). jsdom 29 and 30 keep comments in a
   selector as written (p /* c */ a); left as a gap on #430
   (docs/differences.md). With this, CSS Nesting's parts are done.
   Next: #430.

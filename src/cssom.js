@@ -124,28 +124,35 @@ function preludeEnd(text, i, escapedName = false, matched = false, semicolon = t
     const c = text[i];
     if (c === '(' || c === '[') depth++;
     else if ((c === ')' || c === ']') && depth > 0) depth--;
-    else if (depth === 0 && (c === '{' || (c === ';' && (semicolon || atRuleAfter(text, i + 1))))) return i;
+    else if (depth === 0 && (c === '{' || (c === ';' && semicolon))) return i;
+    else if (depth === 0 && c === ';') {
+      // (the run of ;s, spaces and comments after it read once: #435 review)
+      const next = separatorsEnd(text, i + 1);
+      if (text[next] === '@') return i;
+      i = next;
+      continue;
+    }
     i++;
   }
   return text.length;
 }
 
-// Whether an at-rule starts after the ;s and whitespace from i: in jsdom
-// 20 to 28 (preludeEnd's own loop), a ; then an at-rule ends a style
-// rule's prelude, and the at-rule is read (; @media print {} and p ;
-// @media print {} have the @media rule; black box 20.0.3 to 28.1.0, #389
-// review), comments between them skipped too (p ; /* c */ @media print {};
-// #427).
-function atRuleAfter(text, i) {
+// The end of the ;s, whitespace and comments from i (the text's end for a
+// comment left open). In jsdom 20 to 28 (preludeEnd's own loop), a ; then
+// an at-rule ends a style rule's prelude, and the at-rule is read (;
+// @media print {} and p ; @media print {} have the @media rule; black box
+// 20.0.3 to 28.1.0, #389 review), comments between them skipped too (p ;
+// /* c */ @media print {}; #427).
+function separatorsEnd(text, i) {
   while (i < text.length) {
     if (text[i] === ';' || /\s/.test(text[i])) i++;
     else if (text[i] === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2);
-      if (end === -1) return false;
+      if (end === -1) return text.length;
       i = end + 2;
     } else break;
   }
-  return text[i] === '@';
+  return i;
 }
 
 // preludeEnd as jsdom 29 and later read a prelude (black box, 29.1.1 to
@@ -968,7 +975,7 @@ function legacyBreak(text, jsdom) {
       if (i === -1) return legacyOpen(text);
     } else if (c === 47 && text.charCodeAt(i + 1) === 42) {
       const end = text.indexOf('*/', i + 2);
-      if (end < 0) return i;
+      if (end < 0) return legacyFirst(text, i);
       i = end + 1;
     } else if (c === 92) i++;
     else if (c === 125) {
