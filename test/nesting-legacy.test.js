@@ -95,6 +95,15 @@ const SHEETS = [
   '.x { } /* a */ /* b */ @supports (color: red) { .a { color: red } }',
   '@media screen { /* c */ @media print { .a { color: red } } }',
   '/* x */ .a { .b { } }',
+  // (a comment left open fails too, wherever it is, url() included; one
+  // in a string is text; #427)
+  '.a { color: red } /* open',
+  '.a { color: red /* open',
+  '@media screen { .a { color: red } /* open',
+  '.a { color: red } /* a */ /* b',
+  '.a { background: url(/* x) } .c { color: red }',
+  '.a { content: "/*" } .c { color: red }',
+  '.a { color: red } } /* open',
 ];
 compare('CSS Nesting before jsdom 27: style sheets cssom cannot parse', (w) => {
   const out = [];
@@ -156,6 +165,17 @@ compare('CSS Nesting before jsdom 27: insertRule()', (w) => {
     ".a { content: 'open }",
     '.a {\n  content: "x\n" } .b { c: "open',
     '.a /* "x */ { content: "open',
+    // (a comment left open: cssom's Missing */, at the column after /*)
+    '.a { color: red } /* open',
+    '/* open',
+    '  /* open',
+    '.a {\n  color: red /* open',
+    '@media screen { .a { } /* open',
+    '.a { b: url(/* x) }',
+    '.a { content: "/*" }',
+    '.a { } } /* open',
+    '/* open "x',
+    '.a { content: "x /* open',
   ]) {
     // (inserted or not: their serializations differ, docs/differences.md)
     out.push(attempt(() => sheet.insertRule(text, 0)));

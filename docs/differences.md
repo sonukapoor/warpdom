@@ -351,6 +351,9 @@ Not modeled:
   (`font-family: a\"b`, `color: \" var(--c)`) also starts a string in
   warpdom, which then loses the rest of the rule; jsdom keeps it
   (warpdom matches from 29) ([#264](https://github.com/sonukapoor/warpdom/issues/264))
+- comments in selectors ([#430](https://github.com/sonukapoor/warpdom/issues/430)):
+  jsdom 29 and 30 keep a comment in a style rule's `selectorText` as
+  written (`p /* c */ a`); warpdom leaves it out (`p  a`), as jsdom 31 does
 - an unclosed parenthesis in a custom property value in a style sheet
   ([#253](https://github.com/sonukapoor/warpdom/issues/253)): with
   `.a { --x: foo( } .b { color: red }`, jsdom 20 to 28 keep no rules, and
