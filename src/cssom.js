@@ -1056,7 +1056,9 @@ function legacyError(text, i) {
   return new Error(`${what} (line ${line}, char ${char})`);
 }
 // The quote of the first string or the / of the first comment cssom
-// leaves open in text, or -1. (A /* with a */ after the last one closes
+// leaves open in text, or -1. Outside strings a \ escapes nothing to
+// cssom: the quote or /* after it still opens (.a { b: url(\"x) }; #435
+// review). (A /* with a */ after the last one closes
 // every comment: then only strings are scanned for.)
 function legacyOpen(text) {
   const last = text.lastIndexOf('/*');
@@ -1067,8 +1069,7 @@ function legacyOpen(text) {
       const end = legacyStringEnd(text, i);
       if (end === -1) return i;
       i = end;
-    } else if (c === 92) i++;
-    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+    } else if (c === 47 && text.charCodeAt(i + 1) === 42) {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) return i;
       i = end + 1;
