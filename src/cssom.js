@@ -220,7 +220,9 @@ function blockEnd(text, open, nested = false, escapedName = false) {
 
 // The } that ends the declaration block opened at open as cssom (jsdom 20
 // to 26) reads it (legacyBreak): the first one outside strings, comments,
-// url() and a value's parentheses; a { is text there. The text's length
+// url() and a value's parentheses; a { is text there. Outside strings a
+// \ escapes nothing to cssom (.a { b: c\} } ends at c\}, \" opens a
+// string; #435 review). The text's length
 // when there is none, -1 when a string is left open (cssom then fails).
 function legacyBlockEnd(text, open) {
   let parens = 0;
@@ -230,8 +232,7 @@ function legacyBlockEnd(text, open) {
     if (c === 34 || c === 39) {
       i = legacyStringEnd(text, i);
       if (i === -1) return -1;
-    } else if (c === 92) i++;
-    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+    } else if (c === 47 && text.charCodeAt(i + 1) === 42) {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) return text.length;
       i = end + 1;
@@ -977,8 +978,7 @@ function legacyBreak(text, jsdom) {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) return legacyFirst(text, i);
       i = end + 1;
-    } else if (c === 92) i++;
-    else if (c === 125) {
+    } else if (c === 125) {
       if (open.length === 0) return legacyFirst(text, i);
       open.pop();
       prelude = i + 1;

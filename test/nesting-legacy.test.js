@@ -104,6 +104,12 @@ const SHEETS = [
   '.a { background: url(/* x) } .c { color: red }',
   '.a { content: "/*" } .c { color: red }',
   '.a { color: red } } /* open',
+  // (outside strings a \ escapes nothing: the quote or } after it is read;
+  // #435 review)
+  '.a { \\"/*" } }',
+  '.a { \\"/*" } .c { color: red }',
+  '.a \\"x" { } }',
+  '.a { b: c\\} } .c { color: red }',
 ];
 compare('CSS Nesting before jsdom 27: style sheets cssom cannot parse', (w) => {
   const out = [];
@@ -187,6 +193,10 @@ compare('CSS Nesting before jsdom 27: insertRule()', (w) => {
     '.a\\" { b: c }',
     '.a { b: url(\\/* x) }',
     '.a { b: c\\/* x }',
+    '.a { \\"/*" } }',
+    '.a { \\"/*" }',
+    '.a \\"/*" { } }',
+    '.a { b: c\\} }',
   ]) {
     // (inserted or not: their serializations differ, docs/differences.md)
     out.push(attempt(() => sheet.insertRule(text, 0)));

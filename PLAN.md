@@ -637,7 +637,9 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   sheet. A } that fails comes first only when it is before what is left
   open (legacyFirst; so does a string or comment left open in a url()
   before a later open comment, #435 review; outside strings a backslash
-  escapes nothing to cssom, so legacyOpen does not skip after one). A comment between a ; and an
+  escapes nothing to cssom, so legacyOpen does not skip after one, nor
+  do legacyBreak and legacyBlockEnd: .a { b: c\} } ends the block at c\}
+  and has a stray }, as in jsdom 20.0.3 and 26.1.0). A comment between a ; and an
   at-rule is skipped (separatorsEnd), so p ; /* c */ @media print {} has
   the @media rule, in 20 to 28 (27.4.0 and 28.1.0 too). preludeEnd reads
   each run of ;s, spaces and comments once and jumps past it (#435
