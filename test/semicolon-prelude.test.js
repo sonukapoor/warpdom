@@ -5,6 +5,9 @@
 // leading ;), 27.1, 28 and 31 drop it as an invalid selector. Only inside
 // a block in jsdom 31 does a ; end the prelude, as in nested parsing: the
 // rule after it is read.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWindow } from '../src/node.js';
 import { parity } from './parity.js';
 
 // (selectors, and the rules in blocks: grouping rules' cssText differs in
@@ -42,6 +45,16 @@ const SHEETS = [
   '; @font-face { a: b } q {}',
   '@media tv { ; @media print { p {} } }',
 ];
+// Comments between the ; and the at-rule are skipped too (#427). Not in
+// jsdom 29 and 30, which keep a comment in a selector as written (p /* c
+// */ a; docs/differences.md).
+const COMMENTED = [
+  'p ; /* c */ @media print { a {} } q {}',
+  '; /* c */ @media print { p {} } q {}',
+  'p ;/* c */; /* d */@media print { a {} } q {}',
+  'p ; /* c */ a {} q {}',
+  'p ; /* @media */ a {} q {}',
+];
 
 const INSERTED = ['p ; a {}', '; a {}', 'p; {}'];
 
@@ -53,7 +66,7 @@ for (const jsdom of [20, 22, 24, 26, 27, 28, 29, 30, 31]) {
       const original = console.error;
       console.error = () => {};
       try {
-        return SHEETS.map((text) => {
+        return [...SHEETS, ...(jsdom === 29 || jsdom === 30 ? [] : COMMENTED)].map((text) => {
           d.head.innerHTML = '<style></style>';
           d.head.firstChild.textContent = text;
           return [text, [...d.styleSheets[0].cssRules].map(describe)];
@@ -109,3 +122,22 @@ parity(
   },
   { jsdom: 31 },
 );
+
+// A long run of ;s, spaces and comments in a prelude is read once, not
+// again at each ; (#435 review: 20,000 of them took seconds).
+test('a long run of ;s and comments in a prelude is read quickly (jsdom 26 and 28)', () => {
+  for (const jsdom of ['26.1.0', '28.1.0']) {
+    const d = createWindow({ jsdom }).document;
+    for (const separator of [';/**/', '; ', ';']) {
+      const style = d.createElement('style');
+      style.textContent = `p${separator.repeat(20000)}a {} q {}`;
+      d.head.append(style);
+      const start = performance.now();
+      const rules = style.sheet.cssRules.length;
+      const elapsed = performance.now() - start;
+      assert.ok(rules >= 1, `${jsdom} ${separator}`);
+      assert.ok(elapsed < 200, `${jsdom} ${JSON.stringify(separator)}: ${elapsed} ms`);
+      style.remove();
+    }
+  }
+});

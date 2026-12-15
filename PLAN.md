@@ -626,6 +626,28 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-15: comments in jsdom 20 to 28's style sheets (#427).**
+  Measured on 20.0.3, 22.1.0, 24.1.3, 25.0.1 and 26.1.0 (black box, the
+  same in all). A comment left open anywhere outside a string, url()
+  included, fails the sheet in 20 to 26 (no sheet, as for CSS Nesting:
+  legacyBreak), and insertRule() throws cssom's Error: Missing */ (line
+  1, char N), N the column after the /* (legacyError). legacyOpen (was
+  legacyOpenString) gives the first string or comment left open; its
+  lastIndexOf('/*') and quote check skips the scan for nearly every
+  sheet. A } that fails comes first only when it is before what is left
+  open (legacyFirst; so does a string or comment left open in a url()
+  before a later open comment, #435 review; outside strings a backslash
+  escapes nothing to cssom, so legacyOpen does not skip after one, nor
+  do legacyBreak and legacyBlockEnd: .a { b: c\} } ends the block at c\}
+  and has a stray }, as in jsdom 20.0.3 and 26.1.0). A comment between a ; and an
+  at-rule is skipped (separatorsEnd), so p ; /* c */ @media print {} has
+  the @media rule, in 20 to 28 (27.4.0 and 28.1.0 too). preludeEnd reads
+  each run of ;s, spaces and comments once and jumps past it (#435
+  review): p plus 20,000 ;/**/ took 3.4 s, and 20,000 '; ' 2.2 s already
+  on main; now under 2 ms (jsdom 26 profile, Node 24). jsdom 29 and 30 keep comments in a
+  selector as written (p /* c */ a); left as a gap on #430
+  (docs/differences.md). With this, CSS Nesting's parts are done.
+  Next: #430.
 - **2026-12-12: CSS Nesting, fourth part (e): declarations from
   insertRule() in jsdom 27.1 to 28.** Measured on 27.4.0 and 28.1.0 (black
   box). In a style rule's or @scope rule's block (a group rule's in a
@@ -639,7 +661,6 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   flag on the rule, styleParentHidden, that only the getter reads: the
   field itself decides how values parse). Not modeled: a custom property with
   an unclosed ( (--x: (a; b); color: green keeps only --x: (a in jsdom).
-  Next: #427.
 - **2026-12-12: CSS Nesting, fourth part (d): insertRule() and
   deleteRule() in jsdom 27.1 to 28.** Measured on 27.4.0 and 28.1.0
   (black box, the same in both; insertRule28). Messages name the method

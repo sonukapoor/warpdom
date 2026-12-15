@@ -124,20 +124,35 @@ function preludeEnd(text, i, escapedName = false, matched = false, semicolon = t
     const c = text[i];
     if (c === '(' || c === '[') depth++;
     else if ((c === ')' || c === ']') && depth > 0) depth--;
-    else if (depth === 0 && (c === '{' || (c === ';' && (semicolon || atRuleAfter(text, i + 1))))) return i;
+    else if (depth === 0 && (c === '{' || (c === ';' && semicolon))) return i;
+    else if (depth === 0 && c === ';') {
+      // (the run of ;s, spaces and comments after it read once: #435 review)
+      const next = separatorsEnd(text, i + 1);
+      if (text[next] === '@') return i;
+      i = next;
+      continue;
+    }
     i++;
   }
   return text.length;
 }
 
-// Whether an at-rule starts after the ;s and whitespace from i: in jsdom
-// 20 to 28 (preludeEnd's own loop), a ; then an at-rule ends a style
-// rule's prelude, and the at-rule is read (; @media print {} and p ;
-// @media print {} have the @media rule; black box 20.0.3 to 28.1.0, #389
-// review).
-function atRuleAfter(text, i) {
-  while (i < text.length && (text[i] === ';' || /\s/.test(text[i]))) i++;
-  return text[i] === '@';
+// The end of the ;s, whitespace and comments from i (the text's end for a
+// comment left open). In jsdom 20 to 28 (preludeEnd's own loop), a ; then
+// an at-rule ends a style rule's prelude, and the at-rule is read (;
+// @media print {} and p ; @media print {} have the @media rule; black box
+// 20.0.3 to 28.1.0, #389 review), comments between them skipped too (p ;
+// /* c */ @media print {}; #427).
+function separatorsEnd(text, i) {
+  while (i < text.length) {
+    if (text[i] === ';' || /\s/.test(text[i])) i++;
+    else if (text[i] === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return text.length;
+      i = end + 2;
+    } else break;
+  }
+  return i;
 }
 
 // preludeEnd as jsdom 29 and later read a prelude (black box, 29.1.1 to
@@ -205,7 +220,9 @@ function blockEnd(text, open, nested = false, escapedName = false) {
 
 // The } that ends the declaration block opened at open as cssom (jsdom 20
 // to 26) reads it (legacyBreak): the first one outside strings, comments,
-// url() and a value's parentheses; a { is text there. The text's length
+// url() and a value's parentheses; a { is text there. Outside strings a
+// \ escapes nothing to cssom (.a { b: c\} } ends at c\}, \" opens a
+// string; #435 review). The text's length
 // when there is none, -1 when a string is left open (cssom then fails).
 function legacyBlockEnd(text, open) {
   let parens = 0;
@@ -215,8 +232,7 @@ function legacyBlockEnd(text, open) {
     if (c === 34 || c === 39) {
       i = legacyStringEnd(text, i);
       if (i === -1) return -1;
-    } else if (c === 92) i++;
-    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+    } else if (c === 47 && text.charCodeAt(i + 1) === 42) {
       const end = text.indexOf('*/', i + 2);
       if (end < 0) return text.length;
       i = end + 1;
@@ -943,7 +959,10 @@ const LEGACY_JSDOM = new WeakMap();
 // other at-rules' blocks are declaration blocks (@scope, @document,
 // @page with margin rules: @page { @top-left { } }). jsdom then leaves the
 // sheet out ("Could not parse CSS stylesheet"), and insertRule() throws
-// cssom's Error.
+// cssom's Error. So does a comment left open, anywhere outside a string
+// (url() included: .a { b: url(/* x) }; #427). The index returned is the
+// } cssom cannot place, or the quote or / of the first string or comment
+// left open (legacyOpen), whichever comes first.
 const LEGACY_GROUPS = new Set(['media', 'supports', '-moz-document', 'host']);
 const LEGACY_KEYFRAMES = /^(?:-[a-z]+-)?keyframes$/;
 function legacyBreak(text, jsdom) {
@@ -954,14 +973,13 @@ function legacyBreak(text, jsdom) {
     const c = text.charCodeAt(i);
     if (c === 34 || c === 39) {
       i = legacyStringEnd(text, i);
-      if (i === -1) return text.length;
+      if (i === -1) return legacyOpen(text);
     } else if (c === 47 && text.charCodeAt(i + 1) === 42) {
       const end = text.indexOf('*/', i + 2);
-      if (end < 0) break;
+      if (end < 0) return legacyFirst(text, i);
       i = end + 1;
-    } else if (c === 92) i++;
-    else if (c === 125) {
-      if (open.length === 0) return i;
+    } else if (c === 125) {
+      if (open.length === 0) return legacyFirst(text, i);
       open.pop();
       prelude = i + 1;
     } else if (c === 123) {
@@ -984,12 +1002,18 @@ function legacyBreak(text, jsdom) {
       else {
         // (a declaration block, to its })
         i = legacyBlockEnd(text, i);
-        if (i === -1) return text.length;
+        if (i === -1) return legacyOpen(text);
         prelude = i + 1;
       }
     }
   }
-  return -1;
+  // (a comment the blocks' url()s hid, or left open in a block)
+  return legacyOpen(text);
+}
+// The } at i, or the string or comment left open before it (legacyOpen).
+function legacyFirst(text, i) {
+  const open = legacyOpen(text);
+  return open !== -1 && open < i ? open : i;
 }
 // The first index from i to end that is neither white space nor in a
 // comment (or end): cssom skips both before a rule.
@@ -1021,26 +1045,33 @@ function legacyBlock(text, i, jsdom) {
   return 2;
 }
 // cssom's error for the } at index i: Unexpected } (line 1, char 13).
-// (i: the unexpected }, or the quote of a string left open)
+// (i: the unexpected }, the quote of a string left open, or the / of a
+// comment left open: Missing */ at the column after the *)
 function legacyError(text, i) {
   const before = text.slice(0, i);
   const line = before.split('\n').length;
   const char = i - before.lastIndexOf('\n');
+  if (text[i] === '/') return new Error(`Missing */ (line ${line}, char ${char + 2})`);
   const what = text[i] === '}' ? 'Unexpected }' : `Unmatched ${text[i]}`;
   return new Error(`${what} (line ${line}, char ${char})`);
 }
-// The quote of the first string cssom leaves open in text, or -1.
-function legacyOpenString(text) {
+// The quote of the first string or the / of the first comment cssom
+// leaves open in text, or -1. Outside strings a \ escapes nothing to
+// cssom: the quote or /* after it still opens (.a { b: url(\"x) }; #435
+// review). (A /* with a */ after the last one closes
+// every comment: then only strings are scanned for.)
+function legacyOpen(text) {
+  const last = text.lastIndexOf('/*');
+  if ((last === -1 || text.includes('*/', last + 2)) && !text.includes('"') && !text.includes("'")) return -1;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (c === 34 || c === 39) {
       const end = legacyStringEnd(text, i);
       if (end === -1) return i;
       i = end;
-    } else if (c === 92) i++;
-    else if (c === 47 && text.charCodeAt(i + 1) === 42) {
+    } else if (c === 47 && text.charCodeAt(i + 1) === 42) {
       const end = text.indexOf('*/', i + 2);
-      if (end < 0) return -1;
+      if (end < 0) return i;
       i = end + 1;
     }
   }
@@ -3149,8 +3180,7 @@ function insertRule(owner, text, index, sheet, parentRule, nested) {
   if (legacyRules(s.protos)) {
     const t = String(text);
     const at = legacyBreak(t, LEGACY_JSDOM.get(s.protos.CSSRule));
-    if (t[at] === '}') throw legacyError(t, at);
-    if (at === t.length) throw legacyError(t, legacyOpenString(t));
+    if (at !== -1) throw legacyError(t, at);
   }
   const record = parseOneRule(String(text), s.protos);
   const rule = record && createRule(s.protos, record, sheet, parentRule);
