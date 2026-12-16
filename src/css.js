@@ -4119,10 +4119,23 @@ function commentedParts(source, runsOn, lineBreaks, context, surface, mode, nest
   return commentedDeclarations(source, sheet ? 'space' : 'inline', lineBreaks, false, surface, true, mode, nested);
 }
 
+// An at-rule, white space and strings only, or nothing: what parseInto's
+// 'sheet28' does not run on.
+const AT_OR_STRINGS = /^\s*(?:@|(?:(?:"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*')\s*)*$)/;
 function parseInto(decls, text, mode, surface = null, context = null, element = false, asWritten = false) {
   // 'replay': declarations given to a rule's (replayDeclarations).
   // 'cssom': a style rule's in a sheet before jsdom 27.1.0, which tells
   // whether it kept every declaration it read (parsedPlain).
+  // 'sheet28': a sheet's in jsdom 27.1 to 28 (black box 27.4.0, 28.1.0;
+  // #430), where a name runs on to the next colon: an item with no colon
+  // and not strings alone (x, 1px, url(a)), or with no name before
+  // it or a name that starts with a backslash (: 1, \78: 1), runs on into
+  // the next item that is not empty, which is lost with it (x; margin: 0
+  // is one declaration named x; margin). Style attributes and cssText
+  // setters keep that item. At-rule statements are left as before (jsdom
+  // skips @layer x; there, runs @foo; on and drops the rule for @media x;).
+  const runsOn28 = context === 'sheet28';
+  if (runsOn28) context = 'sheet';
   const replay = context === 'replay';
   const counting = context === 'cssom';
   const sheet = replay || counting || context === 'sheet';
@@ -4228,7 +4241,11 @@ function parseInto(decls, text, mode, surface = null, context = null, element = 
     const colon = scanned ? scanColons[index] : part.indexOf(':');
     if (colon < 0) {
       if (counting && part.trim() !== '') unnamed = true;
-      if (runsOn) carried = part;
+      if (runsOn || (runsOn28 && !AT_OR_STRINGS.test(part))) carried = part;
+      continue;
+    }
+    if (runsOn28 && part === list[index] && /^\s*(?::|\\)/.test(part)) {
+      carried = part;
       continue;
     }
     named++;
