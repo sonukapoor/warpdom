@@ -4120,15 +4120,15 @@ function commentedParts(source, runsOn, lineBreaks, context, surface, mode, nest
 }
 
 // The index of the first colon in part outside strings, or -1
-// (parseInto's 'sheet28').
+// (parseInto's 'sheet28'). A string runs across a line feed, as
+// splitOutside reads it ("a\nb:c" hides its colon in jsdom 27/28).
 function colonOutsideStrings(part) {
   for (let i = 0; i < part.length; i++) {
     const c = part.charCodeAt(i);
     if (c === 58) return i;
     if (c === 34 || c === 39) {
       let k = i + 1;
-      while (k < part.length && part.charCodeAt(k) !== c && part.charCodeAt(k) !== 10)
-        k += part.charCodeAt(k) === 92 ? 2 : 1;
+      while (k < part.length && part.charCodeAt(k) !== c) k += part.charCodeAt(k) === 92 ? 2 : 1;
       i = k;
     }
   }
@@ -4136,7 +4136,7 @@ function colonOutsideStrings(part) {
 }
 // An at-rule, white space and strings only, or nothing: what parseInto's
 // 'sheet28' does not run on.
-const AT_OR_STRINGS = /^\s*(?:@|(?:(?:"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*')\s*)*$)/;
+const AT_OR_STRINGS = /^\s*(?:@|(?:(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')\s*)*$)/;
 function parseInto(decls, text, mode, surface = null, context = null, element = false, asWritten = false) {
   // 'replay': declarations given to a rule's (replayDeclarations).
   // 'cssom': a style rule's in a sheet before jsdom 27.1.0, which tells

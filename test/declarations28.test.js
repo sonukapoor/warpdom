@@ -45,7 +45,7 @@ const ITEMS = [
 // (these log "Could not parse CSS stylesheet" in jsdom, which warpdom
 // does not, so they are compared with its results: a string alone, and
 // an empty item, lose nothing)
-const LOGGED = ['"x"', '"x" "y"', "'x'", '"a:b"', ''];
+const LOGGED = ['"x"', '"x" "y"', "'x'", '"a:b"', '"a\nb"', ''];
 
 for (const jsdom of [27, 28]) {
   parity(
@@ -69,6 +69,11 @@ for (const jsdom of [27, 28]) {
       Array.from(sheetOf(w, '.a {--x;"a:b";margin:0;top:0}').cssRules[0].style),
       sheetOf(w, '.a {--x;"a:b";margin:0;top:0}').cssRules[0].cssText,
       sheetOf(w, '.a { color: red; x; "a:b"; margin: 0; top: 0 }').cssRules[0].cssText,
+      // (nor one in a string with a line feed in it; #436 review)
+      sheetOf(w, '.a {x;"a\nb";margin:0;top:0}').cssRules[0].cssText,
+      sheetOf(w, '.a {x;"a\nb:c";margin:0;top:0}').cssRules[0].cssText,
+      sheetOf(w, ".a {x;'a\nb:c';margin:0;top:0}").cssRules[0].cssText,
+      sheetOf(w, '.a {color:red;"a\nb" x;margin:0;top:0}').cssRules[0].cssText,
       [...sheetOf(w, '.a { x; left: 0 } .b { y; right: 0; top: 0 }').cssRules].map((r) => r.cssText),
       sheetOf(w, '@media print { .a { color: red; x; margin: 0; top: 0 } }').cssRules[0].cssRules[0].cssText,
       sheetOf(w, '@keyframes k { 0% { color: red; x; margin: 0; top: 0 } }').cssRules[0].cssRules[0].cssText,
