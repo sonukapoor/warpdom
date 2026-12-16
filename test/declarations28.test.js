@@ -54,6 +54,11 @@ for (const jsdom of [27, 28]) {
       ...ITEMS.map((item) => sheetOf(w, `.a { color: red; ${item}; margin: 0; top: 0 }`).cssRules[0].cssText),
       sheetOf(w, '.a { x; margin: 0; top: 0 }').cssRules[0].cssText,
       sheetOf(w, '.a { color: red; x }').cssRules[0].cssText,
+      // (empty items and comments between: still the next declaration)
+      sheetOf(w, '.a {:1;;margin:0;top:0}').cssRules[0].cssText,
+      sheetOf(w, '.a {\\78:1;;margin:0;top:0}').cssRules[0].cssText,
+      sheetOf(w, '.a { : 1; /* c */; margin: 0; top: 0 }').cssRules[0].cssText,
+      sheetOf(w, '.a { x; /* c */; margin: 0; top: 0 }').cssRules[0].cssText,
       sheetOf(w, '.a { color: red; x; }').cssRules[0].cssText,
       sheetOf(w, '.a { color: red;x;margin:0;top:0 }').cssRules[0].cssText,
       sheetOf(w, '.a { color: red; x; margin: 0 !important; top: 0 }').cssRules[0].cssText,
@@ -94,6 +99,15 @@ for (const jsdom of [27, 28]) {
     { jsdom },
   );
 }
+
+// (a long run of items with no colon is read once; #436 review)
+test('a run of 40,000 items with no colon is read in linear time (jsdom 28)', () => {
+  const w = createWindow({ jsdom: '28.1.0' });
+  const start = performance.now();
+  const rule = sheetOf(w, `.a { ${'x;'.repeat(40000)} margin: 0; top: 0 }`).cssRules[0];
+  assert.equal(rule.cssText, '.a { top: 0px; }');
+  assert.ok(performance.now() - start < 200, `${performance.now() - start} ms`);
+});
 
 test('a string alone or an empty item loses nothing (jsdom 27, 28)', () => {
   for (const jsdom of ['27.4.0', '28.1.0']) {

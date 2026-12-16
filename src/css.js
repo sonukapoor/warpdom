@@ -4234,6 +4234,13 @@ function parseInto(decls, text, mode, surface = null, context = null, element = 
   for (let index = 0; index < list.length; index++) {
     let part = list[index];
     const scanned = scanOf === list;
+    // ('sheet28': while a part is carried, one with no colon, empty ones
+    // too, joins it unread, so a long run is read once: :1;;margin: 0
+    // has no margin; #436 review)
+    if (runsOn28 && carried !== null && part.indexOf(':') < 0) {
+      carried = `${carried};${part}`;
+      continue;
+    }
     if (carried !== null) {
       part = `${carried};${part}`;
       carried = null;
