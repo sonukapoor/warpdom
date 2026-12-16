@@ -4119,6 +4119,21 @@ function commentedParts(source, runsOn, lineBreaks, context, surface, mode, nest
   return commentedDeclarations(source, sheet ? 'space' : 'inline', lineBreaks, false, surface, true, mode, nested);
 }
 
+// The index of the first colon in part outside strings, or -1
+// (parseInto's 'sheet28').
+function colonOutsideStrings(part) {
+  for (let i = 0; i < part.length; i++) {
+    const c = part.charCodeAt(i);
+    if (c === 58) return i;
+    if (c === 34 || c === 39) {
+      let k = i + 1;
+      while (k < part.length && part.charCodeAt(k) !== c && part.charCodeAt(k) !== 10)
+        k += part.charCodeAt(k) === 92 ? 2 : 1;
+      i = k;
+    }
+  }
+  return -1;
+}
 // An at-rule, white space and strings only, or nothing: what parseInto's
 // 'sheet28' does not run on.
 const AT_OR_STRINGS = /^\s*(?:@|(?:(?:"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*')\s*)*$)/;
@@ -4234,10 +4249,11 @@ function parseInto(decls, text, mode, surface = null, context = null, element = 
   for (let index = 0; index < list.length; index++) {
     let part = list[index];
     const scanned = scanOf === list;
-    // ('sheet28': while a part is carried, one with no colon, empty ones
-    // too, joins it unread, so a long run is read once: :1;;margin: 0
-    // has no margin; #436 review)
-    if (runsOn28 && carried !== null && part.indexOf(':') < 0) {
+    // ('sheet28': while a part is carried, one with no colon outside
+    // strings, empty ones too, joins it unread, so a long run is read
+    // once: :1;;margin: 0 has no margin, --x;"a:b";margin: 0 is one
+    // custom property; #436 review)
+    if (runsOn28 && carried !== null && colonOutsideStrings(part) < 0) {
       carried = `${carried};${part}`;
       continue;
     }
@@ -4245,7 +4261,9 @@ function parseInto(decls, text, mode, surface = null, context = null, element = 
       part = `${carried};${part}`;
       carried = null;
     }
-    const colon = scanned ? scanColons[index] : part.indexOf(':');
+    let colon;
+    if (scanned) colon = scanColons[index];
+    else colon = runsOn28 ? colonOutsideStrings(part) : part.indexOf(':');
     if (colon < 0) {
       if (counting && part.trim() !== '') unnamed = true;
       if (runsOn || (runsOn28 && !AT_OR_STRINGS.test(part))) carried = part;

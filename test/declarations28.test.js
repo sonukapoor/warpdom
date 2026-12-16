@@ -45,7 +45,7 @@ const ITEMS = [
 // (these log "Could not parse CSS stylesheet" in jsdom, which warpdom
 // does not, so they are compared with its results: a string alone, and
 // an empty item, lose nothing)
-const LOGGED = ['"x"', '"x" "y"', "'x'", ''];
+const LOGGED = ['"x"', '"x" "y"', "'x'", '"a:b"', ''];
 
 for (const jsdom of [27, 28]) {
   parity(
@@ -65,6 +65,10 @@ for (const jsdom of [27, 28]) {
       sheetOf(w, '.a { color: red; x; margin: 0; top: 0 }').cssRules[0].style.length,
       // (a custom property's name runs on too: one named --x; margin)
       Array.from(sheetOf(w, '.a { color: red; --x; margin: 0; top: 0 }').cssRules[0].style),
+      // (a colon in a string ends nothing)
+      Array.from(sheetOf(w, '.a {--x;"a:b";margin:0;top:0}').cssRules[0].style),
+      sheetOf(w, '.a {--x;"a:b";margin:0;top:0}').cssRules[0].cssText,
+      sheetOf(w, '.a { color: red; x; "a:b"; margin: 0; top: 0 }').cssRules[0].cssText,
       [...sheetOf(w, '.a { x; left: 0 } .b { y; right: 0; top: 0 }').cssRules].map((r) => r.cssText),
       sheetOf(w, '@media print { .a { color: red; x; margin: 0; top: 0 } }').cssRules[0].cssRules[0].cssText,
       sheetOf(w, '@keyframes k { 0% { color: red; x; margin: 0; top: 0 } }').cssRules[0].cssRules[0].cssText,
