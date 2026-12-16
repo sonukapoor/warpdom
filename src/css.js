@@ -4119,10 +4119,38 @@ function commentedParts(source, runsOn, lineBreaks, context, surface, mode, nest
   return commentedDeclarations(source, sheet ? 'space' : 'inline', lineBreaks, false, surface, true, mode, nested);
 }
 
+// The index of the first colon in part outside strings, or -1
+// (parseInto's 'sheet28'). A string runs across a line feed, as
+// splitOutside reads it ("a\nb:c" hides its colon in jsdom 27/28).
+function colonOutsideStrings(part) {
+  for (let i = 0; i < part.length; i++) {
+    const c = part.charCodeAt(i);
+    if (c === 58) return i;
+    if (c === 34 || c === 39) {
+      let k = i + 1;
+      while (k < part.length && part.charCodeAt(k) !== c) k += part.charCodeAt(k) === 92 ? 2 : 1;
+      i = k;
+    }
+  }
+  return -1;
+}
+// An at-rule, white space and strings only, or nothing: what parseInto's
+// 'sheet28' does not run on.
+const AT_OR_STRINGS = /^\s*(?:@|(?:(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')\s*)*$)/;
 function parseInto(decls, text, mode, surface = null, context = null, element = false, asWritten = false) {
   // 'replay': declarations given to a rule's (replayDeclarations).
   // 'cssom': a style rule's in a sheet before jsdom 27.1.0, which tells
   // whether it kept every declaration it read (parsedPlain).
+  // 'sheet28': a sheet's in jsdom 27.1 to 28 (black box 27.4.0, 28.1.0;
+  // #430), where a name runs on to the next colon: an item with no colon
+  // and not strings alone (x, 1px, url(a)), or with no name before
+  // it or a name that starts with a backslash (: 1, \78: 1), runs on into
+  // the next item that is not empty, which is lost with it (x; margin: 0
+  // is one declaration named x; margin). Style attributes and cssText
+  // setters keep that item. At-rule statements are left as before (jsdom
+  // skips @layer x; there, runs @foo; on and drops the rule for @media x;).
+  const runsOn28 = context === 'sheet28';
+  if (runsOn28) context = 'sheet';
   const replay = context === 'replay';
   const counting = context === 'cssom';
   const sheet = replay || counting || context === 'sheet';
@@ -4221,14 +4249,28 @@ function parseInto(decls, text, mode, surface = null, context = null, element = 
   for (let index = 0; index < list.length; index++) {
     let part = list[index];
     const scanned = scanOf === list;
+    // ('sheet28': while a part is carried, one with no colon outside
+    // strings, empty ones too, joins it unread, so a long run is read
+    // once: :1;;margin: 0 has no margin, --x;"a:b";margin: 0 is one
+    // custom property; #436 review)
+    if (runsOn28 && carried !== null && colonOutsideStrings(part) < 0) {
+      carried = `${carried};${part}`;
+      continue;
+    }
     if (carried !== null) {
       part = `${carried};${part}`;
       carried = null;
     }
-    const colon = scanned ? scanColons[index] : part.indexOf(':');
+    let colon;
+    if (scanned) colon = scanColons[index];
+    else colon = runsOn28 ? colonOutsideStrings(part) : part.indexOf(':');
     if (colon < 0) {
       if (counting && part.trim() !== '') unnamed = true;
-      if (runsOn) carried = part;
+      if (runsOn || (runsOn28 && !AT_OR_STRINGS.test(part))) carried = part;
+      continue;
+    }
+    if (runsOn28 && part === list[index] && /^\s*(?::|\\)/.test(part)) {
+      carried = part;
       continue;
     }
     named++;

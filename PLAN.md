@@ -626,6 +626,32 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-16: an item with no colon in jsdom 27.1 to 28's sheets
+  (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
+  #430's first item (insertRule() and deleteRule() messages in 27/28)
+  was already done by the 4c work. In a sheet's declaration block jsdom
+  reads a name up to the next colon, across ;s: .a { color: red; x;
+  margin: 0; top: 0 } has no margin, and .a { --x; margin: 0 } has a
+  custom property named "--x; margin" (value 0). So an item with no
+  colon (x, x y, 1px, url(a), (x), !x, #x) runs on into the next item
+  that is not empty, and so does one with no name before its colon (: 1)
+  or a name starting with a backslash (\78: 1). A string alone ("x"), an
+  empty item and a comment do not. It holds for style rules, keyframes,
+  @font-face and insertRule(); style attributes and cssText setters keep
+  the next declaration. Done in css.js parseInto with a 'sheet28'
+  context (cssom.js sheetContext), carrying the part on as the jsdom 20
+  to 26 path (runsOn) already does; a first try that pre-scanned the
+  block in cssom.js cost +8 to +25% on a 3,000-rule sheet in the 28
+  profile, the carry costs nothing measurable (medians of 7 interleaved
+  runs, Node 22.17.1: 8.71 vs 8.77 ms, then 9.28 vs 9.44 ms, noise).
+  Not modeled: 'x': 1 (jsdom runs it on, "x": does not), and at-rule
+  statements in a block, which are their own case (@layer x;,
+  @import ...; are skipped, @foo; and @MEDIA x; run on, @media x; and
+  @page x; drop the style rule, @charset x; runs on). Strings alone and
+  empty items make jsdom log "Could not parse CSS stylesheet", which
+  warpdom does not (docs/differences.md's table). Blocks with nested
+  rules were already read this way (nestedBlock28). Next on #430: empty
+  keyframes {  } in 29/30, @supports (x: y) in 27/28, then the rest.
 - **2026-12-15: comments in jsdom 20 to 28's style sheets (#427).**
   Measured on 20.0.3, 22.1.0, 24.1.3, 25.0.1 and 26.1.0 (black box, the
   same in all). A comment left open anywhere outside a string, url()

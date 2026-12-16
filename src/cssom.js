@@ -1996,7 +1996,8 @@ function createRule(protos, record, sheet, parentRule) {
       if (block === null) return null;
       rule[S].style = declarationBlock(protos.CSSStyleProperties, block.leading, rule);
       rule[S].rules = block.rules;
-    } else rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule);
+    } else
+      rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule, undefined, sheetContext(protos));
     return rule;
   }
   let { at, prelude, body } = record;
@@ -2120,7 +2121,7 @@ function createRule(protos, record, sheet, parentRule) {
     rule = makeRule(protos, 'CSSFontFaceRule', sheet, parentRule, {});
     // (jsdom 31: CSSFontFaceDescriptors, css.js setDescriptorsMode)
     const proto = RULES31.has(protos.CSSRule) ? protos.CSSFontFaceDescriptors : protos.CSSStyleProperties;
-    rule[S].style = declarationBlock(proto, body, rule);
+    rule[S].style = declarationBlock(proto, body, rule, undefined, sheetContext(protos));
     return rule;
   } else if (at === 'page' && body !== null) {
     // (jsdom 29 and 30: the prelude as written, not checked; black box
@@ -2566,6 +2567,10 @@ const AT28 = new Set([
   'page',
 ]);
 const GROUPS28 = new Set(['media', 'supports', 'container', 'layer', 'starting-style', 'scope']);
+// How a block of declarations in a sheet is read: 'sheet28' in jsdom 27.1
+// to 28, where an item that is no declaration runs on into the next one
+// (css.js parseInto; #430).
+const sheetContext = (protos) => (ACEMIR_RULES.has(protos.CSSRule) ? 'sheet28' : 'sheet');
 const DROPS_TAIL28 = /^&[ \t\n\r\f]+[.:\\]/;
 const ABSOLUTE28 = /^[.#[*]/;
 // Whether rule's block is read as nesting in jsdom 27.1 to 28: a group
@@ -2874,7 +2879,7 @@ function keyframe(protos, record, sheet, parentRule) {
   const key = keyText(record.selector);
   if (key === null) return null;
   const rule = makeRule(protos, 'CSSKeyframeRule', sheet, parentRule, { keyText: key });
-  rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule);
+  rule[S].style = declarationBlock(protos.CSSStyleProperties, record.body, rule, undefined, sheetContext(protos));
   return rule;
 }
 
