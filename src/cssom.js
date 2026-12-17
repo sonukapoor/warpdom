@@ -3091,6 +3091,9 @@ function ruleText(rule) {
       return `@keyframes ${name === '' ? '' : keyframesName(name)} { ${frames.join(' ')} }`;
     }
     case s.protos.CSSKeyframeRule:
+      // (jsdom 29 and 30: an empty one {  }, as @font-face; #430)
+      if (OWN_CSSOM.has(s.protos.CSSRule) && !RULES31.has(s.protos.CSSRule) && s.style.length === 0)
+        return `${s.keyText} {  }`;
       return `${s.keyText} ${styleText(s.style)}`;
     case s.protos.CSSNamespaceRule:
       return `@namespace ${s.prefix ? `${s.prefix} ` : ''}url(${serializeString(s.namespaceURI)});`;

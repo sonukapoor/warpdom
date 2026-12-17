@@ -626,6 +626,15 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-17: an empty keyframe in jsdom 29 and 30 (#430).** Measured
+  on 29.1.1 and 30.1.3 (black box, the same in both): an empty keyframe
+  is written {  }, with two spaces, as an empty @font-face already was
+  (#372): @keyframes a { 0% {  } 100% { color: red; } }. It holds for an
+  empty block, a comment alone, a block whose declarations are all
+  dropped, one emptied later and one added by appendRule(). jsdom 31
+  writes { }. Done in cssom.js ruleText (not a hot path). Keyframes text
+  before 29 stays a listed difference (#208). Next on #430:
+  @supports (x: y) in 27/28, then the rest.
 - **2026-12-16: an item with no colon in jsdom 27.1 to 28's sheets
   (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
   #430's first item (insertRule() and deleteRule() messages in 27/28)
