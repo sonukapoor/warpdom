@@ -626,6 +626,23 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-18: @supports condition text in jsdom 27.1 to 28 (#430).**
+  Measured on 27.4.0 and 28.1.0 (black box, the same in both). jsdom
+  rewrites the condition as written: white space around and/or becomes
+  one space with the keyword in lower case, anywhere (selector(a  AND  b)
+  is selector(a and b)), and so does a leading not's (NOT\t(x:y) is
+  not (x: y); a not inside a group stays). A group with no parentheses in
+  it that is not a function's arguments gets one space after its first
+  colon, strings not read: (x:y), (  x  :   y  ) and ("a:b") are (x: y),
+  (  x  : y  ) and ("a: b"); (x:url(a:b)), (x:a(b)) and selector(a:hover)
+  stay. Done in cssom.js supportsCondition28 when the rule is made (sheet,
+  insertRule(), nested and grouped rules alike; not a hot path). Not
+  modeled: conditions jsdom writes "not all" ((x:y)and(z:w), (x:y)or(z:w),
+  not not (x:y), (x:y) and not (z:w), (x:y) andx (z:w)) and the space
+  it adds after an "and(" ((x:y) and(z:w) is (x: y) and (z:w)). Next on
+  #430: keyframes text in 27/28, then @counter-style, case-sensitive
+  at-rule names, comments in selectors in 29/30, the cssText setter in
+  29/30, and @page.
 - **2026-12-17: an empty keyframe in jsdom 29 and 30 (#430).** Measured
   on 29.1.1 and 30.1.3 (black box, the same in both): an empty keyframe
   is written {  }, with two spaces, as an empty @font-face already was

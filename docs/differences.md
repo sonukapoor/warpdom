@@ -360,9 +360,13 @@ Not modeled:
   jsdom 29 and later read the rest of the sheet into `--x`; warpdom ends
   the value at the `}` and keeps both rules
 - `@supports` ([#148](https://github.com/sonukapoor/warpdom/issues/148)):
-  jsdom 29 and later keep comments in `conditionText`, and jsdom 27 and 28
-  rewrite the spaces around `and` (`(a)and (b)` becomes `(a) and (b)`);
-  warpdom keeps the text as written, without comments. jsdom 30's
+  jsdom 29 and later keep comments in `conditionText`; warpdom keeps the
+  text as written, without comments. jsdom 27 and 28 rewrite the
+  condition, as warpdom does in those profiles (`(x:y)  AND  (z:w)` is
+  `(x: y) and (z: w)`), except that warpdom does not add the missing
+  spaces around an `and` or `or` (`(a)and (b)` becomes `(a) and (b)` in
+  jsdom) and does not write `not all` for a malformed condition such as
+  `(x:y)and(z:w)` or `not not (x:y)`. jsdom 30's
   `CSS.supports()` gives false for every `selector(...)` and true for
   values with comments or escaped quotes; warpdom evaluates selectors and
   gives false for those values

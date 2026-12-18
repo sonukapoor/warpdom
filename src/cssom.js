@@ -2039,7 +2039,9 @@ function createRule(protos, record, sheet, parentRule) {
     if (node === null && css31) return null;
     // (jsdom 31: written on first read, supportsConditionText; writing it
     // checks which declarations are supported)
-    rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, { conditionText: node === null ? prelude : null });
+    // (jsdom 27.1 to 28: (x:y) is (x: y); supportsCondition28)
+    const written = ACEMIR_RULES.has(protos.CSSRule) ? supportsCondition28(prelude) : prelude;
+    rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, { conditionText: node === null ? written : null });
     rule[S].supports31 = node;
   } else if (at === 'container' && body !== null) {
     const css31 = MEDIA31.has(protos.MediaList);
@@ -3686,6 +3688,23 @@ function setMediaText(list, text) {
       sources.push(cssTrim(medium));
     }
   }
+}
+
+// An @supports condition as jsdom 27.1 to 28 write it (black box 27.4.0
+// and 28.1.0; #430): white space around and/or, and after a leading not,
+// is one space, the keyword in lower case (even in a value or a function:
+// selector(a  AND  b) is selector(a and b)); and a group with no
+// parentheses in it that is not a function's arguments gets one space
+// after its first colon, strings not read: (x:y) and ("a:b") are (x: y)
+// and ("a: b"), (x:url(a:b)) and a(b:c) stay. Malformed conditions jsdom
+// writes "not all" ((x:y)and(z:w), not not (x:y)) are not modeled.
+const SUPPORTS_KEYWORD28 = /[ \t\n\r\f]+(and|or)[ \t\n\r\f]+/gi;
+const SUPPORTS_GROUP28 = /(?<![\w\-\\\u0080-\uffff])\(([^():]*):[ \t\n\r\f]*([^()]*)\)/g;
+function supportsCondition28(text) {
+  return text
+    .replace(SUPPORTS_KEYWORD28, (_, keyword) => ` ${keyword.toLowerCase()} `)
+    .replace(/^not[ \t\n\r\f]+/i, 'not ')
+    .replace(SUPPORTS_GROUP28, '($1: $2)');
 }
 
 // A condition rule's conditionText; jsdom 31's @supports condition written
