@@ -1,9 +1,13 @@
 // An @supports rule's condition text in jsdom 27.1 to 28 (black box
 // 27.4.0 and 28.1.0; #430). jsdom writes a space after the first colon in
 // each group with no parentheses inside, unless the group is a function's
-// arguments: (x:y) is (x: y), (x:url(a:b)) and a(b:c) stay as written. Any
-// white space around and/or becomes one space, with the keyword in lower
-// case, as does a leading not's.
+// arguments: (x:y) is (x: y), (x:url(a:b)) and a(b:c) stay as written.
+// Then each and, then each or, as a whole word, is written in lower case
+// with one space on each side in place of the white space there, even
+// none; a leading not takes one space.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWindow } from '../src/node.js';
 import { parity } from './parity.js';
 
 const sheetOf = (w, css) => {
@@ -55,6 +59,24 @@ const CONDITIONS = [
   // (and and or in a value or a function too)
   '(x:a  AND  b)',
   'selector(a  AND  b)',
+  // (each and, then each or, as a whole word, white space or none; #439
+  // review)
+  '(--x:a  AND  OR  b)',
+  '(--x:a  and  and  b)',
+  '(--x:a\tand\tand\tb)',
+  '(x:y) AND  OR  AND (z:w)',
+  '(--x:a and)',
+  '(--x:and b)',
+  'selector(.AND)',
+  '(--x:a-and-b)',
+  '(--x:a_and_b)',
+  '(--x:a1and2b)',
+  '(--x:\u00e9and\u00e9)',
+  '(x:sand  or  b)',
+  '(x:y)AND (z:w)',
+  '(x:y) and(z:w)',
+  '(x:y)  or(z:w)',
+  'not (x:y) and (z:w)',
   // (no group)
   'x',
   'x:y',
@@ -85,3 +107,18 @@ for (const jsdom of [27, 28]) {
     { jsdom },
   );
 }
+
+// (long runs of white space are read once; #439 review)
+test('an @supports condition with long runs of white space is written in linear time (jsdom 28)', () => {
+  const w = createWindow({ jsdom: '28.1.0' });
+  const spaces = ' '.repeat(40000);
+  const start = performance.now();
+  const rules = [
+    sheetOf(w, `@supports (x:${spaces}y) { .a {} }`).cssRules[0],
+    sheetOf(w, `@supports (x:y)${spaces}x { .a {} }`).cssRules[0],
+    sheetOf(w, `@supports (x:y)${' and'.repeat(20000)} (z:w) { .a {} }`).cssRules[0],
+  ];
+  assert.equal(rules[0].conditionText, '(x: y)');
+  assert.equal(rules[1].conditionText, `(x: y)${spaces}x`);
+  assert.ok(performance.now() - start < 200, `${performance.now() - start} ms`);
+});
