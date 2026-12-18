@@ -626,6 +626,29 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-18: @supports condition text in jsdom 27.1 to 28 (#430).**
+  Measured on 27.4.0 and 28.1.0 (black box, the same in both). jsdom
+  rewrites the condition as written, in this order. A group with no
+  parentheses in it that is not a function's arguments gets one space
+  after its first colon, strings not read: (x:y), (  x  :   y  ) and
+  ("a:b") are (x: y), (  x  : y  ) and ("a: b"); (x:url(a:b)), (x:a(b))
+  and selector(a:hover) stay. Then each and, then each or, as a whole
+  word (JavaScript's \b: a-and-b and .and) count, a_and_b does not) in
+  any case, anywhere (selector(a  AND  b) too), is written in lower case
+  with one space on each side in place of the white space there, even
+  none: (x:y)AND (z:w) is (x: y) and (z: w), a  AND  OR  b is a and or b,
+  a  and  and  b is a and  and b (each keyword takes the white space
+  after it), and (x:y) and(z:w) is (x: y) and (z:w) (the colon pass came
+  first). Then a leading not takes one space (NOT\t(x:y) is not (x: y); a
+  not inside a group stays). Done in cssom.js supportsCondition28 when the
+  rule is made (sheet, insertRule(), nested and grouped rules alike; not a
+  hot path), each keyword in one linear pass (spaceKeyword28): a regular
+  expression for it took 475 ms on 32,000 spaces (#439 review), the pass
+  1.5 ms. Not modeled: conditions jsdom writes "not all" ((x:y)and(z:w),
+  (x:y)or(z:w), not not (x:y), (x:y) and not (z:w), (x:y) andx (z:w)). Next on
+  #430: keyframes text in 27/28, then @counter-style, case-sensitive
+  at-rule names, comments in selectors in 29/30, the cssText setter in
+  29/30, and @page.
 - **2026-12-17: an empty keyframe in jsdom 29 and 30 (#430).** Measured
   on 29.1.1 and 30.1.3 (black box, the same in both): an empty keyframe
   is written {  }, with two spaces, as an empty @font-face already was

@@ -2039,7 +2039,9 @@ function createRule(protos, record, sheet, parentRule) {
     if (node === null && css31) return null;
     // (jsdom 31: written on first read, supportsConditionText; writing it
     // checks which declarations are supported)
-    rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, { conditionText: node === null ? prelude : null });
+    // (jsdom 27.1 to 28: (x:y) is (x: y); supportsCondition28)
+    const written = ACEMIR_RULES.has(protos.CSSRule) ? supportsCondition28(prelude) : prelude;
+    rule = makeRule(protos, 'CSSSupportsRule', sheet, parentRule, { conditionText: node === null ? written : null });
     rule[S].supports31 = node;
   } else if (at === 'container' && body !== null) {
     const css31 = MEDIA31.has(protos.MediaList);
@@ -3686,6 +3688,48 @@ function setMediaText(list, text) {
       sources.push(cssTrim(medium));
     }
   }
+}
+
+// An @supports condition as jsdom 27.1 to 28 write it (black box 27.4.0
+// and 28.1.0; #430), in this order: a group with no parentheses in it
+// that is not a function's arguments gets one space after its first
+// colon, strings not read ((x:y) and ("a:b") are (x: y) and ("a: b"),
+// (x:url(a:b)) and a(b:c) stay); then each and, then each or, as a whole
+// word in any case, is written in lower case with one space on each side
+// in place of the white space there, even none (a  AND  OR  b is a and or
+// b, .and) is . and ), a  and  and  b is a and  and b); then a leading
+// not takes one space. Malformed conditions jsdom writes "not all"
+// ((x:y)and(z:w), not not (x:y)) are not modeled.
+// (the white space after the colon taken once, in a lookahead the match
+// cannot give back: a long run before (z) or no ) is linear; #439 review)
+const SUPPORTS_GROUP28 = /(?<![\w\-\\\u0080-\uffff])\(([^():]*):(?=([ \t\n\r\f]*))\2([^()]*)\)/g;
+function supportsCondition28(text) {
+  const spaced = spaceKeyword28(spaceKeyword28(text.replace(SUPPORTS_GROUP28, '($1: $3)'), 'and'), 'or');
+  return spaced.replace(/^not\s+/i, 'not ');
+}
+// (one pass, linear: the white space before is trimmed from the text
+// since the last keyword, the white space after skipped)
+const WORD28 = /\w/;
+const SPACE28 = /\s/;
+function spaceKeyword28(text, keyword) {
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i + keyword.length <= text.length; i++) {
+    if (
+      text.slice(i, i + keyword.length).toLowerCase() !== keyword ||
+      (i > 0 && WORD28.test(text[i - 1])) ||
+      WORD28.test(text[i + keyword.length] ?? '')
+    )
+      continue;
+    let end = i + keyword.length;
+    while (end < text.length && SPACE28.test(text[end])) end++;
+    parts.push(text.slice(start, i).trimEnd(), ` ${keyword} `);
+    start = end;
+    i = end - 1;
+  }
+  if (start === 0) return text;
+  parts.push(text.slice(start));
+  return parts.join('');
 }
 
 // A condition rule's conditionText; jsdom 31's @supports condition written
