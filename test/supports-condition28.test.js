@@ -117,7 +117,11 @@ test('an @supports condition with long runs of white space is written in linear 
     sheetOf(w, `@supports (x:${spaces}y) { .a {} }`).cssRules[0],
     sheetOf(w, `@supports (x:y)${spaces}x { .a {} }`).cssRules[0],
     sheetOf(w, `@supports (x:y)${' and'.repeat(20000)} (z:w) { .a {} }`).cssRules[0],
+    // (a run that ends in no match: before a group, or no ))
+    sheetOf(w, `@supports (x:${spaces}y (z)) { .a {} }`).cssRules[0],
+    sheetOf(w, `@supports (a:b) or (x:${spaces}y { .a {} }`).cssRules[0],
   ];
+  assert.equal(rules[3].conditionText, `(x:${spaces}y (z))`);
   assert.equal(rules[0].conditionText, '(x: y)');
   assert.equal(rules[1].conditionText, `(x: y)${spaces}x`);
   assert.ok(performance.now() - start < 200, `${performance.now() - start} ms`);

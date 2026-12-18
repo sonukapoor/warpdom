@@ -3700,9 +3700,11 @@ function setMediaText(list, text) {
 // b, .and) is . and ), a  and  and  b is a and  and b); then a leading
 // not takes one space. Malformed conditions jsdom writes "not all"
 // ((x:y)and(z:w), not not (x:y)) are not modeled.
-const SUPPORTS_GROUP28 = /(?<![\w\-\\\u0080-\uffff])\(([^():]*):[ \t\n\r\f]*([^()]*)\)/g;
+// (the white space after the colon taken once, in a lookahead the match
+// cannot give back: a long run before (z) or no ) is linear; #439 review)
+const SUPPORTS_GROUP28 = /(?<![\w\-\\\u0080-\uffff])\(([^():]*):(?=([ \t\n\r\f]*))\2([^()]*)\)/g;
 function supportsCondition28(text) {
-  const spaced = spaceKeyword28(spaceKeyword28(text.replace(SUPPORTS_GROUP28, '($1: $2)'), 'and'), 'or');
+  const spaced = spaceKeyword28(spaceKeyword28(text.replace(SUPPORTS_GROUP28, '($1: $3)'), 'and'), 'or');
   return spaced.replace(/^not\s+/i, 'not ');
 }
 // (one pass, linear: the white space before is trimmed from the text
