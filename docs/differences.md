@@ -380,6 +380,9 @@ Not modeled:
   jsdom 20 throws there. In jsdom 27.1 to 28, a rule inserted into a
   grouping rule already deleted from its sheet gets an extra, empty sheet
   as its `parentStyleSheet` (warpdom: `null`)
+- `@counter-style` in jsdom 27.1 to 28: a name with a `;` in it is kept
+  (`@counter-style c;d { system: cyclic }`); warpdom ends the statement at
+  the `;`
 - keyframes rules before jsdom 29
   ([#208](https://github.com/sonukapoor/warpdom/issues/208)): `keyText`
   keeps `from` and `to` as written (`FROM`; warpdom: `0%` and `100%`), and

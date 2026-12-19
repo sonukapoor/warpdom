@@ -626,6 +626,21 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-19 (PR opens 12-20): @counter-style in jsdom 27.1 to 28
+  (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
+  jsdom reads no descriptors (the prototype has type, cssText and parse
+  only; name is the rule's own data property) and keeps the body as
+  written: comments left out, each line feed read as a space, runs of two
+  or more white space characters outside strings as one space (U+00A0
+  too; a single tab stays, "a  b" stays), trimmed; {  } for none. The name
+  is any prelude with no white space (none, "c", 'c', 1a, -, c(d) are
+  kept; a b and \61 b are no rule). parse(text) reads the name and body
+  again from @counter-style text (with its comments), ignores other text,
+  and throws a TypeError for undefined. Done in cssom.js counterStyle28,
+  counterBody28 and counterStyleParse (not a hot path). Not modeled: a
+  name with a ; in it (@counter-style c;d), which warpdom's parser ends
+  at the ;. Next on #430: case-sensitive at-rule names in 27/28, comments
+  in selectors in 29/30, the cssText setter in 29/30, and @page.
 - **2026-12-18: @supports condition text in jsdom 27.1 to 28 (#430).**
   Measured on 27.4.0 and 28.1.0 (black box, the same in both). jsdom
   rewrites the condition as written, in this order. A group with no

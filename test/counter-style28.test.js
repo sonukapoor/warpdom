@@ -1,0 +1,110 @@
+// @counter-style in jsdom 27.1 to 28 (black box 27.4.0 and 28.1.0; #430):
+// the rule keeps its body as written, comments left out, a line feed read
+// as a space and runs of white space outside strings as one, trimmed
+// ({  } for none); descriptors are not read (no system, symbols, ...: the
+// prototype has type, cssText and parse only). The name is the rule's own
+// data property, any prelude with no white space (none, "c", 1a are kept).
+import { parity } from './parity.js';
+
+const sheetOf = (w, css) => {
+  const style = w.document.createElement('style');
+  style.textContent = css;
+  w.document.head.append(style);
+  return style.sheet;
+};
+
+const SHEETS = [
+  '@counter-style c { system: cyclic }',
+  '@counter-style c { system: cyclic; }',
+  '@counter-style c { SYSTEM: cyclic; bogus: 1 }',
+  '@counter-style c {  system:   cyclic ;  symbols: a b  }',
+  '@counter-style c { system: cyclic; /* x */ symbols: "a" }',
+  '@counter-style c {}',
+  '@counter-style c { }',
+  '@counter-style c { system: cyclic !important }',
+  '@counter-style c { x }',
+  '@counter-style c { ; ; }',
+  '@counter-style c {\n  system: cyclic;\n  symbols: a;\n}',
+  '@counter-style c { symbols: "a  b" }',
+  '@counter-style c { symbols: url(a  b) }',
+  '@counter-style c { a: "}" }',
+  '@counter-style c {\tsystem:\tcyclic\t}',
+  '@counter-style c { a:\t\tb }',
+  '@counter-style c { a:\tb;\tc: d }',
+  '@counter-style c { a:\nb }',
+  '@counter-style c { a:\r\nb }',
+  '@counter-style c { a:\fb }',
+  '@counter-style c { a:\u00a0\u00a0b }',
+  '@counter-style c { a: "x\ny" }',
+  '@counter-style c { a: "a \n b" }',
+  '@counter-style c { a: "a\t\tb" }',
+  "@counter-style c { a: 'a  b' }",
+  '@counter-style c { a: /*x*/ b }',
+  '@counter-style c { a:/*x*/b }',
+  '@counter-style c { a: "/*x*/" }',
+  // (names)
+  '@counter-style C { system: cyclic }',
+  '@counter-style none { system: cyclic }',
+  '@counter-style "c" { system: cyclic }',
+  "@counter-style 'c' { system: cyclic }",
+  '@counter-style decimal { system: cyclic }',
+  '@counter-style inherit { system: cyclic }',
+  '@counter-style default { system: cyclic }',
+  '@counter-style 1a { system: cyclic }',
+  '@counter-style - { system: cyclic }',
+  '@counter-style --x { system: cyclic }',
+  '@counter-style c(d) { system: cyclic }',
+  '@counter-style \u00e9 { system: cyclic }',
+  '@counter-style  c  { system: cyclic }',
+  '@counter-style c/**/d { system: cyclic }',
+  '@counter-style a b { system: cyclic }',
+  '@counter-style \\61 b { system: cyclic }',
+  '@counter-style "a b" { system: cyclic }',
+  '@counter-style { system: cyclic }',
+  '@media print { @counter-style c { system: cyclic } }',
+  '.a { @counter-style c { system: cyclic } }',
+];
+
+for (const jsdom of [27, 28]) {
+  parity(
+    `an @counter-style rule's text and name (jsdom ${jsdom})`,
+    (w) =>
+      SHEETS.map((css) => {
+        const rule = sheetOf(w, css).cssRules[0];
+        return rule === undefined ? null : [rule.cssText, rule.name, rule.system, rule.symbols];
+      }),
+    { jsdom },
+  );
+
+  parity(
+    `an @counter-style rule's shape, name and parse() (jsdom ${jsdom})`,
+    (w) => {
+      const sheet = sheetOf(w, '@counter-style c { system: cyclic }');
+      const rule = sheet.cssRules[0];
+      const proto = Object.getPrototypeOf(rule);
+      const parse = Object.getOwnPropertyDescriptor(proto, 'parse');
+      const shape = [
+        Object.getOwnPropertyNames(proto).sort(),
+        Object.getOwnPropertyDescriptor(rule, 'name'),
+        typeof parse.value,
+        parse.value.name,
+        parse.value.length,
+        [parse.writable, parse.enumerable, parse.configurable],
+      ];
+      rule.name = 'x y';
+      const named = rule.cssText;
+      const parsed = [rule.parse('@counter-style d {  system:  fixed  }'), rule.name, rule.cssText];
+      rule.parse('bogus');
+      const bogus = [rule.name, rule.cssText];
+      let missing;
+      try {
+        rule.parse();
+      } catch (e) {
+        missing = e.name;
+      }
+      sheet.insertRule('@counter-style e {  SYSTEM:  cyclic  }');
+      return [shape, named, parsed, bogus, missing, sheet.cssRules[0].cssText];
+    },
+    { jsdom },
+  );
+}
