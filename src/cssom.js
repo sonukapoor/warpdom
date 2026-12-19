@@ -2137,7 +2137,10 @@ function createRule(protos, record, sheet, parentRule) {
     if (OWN_CSSOM.has(protos.CSSRule) && DROPPED_KEYFRAMES.has(at)) {
       if (at === '-o-keyframes' || RULES31.has(protos.CSSRule)) return null;
     }
-    const name = RULES31.has(protos.CSSRule) ? keyframesName31(prelude) : prelude;
+    let name = RULES31.has(protos.CSSRule) ? keyframesName31(prelude) : prelude;
+    // (jsdom 27.1 to 28: white space left out, @keyframes a b is ab; #440
+    // review)
+    if (ACEMIR_RULES.has(protos.CSSRule)) name = withoutSpaces28(name);
     if (name === null) return null;
     // (at: jsdom 27.1 to 28 write its vendor prefix)
     rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name, indexed: 0, at });
@@ -2880,13 +2883,14 @@ function keyframeGetter(i) {
 function keyframe(protos, record, sheet, parentRule) {
   if (record.selector === undefined) return null;
   // (jsdom 27.1 to 28, black box 27.4.0 and 28.1.0; #430: keyText is the
-  // selector as written, comments and white space left out, not checked,
+  // selector as written (its comments already left out once: //**/*x*/ is
+  // /*x*/), white space outside strings left out, not checked,
   // and the keyframe's own data property: 10% , 20% is 10%,20%, x and
   // 150% are kept; keyOf28)
   if (ACEMIR_RULES.has(protos.CSSRule)) {
     const rule = makeRule(protos, 'CSSKeyframeRule', sheet, parentRule, {});
     Object.defineProperty(rule, 'keyText', {
-      value: stripComments(record.selector).replace(/\s+/g, ''),
+      value: withoutSpaces28(record.selector),
       writable: true,
       enumerable: true,
       configurable: true,
@@ -2933,12 +2937,34 @@ function findKeyframe(list, key) {
   return -1;
 }
 
+// A keyframe selector or keyframes name in jsdom 27.1 to 28: CSS white
+// space left out outside strings ("a b" stays, a b is ab; #440 review).
+function withoutSpaces28(text) {
+  let out = '';
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'") {
+      let k = i + 1;
+      while (k < text.length && text[k] !== c) k += text[k] === '\\' ? 2 : 1;
+      i = k;
+    } else if (c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f') {
+      out += text.slice(start, i);
+      start = i + 1;
+    }
+  }
+  return out + text.slice(start);
+}
+
 // jsdom 27.1 to 28's: keys compared trimmed and in lower case, from as 0%
 // and to as 100% (a whole key only: from,to is not 0%,100%), the
 // keyframes' keyText as they have it; findRule() finds the last,
 // deleteRule() removes the first (black box 27.4.0, 28.1.0; #430).
 function keyOf28(key) {
-  const k = String(key).trim().toLowerCase();
+  // (a falsy key, 0 or null, is the empty one; #440 review)
+  const k = String(key || '')
+    .trim()
+    .toLowerCase();
   if (k === 'from') return '0%';
   return k === 'to' ? '100%' : k;
 }
@@ -3028,6 +3054,7 @@ const KEYFRAMES_IDENT31 = new RegExp(
 // and a LF)
 const KEYFRAMES_STRING31 = /^(["'])((?:\\(?:\r\n|[\s\S])|(?!\1)[^\\\n\r\f])*)\1$/;
 const KEYFRAMES_KEYWORD = /^(?:initial|inherit|unset|revert|revert-layer|default|none)$/i;
+const KEYFRAMES_QUOTED28 = /^(?:initial|inherit|unset|revert|revert-layer|none)$/;
 function keyframesName31(prelude) {
   const string = KEYFRAMES_STRING31.exec(prelude);
   if (string !== null) {
@@ -3122,7 +3149,12 @@ function ruleText(rule) {
       const frames = keyframeRules(rule).map(ruleText);
       // (jsdom 27.1 to 28: each keyframe on a line of its own, indented,
       // the vendor prefix and the name as written; #430)
-      if (ACEMIR_RULES.has(s.protos.CSSRule)) return `@${s.at} ${name} {\n${frames.map((f) => `  ${f}\n`).join('')}}`;
+      // (a CSS-wide keyword or none, in lower case, as a string; #440
+      // review)
+      if (ACEMIR_RULES.has(s.protos.CSSRule)) {
+        const written = KEYFRAMES_QUOTED28.test(name) ? serializeString(name) : name;
+        return `@${s.at} ${written} {\n${frames.map((f) => `  ${f}\n`).join('')}}`;
+      }
       // (jsdom 31: each keyframe on a line of its own, not indented; black
       // box, 31.0.1)
       if (RULES31.has(s.protos.CSSRule))

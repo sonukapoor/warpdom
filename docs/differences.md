@@ -390,7 +390,10 @@ Not modeled:
   no `length`, indices, `findRule`, `appendRule` or `deleteRule` (calling
   `appendRule()` throws a `TypeError`). In jsdom 27.1 to 28,
   `appendRule('bogus')` throws a `SyntaxError` (warpdom ignores it), a
-  keyframe's `style.parentRule` is `null` (warpdom: the keyframe), and the
+  keyframe's `style.parentRule` is `null` (warpdom: the keyframe), a
+  keyframe with no selector (`{ color: red }`) is kept (warpdom drops
+  it), `findRule('')` does not find a keyframe whose `keyText` was set to
+  `null`, `undefined` or `NaN` (warpdom finds it), and the
   rule's internal members (`__parentRule`, `_vendorPrefix`) and its
   `cssText` after `cssRules` is replaced are not modeled. In jsdom 29 and
   30, `deleteRule()` removes the first of duplicate keyframes; warpdom

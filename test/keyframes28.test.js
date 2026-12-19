@@ -38,6 +38,27 @@ const SHEETS = [
   '@keyframes k { from { color: red } from { top: 0 } }',
   '@media print { @keyframes k { from { color: red } } }',
   '.a { @keyframes k { from { color: red } } }',
+  // (comments are read once, white space left out outside strings only;
+  // #440 review)
+  '@keyframes k { //**/*x*/ {color:red} }',
+  '@keyframes k { /*a*/from/*b*/ {color:red} }',
+  '@keyframes k { "a b" {color:red} }',
+  '@keyframes k { 1\u00a02% {color:red} }',
+  '@keyframes k { 10%\n20% {color:red} }',
+  // (the name: white space left out, a CSS-wide keyword or none quoted)
+  '@keyframes none {}',
+  '@keyframes initial {}',
+  '@keyframes INHERIT {}',
+  '@keyframes "none" {}',
+  '@keyframes revert-layer {}',
+  '@keyframes unset {}',
+  '@keyframes revert {}',
+  '@keyframes default {}',
+  '@keyframes a b {}',
+  '@keyframes a/**/b {}',
+  '@keyframes "a b" {}',
+  '@keyframes "" {}',
+  '@keyframes "initial" {}',
 ];
 
 for (const jsdom of [27, 28]) {
@@ -47,7 +68,7 @@ for (const jsdom of [27, 28]) {
       SHEETS.map((css) => {
         const rule = sheetOf(w, css).cssRules[0];
         const keyframes = rule.cssRules ? [...rule.cssRules] : [];
-        return [rule.cssText, keyframes.map((k) => [k.keyText, k.cssText])];
+        return [rule.cssText, rule.name, keyframes.map((k) => [k.keyText, k.cssText])];
       }),
     { jsdom },
   );
@@ -104,6 +125,33 @@ for (const jsdom of [27, 28]) {
         renamed.cssText,
         inserted.cssRules[0].cssText,
       ];
+    },
+    { jsdom },
+  );
+
+  // (a falsy key is the empty one; #440 review)
+  parity(
+    `findRule() and deleteRule() with falsy keys (jsdom ${jsdom})`,
+    (w) => {
+      const empty = () => {
+        const rule = sheetOf(w, '@keyframes k { from { color: red } }').cssRules[0];
+        rule.cssRules[0].keyText = '';
+        return rule;
+      };
+      const found = [null, undefined, 0, false, NaN, ''].map((k) => empty().findRule(k)?.cssText ?? null);
+      const deleted = empty();
+      deleted.deleteRule(null);
+      const set = [0, false].map((v) => {
+        const rule = sheetOf(w, '@keyframes k { from { color: red } }').cssRules[0];
+        rule.cssRules[0].keyText = v;
+        return [rule.findRule('')?.keyText, rule.findRule(String(v))?.keyText ?? null, rule.cssText];
+      });
+      const renamed = ['none', 'unset', 'INITIAL', 5].map((name) => {
+        const rule = sheetOf(w, '@keyframes k {}').cssRules[0];
+        rule.name = name;
+        return rule.cssText;
+      });
+      return [found, deleted.cssText, set, renamed];
     },
     { jsdom },
   );
