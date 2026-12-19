@@ -647,8 +647,9 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   or false), also plain objects assigned to cssRules; findRule() finds the
   last, deleteRule() removes the first. With cssRules replaced, the
   rule's text writes each item's own cssText, an empty line for one with
-  none ({ keyText: '10%' }, 'x'), none for {}, and throws for null (#440
-  review). Done in cssom.js keyframe,
+  none ({ keyText: '10%' }, 'x'), leaving out an empty one and holes, the
+  lines indented as one block whenever the list has a length (Array(1) is
+  one empty line), none for {}, and throws for null (#440 review). Done in cssom.js keyframe,
   keyOf28/findKeyframe28 and ruleText (not a hot path). Not modeled:
   appendRule('bogus') throwing, a keyframe's style.parentRule being null,
   a keyframe with no selector (jsdom keeps it; warpdom's parser drops

@@ -180,6 +180,18 @@ for (const jsdom of [27, 28]) {
         () => ['x'],
         () => ({}),
         () => [null],
+        // (holes skipped, an empty cssText left out; #440 review)
+        () => [{ cssText: '' }, { cssText: 'zz' }],
+        () => [{ cssText: 'zz' }, { cssText: '' }],
+        () => Array(1),
+        () => Array(2),
+        () => [{ cssText: '' }],
+        () => [{}, {}],
+        () => [{ cssText: 'a' }, { cssText: '' }, { cssText: 'b' }],
+        () => [{ cssText: 'a' }, {}, { cssText: 'b' }],
+        () => [{ cssText: 0 }, { cssText: null }, { cssText: 'b' }],
+        () => [, { cssText: 'b' }],
+        () => [],
       ].map((make) => {
         const rule = sheetOf(w, '@keyframes k { from { color: red } }').cssRules[0];
         rule.cssRules = make(rule);

@@ -3156,10 +3156,18 @@ function ruleText(rule) {
       // review)
       if (ACEMIR_RULES.has(s.protos.CSSRule)) {
         const written = KEYFRAMES_QUOTED28.test(name) ? serializeString(name) : name;
-        // (an array-like with a length and no map() throws a TypeError)
+        // (holes skipped, an empty cssText left out, the lines indented as
+        // one block when the list has a length: Array(1) is one empty
+        // line; an array-like with a length and no forEach() throws a
+        // TypeError; #440 review)
         const list = keyframeRules(rule);
-        const lines = list.length ? list.map((k) => `  ${k.cssText ?? ''}\n`) : [];
-        return `@${s.at} ${written} {\n${lines.join('')}}`;
+        if (!list.length) return `@${s.at} ${written} {\n}`;
+        const lines = [];
+        list.forEach((k) => {
+          const text = k.cssText;
+          if (text !== '') lines.push(text ?? '');
+        });
+        return `@${s.at} ${written} {\n  ${lines.join('\n  ')}\n}`;
       }
       const frames = keyframeRules(rule).map(ruleText);
       // (jsdom 31: each keyframe on a line of its own, not indented; black
