@@ -645,7 +645,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   whole from as 0% and to as 100% (from,to is not 0%,100%; 10.0% is not
   10%), a falsy key as the empty one (findRule(null); a keyText set to 0
   or false), also plain objects assigned to cssRules; findRule() finds the
-  last, deleteRule() removes the first. Done in cssom.js keyframe,
+  last, deleteRule() removes the first. With cssRules replaced, the
+  rule's text writes each item's own cssText, an empty line for one with
+  none ({ keyText: '10%' }, 'x'), none for {}, and throws for null (#440
+  review). Done in cssom.js keyframe,
   keyOf28/findKeyframe28 and ruleText (not a hot path). Not modeled:
   appendRule('bogus') throwing, a keyframe's style.parentRule being null,
   a keyframe with no selector (jsdom keeps it; warpdom's parser drops

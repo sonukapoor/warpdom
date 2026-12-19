@@ -169,6 +169,29 @@ for (const jsdom of [27, 28]) {
     { jsdom },
   );
 
+  // (its text writes each item's own cssText; #440 review)
+  parity(
+    `a keyframes rule's text after cssRules is replaced (jsdom ${jsdom})`,
+    (w) =>
+      [
+        (r) => [{ keyText: '10%' }, r.cssRules[0]],
+        () => [{ keyText: '10%', cssText: 'zz' }],
+        () => [{}],
+        () => ['x'],
+        () => ({}),
+        () => [null],
+      ].map((make) => {
+        const rule = sheetOf(w, '@keyframes k { from { color: red } }').cssRules[0];
+        rule.cssRules = make(rule);
+        try {
+          return [rule.cssText, rule.parentStyleSheet.cssRules[0].cssText];
+        } catch (e) {
+          return e.name;
+        }
+      }),
+    { jsdom },
+  );
+
   parity(
     `findRule() after a keyText is set (jsdom ${jsdom})`,
     (w) => {

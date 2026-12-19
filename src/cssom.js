@@ -3146,15 +3146,22 @@ function ruleText(rule) {
     case s.protos.CSSKeyframesRule: {
       // (jsdom 27.1.0 to 28: its own name property, which can be assigned)
       const name = ACEMIR_RULES.has(s.protos.CSSRule) ? String(rule.name) : s.name;
-      const frames = keyframeRules(rule).map(ruleText);
       // (jsdom 27.1 to 28: each keyframe on a line of its own, indented,
       // the vendor prefix and the name as written; #430)
       // (a CSS-wide keyword or none, in lower case, as a string; #440
       // review)
+      // (each item's own cssText, whatever cssRules was set to: a plain
+      // object's or none, an empty line; null throws, {} has none, and
+      // { length: 1, 0: rule } throws; black box 27.4.0, 28.1.0, #440
+      // review)
       if (ACEMIR_RULES.has(s.protos.CSSRule)) {
         const written = KEYFRAMES_QUOTED28.test(name) ? serializeString(name) : name;
-        return `@${s.at} ${written} {\n${frames.map((f) => `  ${f}\n`).join('')}}`;
+        // (an array-like with a length and no map() throws a TypeError)
+        const list = keyframeRules(rule);
+        const lines = list.length ? list.map((k) => `  ${k.cssText ?? ''}\n`) : [];
+        return `@${s.at} ${written} {\n${lines.join('')}}`;
       }
+      const frames = keyframeRules(rule).map(ruleText);
       // (jsdom 31: each keyframe on a line of its own, not indented; black
       // box, 31.0.1)
       if (RULES31.has(s.protos.CSSRule))

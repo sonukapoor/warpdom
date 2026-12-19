@@ -394,8 +394,8 @@ Not modeled:
   keyframe with no selector (`{ color: red }`) is kept (warpdom drops
   it), `findRule('')` does not find a keyframe whose `keyText` was set to
   `null`, `undefined` or `NaN` (warpdom finds it), and the
-  rule's internal members (`__parentRule`, `_vendorPrefix`) and its
-  `cssText` after `cssRules` is replaced are not modeled. In jsdom 29 and
+  rule's internal members (`__parentRule`, `_vendorPrefix`) are not
+  modeled. In jsdom 29 and
   30, `deleteRule()` removes the first of duplicate keyframes; warpdom
   removes the last
 - jsdom 29 and 30 ([#148](https://github.com/sonukapoor/warpdom/issues/148)):
