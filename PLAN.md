@@ -626,6 +626,25 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-19: keyframes in jsdom 27.1 to 28 (#430, #208).** Measured on
+  27.4.0 and 28.1.0 (black box, the same in both). A keyframe's keyText
+  is its selector as written with comments and all white space left out
+  (10% ,  20% is 10%,20%, 10%  20% is 10%20%), not checked (x, 10px, -5%
+  and 150% are kept, also from appendRule()), and the keyframe's own data
+  property (writable, enumerable; the prototype has none), which takes
+  any value as it is (5 stays a number). A keyframes rule's cssText is
+  @<prefix>keyframes <name as written> {, each keyframe on a line of its
+  own indented two spaces, then }; @keyframes k {} is "@keyframes k {\n}".
+  findRule() and deleteRule() compare keys trimmed and in lower case, a
+  whole from as 0% and to as 100% (from,to is not 0%,100%; 10.0% is not
+  10%), also plain objects assigned to cssRules; findRule() finds the
+  last, deleteRule() removes the first. Done in cssom.js keyframe,
+  keyOf28/findKeyframe28 and ruleText (not a hot path). Not modeled:
+  appendRule('bogus') throwing, a keyframe's style.parentRule being null,
+  and in 29 and 30 deleteRule() removing the first duplicate (listed in
+  docs/differences.md). Next on #430: @counter-style text in 27/28, then
+  case-sensitive at-rule names, comments in selectors in 29/30, the
+  cssText setter in 29/30, and @page.
 - **2026-12-18: @supports condition text in jsdom 27.1 to 28 (#430).**
   Measured on 27.4.0 and 28.1.0 (black box, the same in both). jsdom
   rewrites the condition as written, in this order. A group with no
