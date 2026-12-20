@@ -626,6 +626,21 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-20: Release 0.3.0 (go-ahead from Sonu).** The second minor
+  release toward road-to-1.0 criterion 6 (three minors over at least six
+  weeks: 0.2.0 on 2026-12-08, 0.3.0, then 0.4.0 on or after 2027-01-19).
+  Cut from main at d8f2fa6: CSS Nesting for every modeled jsdom version,
+  insertRule()/deleteRule() for 27.1 to 30, and the #430 parity fixes up
+  to #440; #441 (@counter-style in 27/28) and the at-rule names branch go
+  into 0.4.0. Corpus check on d8f2fa6: dom-api-tracer timing runs
+  50651213854 (tuning corpus), 50651217362 (held-out), 50651221068 (Mantine,
+  Ant Design) and 50651224294 (Excalidraw, wire-webapp), 2 rounds each:
+  only the known differences (ariakit 7, Handsontable 3, svelte 1,
+  tanstack-query 1, ark-ui 1, melt-ui's timing tests, solid-primitives'
+  pagination file; melt-ui's Popover test flaky on jsdom); 1.02x (svelte)
+  to 8.12x (Handsontable), Ant Design 4.92x.
+  Load (median of 5 interleaved, Node 22.17.1): cold load 40.1 ms against
+  0.2.0's 41.2 ms the same day.
 - **2026-12-20: @counter-style in jsdom 27.1 to 28
   (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
   jsdom reads no descriptors (the prototype has type, cssText and parse
