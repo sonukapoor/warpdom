@@ -4,6 +4,9 @@
 // ({  } for none); descriptors are not read (no system, symbols, ...: the
 // prototype has type, cssText and parse only). The name is the rule's own
 // data property, any prelude with no white space (none, "c", 1a are kept).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWindow } from '../src/node.js';
 import { parity } from './parity.js';
 
 const sheetOf = (w, css) => {
@@ -63,6 +66,9 @@ const SHEETS = [
   '@counter-style { system: cyclic }',
   '@media print { @counter-style c { system: cyclic } }',
   '.a { @counter-style c { system: cyclic } }',
+  // (an escaped quote does not close a string; #441 review)
+  String.raw`@counter-style d { a: "a\"  b" }`,
+  String.raw`@counter-style d { a: 'a\'  b' }`,
 ];
 
 // parse()'s argument, matched as it is (#441 review)
@@ -89,6 +95,25 @@ const PARSED = [
   '@counter-style "d e" { a: b }',
   '',
   null,
+  // (the name stops at a {, and a string is closed by an unescaped quote
+  // of its kind: a quote starts one anywhere, after a backslash too;
+  // #441 review)
+  '@counter-style d{a:{b}}',
+  '@counter-style e{x {y}',
+  '@counter-style e{{y}',
+  '@counter-style e {{y}',
+  String.raw`@counter-style e { a: "a\"  b" }`,
+  ...[
+    String.raw`x\"  y  "z  w"`,
+    String.raw`"a\\"  b  "c"`,
+    String.raw`'a\'  b'`,
+    String.raw`"a\"  b  c`,
+    String.raw`\"  a  "  b"`,
+    String.raw`"a\'  b"  "c\"  d"`,
+    String.raw`"\\\"  x"  y`,
+    `'a"  b'  "c'  d"`,
+    String.raw`"a\"  b  'c\'  d  "e"  f`,
+  ].map((body) => `@counter-style e {${body}  }`),
 ];
 
 for (const jsdom of [27, 28]) {
@@ -147,3 +172,21 @@ for (const jsdom of [27, 28]) {
     { jsdom },
   );
 }
+
+// (unclosed blocks and strings are read in linear time; #441 review)
+test('an @counter-style body with many unclosed { or quotes is read in linear time (jsdom 28)', () => {
+  const w = createWindow({ jsdom: '28.1.0' });
+  const rule = sheetOf(w, '@counter-style d {}').cssRules[0];
+  const timed = (run) => {
+    const start = performance.now();
+    run();
+    const ms = performance.now() - start;
+    assert.ok(ms < 150, `${ms} ms`);
+  };
+  timed(() => rule.parse(`@counter-style a${'{'.repeat(40000)}`));
+  assert.equal(rule.name, 'd');
+  timed(() => rule.parse(`@counter-style e { "${'\\"'.repeat(40000)} }`));
+  assert.equal(rule.name, 'e');
+  timed(() => rule.parse(`@counter-style e { '${"\\'".repeat(20000)}${'\\"'.repeat(20000)}" }`));
+  timed(() => sheetOf(w, `@counter-style e { a: "${'\\"  '.repeat(20000)} }`));
+});

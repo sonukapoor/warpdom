@@ -2877,24 +2877,58 @@ function counterStyle28(protos, name, body, sheet, parentRule) {
   Object.defineProperty(rule, 'name', { value: name, writable: true, enumerable: true, configurable: true });
   return rule;
 }
-// (a string is one closed by its quote: an unmatched quote, as in a
-// comment parse() keeps, starts none; #441 review)
-const COUNTER_BODY28 = /("[^"]*"|'[^']*')|\s{2,}/g;
+// (a quote starts a string anywhere, after a backslash too, if an
+// unescaped quote of its kind closes it; inside one a backslash escapes
+// the next character. An unmatched quote, as in a comment parse() keeps,
+// starts none, and then no later quote of its kind can close: the scan
+// from it covers theirs, so each kind is scanned to the end at most once
+// and the whole is linear; #441 review)
+const SPACE_RUN28 = /\s+/y;
+function closingQuote28(text, from, quote) {
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === quote) return i;
+  }
+  return -1;
+}
 function counterBody28(body) {
-  return body
-    .replaceAll('\n', ' ')
-    .replace(COUNTER_BODY28, (run, string) => string ?? ' ')
-    .trim();
+  const text = body.replaceAll('\n', ' ');
+  const closes = { '"': true, "'": true };
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (closes[c] === true) {
+      const end = closingQuote28(text, i + 1, c);
+      if (end !== -1) {
+        out += text.slice(i, end + 1);
+        i = end + 1;
+        continue;
+      }
+      closes[c] = false;
+    }
+    SPACE_RUN28.lastIndex = i;
+    const run = SPACE_RUN28.exec(text);
+    if (run !== null && run[0].length > 1) {
+      out += ' ';
+      i += run[0].length;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out.trim();
 }
 // CSSCounterStyleRule.prototype.parse (jsdom 27.1.0 to 28; black box
 // 27.4.0, 28.1.0, #441 review): matches its argument, not checked or
 // converted (a number or object throws cssText.match's TypeError), for
-// @counter-style, white space, a name with none, and a block up to the
-// last } (anywhere in it, case and all: prefix @counter-style d {} is
-// read, d/**/e is the name as written); otherwise nothing changes. It
+// @counter-style, white space, a name with no white space or {, and a
+// block up to the last } (anywhere in it, case and all: prefix
+// @counter-style d {} is read, d/**/e is the name as written, d{a:{b}}
+// is d with a:{b}); otherwise nothing changes. It
 // sets the name and body of any object it is called on (a plain one gets
 // name and __props); a plain function named value.
-const COUNTER_PARSE28 = /@counter-style\s+(\S+)\s*\{([\s\S]*)\}/;
+const COUNTER_PARSE28 = /@counter-style\s+([^\s{]+)\s*\{([\s\S]*)\}/;
 function counterStyleParse(cssText) {
   const m = cssText.match(COUNTER_PARSE28);
   if (m === null) return;

@@ -656,8 +656,12 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   @counter-style d {} is read, d/**/e is the name as written, an unclosed
   block changes nothing), and sets the name and body of any object it is
   called on (a plain one gets name and __props); its body keeps comments.
-  A string in a body is one closed by its quote (an unmatched quote in a
-  kept comment starts none; #441 review). Done in cssom.js counterStyle28,
+  A string in a body is one closed by an unescaped quote of its kind: a
+  quote starts one anywhere (after a backslash too), a backslash inside it
+  escapes the next character, and an unmatched quote (as in a kept
+  comment) starts none; read by a linear scan, since no later quote of a
+  kind can close once one has not (#441 review). parse()'s name stops at
+  a { (d{a:{b}} is d with a:{b}; #441 review). Done in cssom.js counterStyle28,
   counterBody28 and counterStyleParse (not a hot path). Not modeled: a
   name with a ; in it (@counter-style c;d), which warpdom's parser ends
   at the ;. Next on #430: case-sensitive at-rule names in 27/28, comments
