@@ -626,6 +626,39 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-19: keyframes in jsdom 27.1 to 28 (#430, #208).** Measured on
+  27.4.0 and 28.1.0 (black box, the same in both). A keyframe's keyText
+  is its selector as written, its comments already left out once by the
+  parser (//**/*x*/ is /*x*/), and CSS white space outside strings left
+  out (10% ,  20% is 10%,20%, 10%  20% is 10%20%, "a b" stays; withoutSpaces28;
+  #440 review), not checked (x, 10px, -5%
+  and 150% are kept, also from appendRule()), and the keyframe's own data
+  property (writable, enumerable; the prototype has none), which takes
+  any value as it is (5 stays a number). A keyframes rule's cssText is
+  @<prefix>keyframes <name> {, each keyframe on a line of its own
+  indented two spaces, then }; @keyframes k {} is "@keyframes k {\n}". The
+  name is the prelude with white space left out outside strings
+  (@keyframes a b is ab), written as it is, except initial, inherit,
+  unset, revert, revert-layer and none in lower case, written as strings
+  (INHERIT and default are not; #440 review).
+  findRule() and deleteRule() compare keys trimmed and in lower case, a
+  whole from as 0% and to as 100% (from,to is not 0%,100%; 10.0% is not
+  10%), a falsy key as the empty one (findRule(null); a keyText set to 0
+  or false), also plain objects assigned to cssRules; findRule() finds the
+  last, deleteRule() removes the first. With cssRules replaced, the
+  rule's text writes each item's own cssText, an empty line for one with
+  none ({ keyText: '10%' }, 'x'), leaving out an empty one and holes, the
+  lines indented as one block whenever the list has a length (Array(1) is
+  one empty line), none for {}, and throws for null (#440 review). Done in cssom.js keyframe,
+  keyOf28/findKeyframe28 and ruleText (not a hot path). Not modeled:
+  appendRule('bogus') throwing, a keyframe's style.parentRule being null,
+  a keyframe with no selector (jsdom keeps it; warpdom's parser drops
+  rules with an empty prelude), findRule('') not finding a keyText set to
+  null, undefined or NaN (deleteRule('') removes a null one),
+  and in 29 and 30 deleteRule() removing the first duplicate (listed in
+  docs/differences.md). Next on #430: @counter-style text in 27/28, then
+  case-sensitive at-rule names, comments in selectors in 29/30, the
+  cssText setter in 29/30, and @page.
 - **2026-12-18: @supports condition text in jsdom 27.1 to 28 (#430).**
   Measured on 27.4.0 and 28.1.0 (black box, the same in both). jsdom
   rewrites the condition as written, in this order. A group with no

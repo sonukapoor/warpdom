@@ -381,19 +381,23 @@ Not modeled:
   grouping rule already deleted from its sheet gets an extra, empty sheet
   as its `parentStyleSheet` (warpdom: `null`)
 - keyframes rules before jsdom 29
-  ([#208](https://github.com/sonukapoor/warpdom/issues/208)): `keyText`
-  keeps `from` and `to` as written (`FROM`; warpdom: `0%` and `100%`), and
-  `cssText` spans several lines and keeps a vendor prefix as written
-  (`@-webkit-keyframes`; warpdom: `@keyframes`). In jsdom 20 to 27.0.1, `@page` is a
-  `CSSStyleRule`, and `CSSKeyframesRule` has no `length`, indices,
-  `findRule`, `appendRule` or `deleteRule` (calling `appendRule()` throws
-  a `TypeError`). In jsdom 27.1 to 28, `appendRule('bogus')`
-  throws a `SyntaxError` (warpdom ignores it), `findRule()` finds and
-  `deleteRule()` removes plain objects assigned to `cssRules`
-  (`[{ keyText: '10%' }]`), and the rule's internal members
-  (`__parentRule`, `_vendorPrefix`) and its `cssText` after `cssRules` is
-  replaced are not modeled. From 27.1, `deleteRule()` removes the
-  first of duplicate keyframes; warpdom removes the last
+  ([#208](https://github.com/sonukapoor/warpdom/issues/208)): in jsdom 20
+  to 27.0.1, `keyText` keeps `from` and `to` as written (`FROM`; warpdom:
+  `0%` and `100%`), and `cssText` spans several lines and keeps a vendor
+  prefix as written (`@-webkit-keyframes`; warpdom: `@keyframes`);
+  warpdom writes those as jsdom 27.1 to 28 do in those profiles. In jsdom
+  20 to 27.0.1, `@page` is a `CSSStyleRule`, and `CSSKeyframesRule` has
+  no `length`, indices, `findRule`, `appendRule` or `deleteRule` (calling
+  `appendRule()` throws a `TypeError`). In jsdom 27.1 to 28,
+  `appendRule('bogus')` throws a `SyntaxError` (warpdom ignores it), a
+  keyframe's `style.parentRule` is `null` (warpdom: the keyframe), a
+  keyframe with no selector (`{ color: red }`) is kept (warpdom drops
+  it), `findRule('')` does not find a keyframe whose `keyText` was set to
+  `null`, `undefined` or `NaN` (warpdom finds it), and the
+  rule's internal members (`__parentRule`, `_vendorPrefix`) are not
+  modeled. In jsdom 29 and
+  30, `deleteRule()` removes the first of duplicate keyframes; warpdom
+  removes the last
 - jsdom 29 and 30 ([#148](https://github.com/sonukapoor/warpdom/issues/148)):
   a style rule's or `@import` rule's `cssText` has only a getter, so assigning it throws in
   strict mode; warpdom ignores the assignment. In jsdom 29.1.1, the rules
