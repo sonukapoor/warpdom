@@ -641,6 +641,35 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   to 8.12x (Handsontable), Ant Design 4.92x.
   Load (median of 5 interleaved, Node 22.17.1): cold load 40.1 ms against
   0.2.0's 41.2 ms the same day.
+- **2026-12-20: @counter-style in jsdom 27.1 to 28
+  (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
+  jsdom reads no descriptors (the prototype has type, cssText and parse
+  only; name is the rule's own data property) and keeps the body as
+  written: comments left out, each line feed read as a space, runs of two
+  or more white space characters outside strings as one space (U+00A0
+  too; a single tab stays, "a  b" stays), trimmed; {  } for none. The name
+  is any prelude with no white space (none, "c", 'c', 1a, -, c(d) are
+  kept; a b and \61 b are no rule). parse(cssText) matches its argument
+  as it is, unchecked (a number or object throws cssText.match's
+  TypeError), for @counter-style, white space, a name with none and a
+  block up to the last }, anywhere in it and case and all (prefix
+  @counter-style d {} is read, d/**/e is the name as written, an unclosed
+  block changes nothing), and sets the name and body of any object it is
+  called on (a plain one gets name and __props); its body keeps comments.
+  A string in a body is one closed by an unescaped quote of its kind: a
+  quote starts one anywhere (after a backslash too), a backslash inside it
+  escapes the next character, and an unmatched quote (as in a kept
+  comment) starts none; read by a linear scan, since no later quote of a
+  kind can close once one has not (#441 review). parse()'s name stops at
+  a { (d{a:{b}} is d with a:{b}), and only its first header can match, so
+  it is one scan (#441 review). The body is the rule's own data property
+  __props (as the plain receiver's), which the text reads as it is:
+  @counter-style d { ${__props} } ('' is {  }, 5 is { 5 }, deleted is
+  { undefined }; #441 review); jsdom's other __ internals stay unmodeled. Done in cssom.js counterStyle28,
+  counterBody28 and counterStyleParse (not a hot path). Not modeled: a
+  name with a ; in it (@counter-style c;d), which warpdom's parser ends
+  at the ;. Next on #430: case-sensitive at-rule names in 27/28, comments
+  in selectors in 29/30, the cssText setter in 29/30, and @page.
 - **2026-12-19: keyframes in jsdom 27.1 to 28 (#430, #208).** Measured on
   27.4.0 and 28.1.0 (black box, the same in both). A keyframe's keyText
   is its selector as written, its comments already left out once by the

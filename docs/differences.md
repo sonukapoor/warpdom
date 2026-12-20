@@ -380,6 +380,14 @@ Not modeled:
   jsdom 20 throws there. In jsdom 27.1 to 28, a rule inserted into a
   grouping rule already deleted from its sheet gets an extra, empty sheet
   as its `parentStyleSheet` (warpdom: `null`)
+- `@counter-style` in jsdom 27.1 to 28: a name with a `;` in it is kept
+  (`@counter-style c;d { system: cyclic }`); warpdom ends the statement at
+  the `;`. In a style sheet, a body with a string left open
+  (`a: "a  b }`, or `a: "a\\"  b" }`, where the string closes before the
+  last `"`) or with a nested block (`@counter-style d{a:{b}}`) is read as
+  CSS reads it; jsdom's parser reads these its own way (`a: a b`,
+  `"a\\" b"`, a rule named `a:`), mostly with "Could not parse CSS
+  stylesheet". `parse()` reads them as jsdom does
 - keyframes rules before jsdom 29
   ([#208](https://github.com/sonukapoor/warpdom/issues/208)): in jsdom 20
   to 27.0.1, `keyText` keeps `from` and `to` as written (`FROM`; warpdom:

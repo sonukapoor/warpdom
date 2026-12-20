@@ -2075,6 +2075,10 @@ function createRule(protos, record, sheet, parentRule) {
       });
     }
   } else if (at === 'counter-style' && body !== null) {
+    // (jsdom 27.1 to 28: any name with no white space, and the body as
+    // written; counterStyle28)
+    if (ACEMIR_RULES.has(protos.CSSRule))
+      return counterStyle28(protos, prelude, stripComments(body), sheet, parentRule);
     // (jsdom 29 and 30 take any prelude as the name, as written, comments
     // too; black box 29.1.1, 30.1.3, #372)
     const own30 = OWN_CSSOM.has(protos.CSSRule) && !RULES31.has(protos.CSSRule);
@@ -2861,6 +2865,88 @@ function withComments31(record, prelude) {
 const atName = (m) => readEscapes(m[1]).replace(/[A-Z]+/g, (c) => c.toLowerCase());
 const newerRule31 = (at) => (Object.hasOwn(NEWER_RULES31, at) ? NEWER_RULES31[at] : null);
 
+// An @counter-style rule in jsdom 27.1 to 28 (black box 27.4.0 and
+// 28.1.0; #430): the name any prelude with no white space (none, "c", 1a
+// are kept, a b is no rule), the rule's own data property; the body kept
+// as written (comments already left out in a sheet, not by parse()), a
+// line feed read as a space, runs of white space outside strings as one,
+// trimmed ("a  b" stays, a:\tb too); no descriptor is read. The body is
+// the rule's own data property __props, which its text reads as it is
+// (any value, written with String(); #441 review).
+function counterStyle28(protos, name, body, sheet, parentRule) {
+  if (name === '' || /\s/.test(name)) return null;
+  const rule = makeRule(protos, 'CSSCounterStyleRule', sheet, parentRule);
+  Object.defineProperty(rule, 'name', { value: name, writable: true, enumerable: true, configurable: true });
+  rule.__props = counterBody28(body);
+  return rule;
+}
+// (a quote starts a string anywhere, after a backslash too, if an
+// unescaped quote of its kind closes it; inside one a backslash escapes
+// the next character. An unmatched quote, as in a comment parse() keeps,
+// starts none, and then no later quote of its kind can close: the scan
+// from it covers theirs, so each kind is scanned to the end at most once
+// and the whole is linear; #441 review)
+const SPACE_RUN28 = /\s+/y;
+function closingQuote28(text, from, quote) {
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === quote) return i;
+  }
+  return -1;
+}
+function counterBody28(body) {
+  const text = body.replaceAll('\n', ' ');
+  const closes = { '"': true, "'": true };
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (closes[c] === true) {
+      const end = closingQuote28(text, i + 1, c);
+      if (end !== -1) {
+        out += text.slice(i, end + 1);
+        i = end + 1;
+        continue;
+      }
+      closes[c] = false;
+    }
+    SPACE_RUN28.lastIndex = i;
+    const run = SPACE_RUN28.exec(text);
+    if (run !== null && run[0].length > 1) {
+      out += ' ';
+      i += run[0].length;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out.trim();
+}
+// CSSCounterStyleRule.prototype.parse (jsdom 27.1.0 to 28; black box
+// 27.4.0, 28.1.0, #441 review): matches its argument, not checked or
+// converted (a number or object throws cssText.match's TypeError), for
+// @counter-style, white space, a name with no white space or {, and a
+// block up to the last } (anywhere in it, case and all: prefix
+// @counter-style d {} is read, d/**/e is the name as written, d{a:{b}}
+// is d with a:{b}); otherwise nothing changes. It
+// sets the name and body (__props) of any object it is called on; a
+// plain function named value.
+// (only the first header can match: the body runs to the last }, so a
+// later header whose { comes after it fails too; one scan, not one per
+// header; #441 review)
+const COUNTER_HEAD28 = /@counter-style\s+([^\s{]+)\s*\{/;
+function counterStyleParse(cssText) {
+  const head = cssText.match(COUNTER_HEAD28);
+  if (head === null) return;
+  const from = head.index + head[0].length;
+  const end = cssText.lastIndexOf('}');
+  if (end < from) return;
+  this.name = head[1];
+  this.__props = counterBody28(cssText.slice(from, end));
+  if (this[S] !== undefined) cssomChanges.rev++;
+}
+Object.defineProperty(counterStyleParse, 'name', { value: 'value' });
+
 // The own length getter and indexed getters of a CSSKeyframesRule in jsdom
 // 27.1.0 to 28 (named get, as jsdom's); one getter per index, shared.
 function keyframesLength() {
@@ -3111,14 +3197,15 @@ function ruleText(rule) {
     case s.protos.CSSScopeRule:
       return `@scope ${s.prelude ? `${s.prelude} ` : ''}${nested(s.rules)}`;
     case s.protos.CSSCounterStyleRule: {
+      // (jsdom 27.1 to 28: its own name and its body as written)
+      if (ACEMIR_RULES.has(s.protos.CSSRule)) return `@counter-style ${rule.name} { ${rule.__props} }`;
       const body = [...s.descriptors].map(([name, value]) => `${name}: ${value};`).join(' ');
       // (jsdom 29 and 30: the name escaped, or a string; an empty block
-      // {  }, also in 27.1 and 28)
+      // {  })
       if (OWN_CSSOM.has(s.protos.CSSRule) && !RULES31.has(s.protos.CSSRule)) {
         const name = COUNTER_STRING30.test(s.name) ? serializeString(s.name) : escapeIdentifier(s.name);
         return `@counter-style ${name} ${body ? `{ ${body} }` : '{  }'}`;
       }
-      if (ACEMIR_RULES.has(s.protos.CSSRule) && !body) return `@counter-style ${s.name} {  }`;
       return `@counter-style ${s.name} ${body ? `{ ${body} }` : '{ }'}`;
     }
     case s.protos.CSSLayerBlockRule:
@@ -4546,7 +4633,7 @@ const ACEMIR_SHAPE = {
   CSSKeyframesRule: { ...acemirRule(7), [Symbol.iterator]: dataMember(keyframesIterator, 'ecw') },
   CSSKeyframeRule: acemirRule(8),
   CSSNamespaceRule: acemirRule(10),
-  CSSCounterStyleRule: acemirRule(11),
+  CSSCounterStyleRule: { ...acemirRule(11), parse: dataMember(counterStyleParse, '') },
   CSSSupportsRule: acemirRule(12),
   CSSContainerRule: acemirRule(17),
   CSSLayerBlockRule: acemirRule(18),
@@ -4559,7 +4646,12 @@ const ACEMIR_SHAPE = {
 // Members jsdom 29's interfaces have that the earlier shapes lack.
 const NEWER_MEMBERS = { CSSSupportsRule: ['matches'], CSSKeyframesRule: [Symbol.iterator] };
 // Members that are each rule's own in the @acemir/cssom shape (makeRule).
-const ACEMIR_OWN = { CSSKeyframesRule: ['name', 'cssRules', 'length'], CSSKeyframeRule: ['keyText'] };
+const ACEMIR_OWN = {
+  CSSKeyframesRule: ['name', 'cssRules', 'length'],
+  CSSKeyframeRule: ['keyText'],
+  // (no descriptors either: jsdom 27.1 to 28 read none)
+  CSSCounterStyleRule: ['name', ...COUNTER_DESCRIPTORS.map((n) => n.replace(/-([a-z])/g, (_, c) => c.toUpperCase()))],
+};
 
 // The descriptors of a rule interface (or CSSStyleSheet) for a shape
 // variant, once per module load.
