@@ -173,6 +173,31 @@ for (const jsdom of [27, 28]) {
   );
 }
 
+for (const jsdom of [27, 28]) {
+  // (the body is the rule's own __props, which its text reads; #441 review)
+  parity(
+    `an @counter-style rule's body is its own __props (jsdom ${jsdom})`,
+    (w) => {
+      const make = (css = '@counter-style d { a:  b }') => sheetOf(w, css).cssRules[0];
+      const rule = make();
+      const own = [Object.getOwnPropertyDescriptor(rule, '__props'), Object.keys(rule).includes('__props')];
+      const written = ['x: y', '', 5, null, undefined, {}, '  x  '].map((value) => {
+        const r = make();
+        r.__props = value;
+        return [r.cssText, r.parentStyleSheet.cssRules[0].cssText];
+      });
+      const parsed = make();
+      parsed.parse('@counter-style e { c:  d }');
+      const afterParse = parsed.__props;
+      parsed.__props = 'x: y';
+      const removed = make();
+      delete removed.__props;
+      return [own, make('@counter-style d {}').__props, written, afterParse, parsed.cssText, removed.cssText];
+    },
+    { jsdom },
+  );
+}
+
 // (unclosed blocks and strings are read in linear time; #441 review)
 test('an @counter-style body with many unclosed { or quotes is read in linear time (jsdom 28)', () => {
   const w = createWindow({ jsdom: '28.1.0' });
@@ -189,4 +214,7 @@ test('an @counter-style body with many unclosed { or quotes is read in linear ti
   assert.equal(rule.name, 'e');
   timed(() => rule.parse(`@counter-style e { '${"\\'".repeat(20000)}${'\\"'.repeat(20000)}" }`));
   timed(() => sheetOf(w, `@counter-style e { a: "${'\\"  '.repeat(20000)} }`));
+  // (many headers, none closed)
+  timed(() => rule.parse('@counter-style x{'.repeat(8000)));
+  assert.equal(rule.name, 'e');
 });

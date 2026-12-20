@@ -2870,11 +2870,14 @@ const newerRule31 = (at) => (Object.hasOwn(NEWER_RULES31, at) ? NEWER_RULES31[at
 // are kept, a b is no rule), the rule's own data property; the body kept
 // as written (comments already left out in a sheet, not by parse()), a
 // line feed read as a space, runs of white space outside strings as one,
-// trimmed ("a  b" stays, a:\tb too); no descriptor is read.
+// trimmed ("a  b" stays, a:\tb too); no descriptor is read. The body is
+// the rule's own data property __props, which its text reads as it is
+// (any value, written with String(); #441 review).
 function counterStyle28(protos, name, body, sheet, parentRule) {
   if (name === '' || /\s/.test(name)) return null;
-  const rule = makeRule(protos, 'CSSCounterStyleRule', sheet, parentRule, { body28: counterBody28(body) });
+  const rule = makeRule(protos, 'CSSCounterStyleRule', sheet, parentRule);
   Object.defineProperty(rule, 'name', { value: name, writable: true, enumerable: true, configurable: true });
+  rule.__props = counterBody28(body);
   return rule;
 }
 // (a quote starts a string anywhere, after a backslash too, if an
@@ -2926,18 +2929,21 @@ function counterBody28(body) {
 // block up to the last } (anywhere in it, case and all: prefix
 // @counter-style d {} is read, d/**/e is the name as written, d{a:{b}}
 // is d with a:{b}); otherwise nothing changes. It
-// sets the name and body of any object it is called on (a plain one gets
-// name and __props); a plain function named value.
-const COUNTER_PARSE28 = /@counter-style\s+([^\s{]+)\s*\{([\s\S]*)\}/;
+// sets the name and body (__props) of any object it is called on; a
+// plain function named value.
+// (only the first header can match: the body runs to the last }, so a
+// later header whose { comes after it fails too; one scan, not one per
+// header; #441 review)
+const COUNTER_HEAD28 = /@counter-style\s+([^\s{]+)\s*\{/;
 function counterStyleParse(cssText) {
-  const m = cssText.match(COUNTER_PARSE28);
-  if (m === null) return;
-  const body = counterBody28(m[2]);
-  this.name = m[1];
-  if (this[S] !== undefined && isA(this, 'CSSCounterStyleRule')) {
-    this[S].body28 = body;
-    cssomChanges.rev++;
-  } else this.__props = body;
+  const head = cssText.match(COUNTER_HEAD28);
+  if (head === null) return;
+  const from = head.index + head[0].length;
+  const end = cssText.lastIndexOf('}');
+  if (end < from) return;
+  this.name = head[1];
+  this.__props = counterBody28(cssText.slice(from, end));
+  if (this[S] !== undefined) cssomChanges.rev++;
 }
 Object.defineProperty(counterStyleParse, 'name', { value: 'value' });
 
@@ -3192,8 +3198,7 @@ function ruleText(rule) {
       return `@scope ${s.prelude ? `${s.prelude} ` : ''}${nested(s.rules)}`;
     case s.protos.CSSCounterStyleRule: {
       // (jsdom 27.1 to 28: its own name and its body as written)
-      if (ACEMIR_RULES.has(s.protos.CSSRule))
-        return `@counter-style ${rule.name} ${s.body28 ? `{ ${s.body28} }` : '{  }'}`;
+      if (ACEMIR_RULES.has(s.protos.CSSRule)) return `@counter-style ${rule.name} { ${rule.__props} }`;
       const body = [...s.descriptors].map(([name, value]) => `${name}: ${value};`).join(' ');
       // (jsdom 29 and 30: the name escaped, or a string; an empty block
       // {  })

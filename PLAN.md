@@ -661,7 +661,11 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   escapes the next character, and an unmatched quote (as in a kept
   comment) starts none; read by a linear scan, since no later quote of a
   kind can close once one has not (#441 review). parse()'s name stops at
-  a { (d{a:{b}} is d with a:{b}; #441 review). Done in cssom.js counterStyle28,
+  a { (d{a:{b}} is d with a:{b}), and only its first header can match, so
+  it is one scan (#441 review). The body is the rule's own data property
+  __props (as the plain receiver's), which the text reads as it is:
+  @counter-style d { ${__props} } ('' is {  }, 5 is { 5 }, deleted is
+  { undefined }; #441 review); jsdom's other __ internals stay unmodeled. Done in cssom.js counterStyle28,
   counterBody28 and counterStyleParse (not a hot path). Not modeled: a
   name with a ; in it (@counter-style c;d), which warpdom's parser ends
   at the ;. Next on #430: case-sensitive at-rule names in 27/28, comments
