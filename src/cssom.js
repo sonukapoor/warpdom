@@ -2877,39 +2877,33 @@ function counterStyle28(protos, name, body, sheet, parentRule) {
   Object.defineProperty(rule, 'name', { value: name, writable: true, enumerable: true, configurable: true });
   return rule;
 }
+// (a string is one closed by its quote: an unmatched quote, as in a
+// comment parse() keeps, starts none; #441 review)
+const COUNTER_BODY28 = /("[^"]*"|'[^']*')|\s{2,}/g;
 function counterBody28(body) {
-  const text = body.replaceAll('\n', ' ');
-  let out = '';
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c !== '"' && c !== "'") continue;
-    out += text.slice(start, i).replace(/\s{2,}/g, ' ');
-    let k = i + 1;
-    while (k < text.length && text[k] !== c) k += text[k] === '\\' ? 2 : 1;
-    out += text.slice(i, k + 1);
-    start = k + 1;
-    i = k;
-  }
-  return (out + text.slice(start).replace(/\s{2,}/g, ' ')).trim();
+  return body
+    .replaceAll('\n', ' ')
+    .replace(COUNTER_BODY28, (run, string) => string ?? ' ')
+    .trim();
 }
-// CSSCounterStyleRule.prototype.parse (jsdom 27.1.0 to 28): reads the
-// rule's name and body again from @counter-style text, which it keeps if
-// it is one (with its comments); a plain function named value.
-function counterStyleParse(text) {
-  if (text == null) throw new TypeError(`Cannot read properties of ${text} (reading 'match')`);
-  try {
-    state(this);
-  } catch {
-    return;
-  }
-  if (!isA(this, 'CSSCounterStyleRule')) return;
-  const record = parseOneRule(String(text), state(this).protos);
-  if (record?.at !== 'counter-style' || record.body === null) return;
-  if (record.prelude === '' || /\s/.test(record.prelude)) return;
-  this.name = record.prelude;
-  state(this).body28 = counterBody28(record.body);
-  cssomChanges.rev++;
+// CSSCounterStyleRule.prototype.parse (jsdom 27.1.0 to 28; black box
+// 27.4.0, 28.1.0, #441 review): matches its argument, not checked or
+// converted (a number or object throws cssText.match's TypeError), for
+// @counter-style, white space, a name with none, and a block up to the
+// last } (anywhere in it, case and all: prefix @counter-style d {} is
+// read, d/**/e is the name as written); otherwise nothing changes. It
+// sets the name and body of any object it is called on (a plain one gets
+// name and __props); a plain function named value.
+const COUNTER_PARSE28 = /@counter-style\s+(\S+)\s*\{([\s\S]*)\}/;
+function counterStyleParse(cssText) {
+  const m = cssText.match(COUNTER_PARSE28);
+  if (m === null) return;
+  const body = counterBody28(m[2]);
+  this.name = m[1];
+  if (this[S] !== undefined && isA(this, 'CSSCounterStyleRule')) {
+    this[S].body28 = body;
+    cssomChanges.rev++;
+  } else this.__props = body;
 }
 Object.defineProperty(counterStyleParse, 'name', { value: 'value' });
 

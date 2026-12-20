@@ -65,6 +65,32 @@ const SHEETS = [
   '.a { @counter-style c { system: cyclic } }',
 ];
 
+// parse()'s argument, matched as it is (#441 review)
+const PARSED = [
+  '@counter-style d { a: /* " */ b  c }',
+  123,
+  { toString: () => '@counter-style d { a: b }' },
+  'prefix @counter-style d { a: b } suffix',
+  '@counter-style d/**/e { a: b }',
+  '@counter-style d { a: b',
+  '@counter-style d{a:b}',
+  '@counter-style\nd { a: b }',
+  '@counter-style  d  {  a:  b  }',
+  '@counter-style d e { a: b }',
+  '@counter-style d { a: { b } }',
+  '@counter-style d { a: b } @counter-style e { c: d }',
+  '@COUNTER-STYLE d { a: b }',
+  '@counter-style { a: b }',
+  '@counter-styled { a: b }',
+  'x@counter-style d { a: b }',
+  '@counter-style d { a: "}" }',
+  '@counter-style d { a: "x  y"  b }',
+  '@counter-style d { a:\nb }',
+  '@counter-style "d e" { a: b }',
+  '',
+  null,
+];
+
 for (const jsdom of [27, 28]) {
   parity(
     `an @counter-style rule's text and name (jsdom ${jsdom})`,
@@ -102,8 +128,21 @@ for (const jsdom of [27, 28]) {
       } catch (e) {
         missing = e.name;
       }
+      const parsed2 = PARSED.map((text) => {
+        const r = sheetOf(w, '@counter-style c { system: cyclic }').cssRules[0];
+        try {
+          return [r.parse(text) === undefined, r.name, r.cssText];
+        } catch (e) {
+          return [e.name, e.message, r.name, r.cssText];
+        }
+      });
+      // (on a plain object too)
+      const plain = {};
+      proto.parse.call(plain, '@counter-style d { a: b }');
+      const untouched = {};
+      proto.parse.call(untouched, 'bogus');
       sheet.insertRule('@counter-style e {  SYSTEM:  cyclic  }');
-      return [shape, named, parsed, bogus, missing, sheet.cssRules[0].cssText];
+      return [shape, named, parsed, bogus, missing, parsed2, plain, untouched, sheet.cssRules[0].cssText];
     },
     { jsdom },
   );

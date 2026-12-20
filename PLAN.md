@@ -634,9 +634,15 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   or more white space characters outside strings as one space (U+00A0
   too; a single tab stays, "a  b" stays), trimmed; {  } for none. The name
   is any prelude with no white space (none, "c", 'c', 1a, -, c(d) are
-  kept; a b and \61 b are no rule). parse(text) reads the name and body
-  again from @counter-style text (with its comments), ignores other text,
-  and throws a TypeError for undefined. Done in cssom.js counterStyle28,
+  kept; a b and \61 b are no rule). parse(cssText) matches its argument
+  as it is, unchecked (a number or object throws cssText.match's
+  TypeError), for @counter-style, white space, a name with none and a
+  block up to the last }, anywhere in it and case and all (prefix
+  @counter-style d {} is read, d/**/e is the name as written, an unclosed
+  block changes nothing), and sets the name and body of any object it is
+  called on (a plain one gets name and __props); its body keeps comments.
+  A string in a body is one closed by its quote (an unmatched quote in a
+  kept comment starts none; #441 review). Done in cssom.js counterStyle28,
   counterBody28 and counterStyleParse (not a hot path). Not modeled: a
   name with a ; in it (@counter-style c;d), which warpdom's parser ends
   at the ;. Next on #430: case-sensitive at-rule names in 27/28, comments
