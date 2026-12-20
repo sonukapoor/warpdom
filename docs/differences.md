@@ -380,6 +380,13 @@ Not modeled:
   jsdom 20 throws there. In jsdom 27.1 to 28, a rule inserted into a
   grouping rule already deleted from its sheet gets an extra, empty sheet
   as its `parentStyleSheet` (warpdom: `null`)
+- at-rules in jsdom 27.1 to 28: warpdom reads at-rule names as jsdom
+  does, case and all (`@MEDIA print { .a {} }` is a style rule), with
+  these exceptions. `@-moz-document` is a `CSSDocumentRule` and
+  `@starting-style` a `CSSStartingStyleRule` in jsdom (warpdom drops both
+  in these profiles), `@import x { .a {} }` is an `@import` rule
+  (warpdom drops it), and a `{` in a string in an unknown at-rule's block
+  (`@foo x { a: "{" }`) is not read as jsdom reads it
 - keyframes rules before jsdom 29
   ([#208](https://github.com/sonukapoor/warpdom/issues/208)): in jsdom 20
   to 27.0.1, `keyText` keeps `from` and `to` as written (`FROM`; warpdom:

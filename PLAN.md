@@ -626,6 +626,29 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-20 (PR opens 12-21): at-rule names in jsdom 27.1 to 28
+  (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
+  jsdom matches at-rule names as written. It knows media, supports,
+  container, layer, starting-style, scope, keyframes (and any vendor
+  prefix in any case before keyframes in lower case: @-WebKit-keyframes,
+  @-x-keyframes; jsdom writes the prefix as written), page, font-face,
+  import, namespace, counter-style, -moz-document and property. Any other
+  name (@MEDIA, @Media, @foo, @font-feature-values, @charset with a block)
+  makes a style rule when its block has a block in it ({ outside strings
+  and comments): the at-rule text is the selector, comments left out and
+  white space kept (@foo /*c*/ x is "@foo  x"), & before it in a style
+  rule, and the block is read as a style rule's. Otherwise it is dropped
+  (@FONT-FACE { font-family: a }, @foo { color: red }, @LAYER x;), and
+  insertRule() throws its SyntaxError. Done in cssom.js createRule
+  (unknown28, KNOWN28, hasBlock28) and nestedBlock28; style rules skip
+  the check (record.at is undefined), so their parse path is unchanged.
+  The #439 timing test now gives each case its own 150 ms budget (one
+  200 ms budget for all five failed once at 295 ms in a full parallel
+  run). Not modeled: @-moz-document (CSSDocumentRule) and @starting-style
+  in 27/28, @import x { .a {} } (an @import rule in jsdom), and a { in a
+  string in an unknown at-rule's block (listed in docs/differences.md).
+  Next on #430: comments in selectors in 29/30, the cssText setter in
+  29/30, and @page.
 - **2026-12-19: keyframes in jsdom 27.1 to 28 (#430, #208).** Measured on
   27.4.0 and 28.1.0 (black box, the same in both). A keyframe's keyText
   is its selector as written, its comments already left out once by the

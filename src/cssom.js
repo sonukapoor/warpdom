@@ -1916,6 +1916,13 @@ const dropWhitespace = (text) => text.replace(/\s+/g, '');
 
 // A rule object for a parsed record, or null for rules that are dropped.
 function createRule(protos, record, sheet, parentRule) {
+  // (jsdom 27.1 to 28: an at-rule name they do not know, as written, is a
+  // style rule's selector when its block has a block in it; KNOWN28)
+  if (record.at !== undefined && ACEMIR_RULES.has(protos.CSSRule) && unknown28(record) !== null) {
+    if (typeof record.body !== 'string' || !hasBlock28(record.body)) return null;
+    const selector = stripComments(record.raw ?? `@${record.at} ${record.prelude}`).trim();
+    return createRule(protos, { selector, body: record.body, atSelector28: true }, sheet, parentRule);
+  }
   if (record.selector !== undefined) {
     // A grouping rule (CSS nesting): its nested rules in jsdom 31's profile
     // (nestedBlock31); none in the others' yet.
@@ -1942,7 +1949,10 @@ function createRule(protos, record, sheet, parentRule) {
     // selector30.js)
     if (record.relative30) selectorText = nestedSelector30(cssTrim(record.raw ?? record.selector));
     // (jsdom 27.1 to 28: checked and partly rewritten too; selector28.js)
-    if (ACEMIR_RULES.has(protos.CSSRule))
+    // (an at-rule's text as written, & before it in a style rule)
+    if (record.atSelector28)
+      selectorText = parentRule !== null && isStyleRule(parentRule) ? `& ${record.selector}` : record.selector;
+    else if (ACEMIR_RULES.has(protos.CSSRule))
       selectorText = ruleSelector28(record.raw ?? record.selector, (prefix) => parsingPrefixes?.has(prefix) === true);
     if (selectorText === null) return null;
     // (before jsdom 27.1, the whitespace after a leading ; is left out: ;
@@ -2131,7 +2141,10 @@ function createRule(protos, record, sheet, parentRule) {
     const own30 = OWN_CSSOM.has(protos.CSSRule) && !RULES31.has(protos.CSSRule);
     const selector = own30 ? prelude : pageSelector(prelude, RULES31.has(protos.CSSRule));
     return selector === null ? null : pageRule(protos, selector, body, sheet, parentRule);
-  } else if (KEYFRAMES.has(at) && body !== null) {
+  } else if (
+    (KEYFRAMES.has(at) || (ACEMIR_RULES.has(protos.CSSRule) && PREFIXED_KEYFRAMES28.test(at))) &&
+    body !== null
+  ) {
     // (jsdom 29 and 30 drop @-o-keyframes, 31 @-moz-keyframes too; black
     // box 29.1.1, 30.1.3, 31.0.1, #378)
     if (OWN_CSSOM.has(protos.CSSRule) && DROPPED_KEYFRAMES.has(at)) {
@@ -2142,8 +2155,9 @@ function createRule(protos, record, sheet, parentRule) {
     // review)
     if (ACEMIR_RULES.has(protos.CSSRule)) name = withoutSpaces28(name);
     if (name === null) return null;
-    // (at: jsdom 27.1 to 28 write its vendor prefix)
-    rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name, indexed: 0, at });
+    // (at: jsdom 27.1 to 28 write its vendor prefix, as written)
+    const written = ACEMIR_RULES.has(protos.CSSRule) ? writtenAt28(record) : at;
+    rule = makeRule(protos, 'CSSKeyframesRule', sheet, parentRule, { name, indexed: 0, at: written });
     // (a ; ends a keyframe's prelude: as jsdom 31 reads one; jsdom 20 to
     // 30 keep it in the key text, from;to and NaN%, not modeled)
     rule[S].rules = parseRules(body, false, nestedBlocks(protos), RULES31.has(protos.CSSRule), true, true)
@@ -2573,6 +2587,43 @@ const AT28 = new Set([
   'page',
 ]);
 const GROUPS28 = new Set(['media', 'supports', 'container', 'layer', 'starting-style', 'scope']);
+// The at-rule names jsdom 27.1 to 28 know, as written (black box 27.4.0
+// and 28.1.0; #430): the rules they read, and the ones they drop
+// (@namespace in a block, @property, @scope with no selector). Any other
+// (@MEDIA, @Media, @foo, @font-feature-values) is read as a style rule
+// when its block has a block in it, the at-rule text its selector, and
+// is dropped otherwise (unknown28).
+const KNOWN28 = new Set([
+  ...AT28,
+  '-ms-keyframes',
+  'font-face',
+  'import',
+  'namespace',
+  'counter-style',
+  '-moz-document',
+  'property',
+]);
+// (any vendor prefix, in any case, before keyframes: @-WebKit-keyframes
+// and @-x-keyframes are keyframes rules, @-webkit-KEYFRAMES is not)
+const PREFIXED_KEYFRAMES28 = /^-\w+-keyframes$/;
+const known28 = (name) => KNOWN28.has(name) || PREFIXED_KEYFRAMES28.test(name);
+// The name as written of an at-rule record, if jsdom 27.1 to 28 do not
+// know it (null if they do).
+const writtenAt28 = (record) => /^@([\w-]*)/.exec(record.raw ?? `@${record.at}`)?.[1] ?? '';
+function unknown28(record) {
+  const name = writtenAt28(record);
+  return known28(name) ? null : name;
+}
+// Whether a block has a { outside strings and comments.
+function hasBlock28(body) {
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === '{') return true;
+    if (c === '"' || c === "'" || (c === '/' && body[i + 1] === '*')) i = skipToken(body, i) - 1;
+    else if (c === '\\') i++;
+  }
+  return false;
+}
 // How a block of declarations in a sheet is read: 'sheet28' in jsdom 27.1
 // to 28, where an item that is no declaration runs on into the next one
 // (css.js parseInto; #430).
@@ -2680,7 +2731,11 @@ function nestedBlock28(protos, body, sheet, parent, style) {
     if (text[i] === '@') {
       const end = itemEnd30(text, i, true);
       const record = parseRules(text.slice(i, end), false, nestedBlocks(protos), false)[0];
-      const at = /^@([\w-]*)/.exec(text.slice(i))[1].toLowerCase();
+      const written = /^@([\w-]*)/.exec(text.slice(i))[1];
+      // (a name jsdom does not know, as written: a style rule, or dropped;
+      // KNOWN28)
+      const unknown = !known28(written);
+      const at = unknown ? '' : written.toLowerCase();
       const block = text[end - 1] !== ';' && blockClosed30;
       i = end;
       tainted = false;
@@ -2688,7 +2743,8 @@ function nestedBlock28(protos, body, sheet, parent, style) {
       fresh = false;
       // (an @scope rule outside style rules also keeps @font-face rules
       // and @layer statements)
-      const kept = block ? AT28.has(at) || (topScope && at === 'font-face') : topScope && at === 'layer';
+      let kept = block ? AT28.has(at) || (topScope && at === 'font-face') : topScope && at === 'layer';
+      if (unknown) kept = block && record !== undefined && hasBlock28(record.body ?? '');
       if (!kept) {
         // (a statement or an at-rule dropped: the run ends)
         flush(true);
