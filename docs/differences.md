@@ -388,6 +388,12 @@ Not modeled:
   CSS reads it; jsdom's parser reads these its own way (`a: a b`,
   `"a\\" b"`, a rule named `a:`), mostly with "Could not parse CSS
   stylesheet". `parse()` reads them as jsdom does
+- a quote never closed in a style sheet in jsdom 27.1 to 28: jsdom drops
+  it and reads the rest as if it were not there, for every rule
+  (`.a { content: "x;  color: red } .b { top: 0 }` is `.a { color: red; }`
+  and `.b { top: 0px; }`); warpdom runs the string to the end of the
+  sheet, as the CSS tokenizer does, so the rules after it are lost
+  ([#430](https://github.com/sonukapoor/warpdom/issues/430))
 - at-rules in jsdom 27.1 to 28: warpdom reads at-rule names as jsdom
   does, case and all (`@MEDIA print { .a {} }` is a style rule), with
   these exceptions. `@-moz-document` is a `CSSDocumentRule` and
