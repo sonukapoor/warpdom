@@ -626,6 +626,21 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-20: Release 0.3.0 (go-ahead from Sonu).** The second minor
+  release toward road-to-1.0 criterion 6 (three minors over at least six
+  weeks: 0.2.0 on 2026-12-08, 0.3.0, then 0.4.0 on or after 2027-01-19).
+  Cut from main at d8f2fa6: CSS Nesting for every modeled jsdom version,
+  insertRule()/deleteRule() for 27.1 to 30, and the #430 parity fixes up
+  to #440; #441 (@counter-style in 27/28) and the at-rule names branch go
+  into 0.4.0. Corpus check on d8f2fa6: dom-api-tracer timing runs
+  50651213854 (tuning corpus), 50651217362 (held-out), 50651221068 (Mantine,
+  Ant Design) and 50651224294 (Excalidraw, wire-webapp), 2 rounds each:
+  only the known differences (ariakit 7, Handsontable 3, svelte 1,
+  tanstack-query 1, ark-ui 1, melt-ui's timing tests, solid-primitives'
+  pagination file; melt-ui's Popover test flaky on jsdom); 1.02x (svelte)
+  to 8.12x (Handsontable), Ant Design 4.92x.
+  Load (median of 5 interleaved, Node 22.17.1): cold load 40.1 ms against
+  0.2.0's 41.2 ms the same day.
 - **2026-12-20 (PR opens 12-21): at-rule names in jsdom 27.1 to 28
   (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
   jsdom matches at-rule names as written. It knows media, supports,
@@ -647,8 +662,41 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   run). Not modeled: @-moz-document (CSSDocumentRule) and @starting-style
   in 27/28, @import x { .a {} } (an @import rule in jsdom), and a { in a
   string in an unknown at-rule's block (listed in docs/differences.md).
-  Next on #430: comments in selectors in 29/30, the cssText setter in
+  Next on #430: a quote never closed in a 27/28 sheet, which jsdom drops
+  and reads on as if it were not there, for every rule (.a { content: "x;
+  color: red } .b { top: 0 } is .a { color: red; } and .b { top: 0px; };
+  warpdom runs the string to the end of the sheet; found in the #441
+  review), then comments in selectors in 29/30, the cssText setter in
   29/30, and @page.
+- **2026-12-20: @counter-style in jsdom 27.1 to 28
+  (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
+  jsdom reads no descriptors (the prototype has type, cssText and parse
+  only; name is the rule's own data property) and keeps the body as
+  written: comments left out, each line feed read as a space, runs of two
+  or more white space characters outside strings as one space (U+00A0
+  too; a single tab stays, "a  b" stays), trimmed; {  } for none. The name
+  is any prelude with no white space (none, "c", 'c', 1a, -, c(d) are
+  kept; a b and \61 b are no rule). parse(cssText) matches its argument
+  as it is, unchecked (a number or object throws cssText.match's
+  TypeError), for @counter-style, white space, a name with none and a
+  block up to the last }, anywhere in it and case and all (prefix
+  @counter-style d {} is read, d/**/e is the name as written, an unclosed
+  block changes nothing), and sets the name and body of any object it is
+  called on (a plain one gets name and __props); its body keeps comments.
+  A string in a body is one closed by an unescaped quote of its kind: a
+  quote starts one anywhere (after a backslash too), a backslash inside it
+  escapes the next character, and an unmatched quote (as in a kept
+  comment) starts none; read by a linear scan, since no later quote of a
+  kind can close once one has not (#441 review). parse()'s name stops at
+  a { (d{a:{b}} is d with a:{b}), and only its first header can match, so
+  it is one scan (#441 review). The body is the rule's own data property
+  __props (as the plain receiver's), which the text reads as it is:
+  @counter-style d { ${__props} } ('' is {  }, 5 is { 5 }, deleted is
+  { undefined }; #441 review); jsdom's other __ internals stay unmodeled. Done in cssom.js counterStyle28,
+  counterBody28 and counterStyleParse (not a hot path). Not modeled: a
+  name with a ; in it (@counter-style c;d), which warpdom's parser ends
+  at the ;. Next on #430: case-sensitive at-rule names in 27/28, comments
+  in selectors in 29/30, the cssText setter in 29/30, and @page.
 - **2026-12-19: keyframes in jsdom 27.1 to 28 (#430, #208).** Measured on
   27.4.0 and 28.1.0 (black box, the same in both). A keyframe's keyText
   is its selector as written, its comments already left out once by the

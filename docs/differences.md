@@ -380,6 +380,14 @@ Not modeled:
   jsdom 20 throws there. In jsdom 27.1 to 28, a rule inserted into a
   grouping rule already deleted from its sheet gets an extra, empty sheet
   as its `parentStyleSheet` (warpdom: `null`)
+- `@counter-style` in jsdom 27.1 to 28: a name with a `;` in it is kept
+  (`@counter-style c;d { system: cyclic }`); warpdom ends the statement at
+  the `;`. In a style sheet, a body with a string left open
+  (`a: "a  b }`, or `a: "a\\"  b" }`, where the string closes before the
+  last `"`) or with a nested block (`@counter-style d{a:{b}}`) is read as
+  CSS reads it; jsdom's parser reads these its own way (`a: a b`,
+  `"a\\" b"`, a rule named `a:`), mostly with "Could not parse CSS
+  stylesheet". `parse()` reads them as jsdom does
 - at-rules in jsdom 27.1 to 28: warpdom reads at-rule names as jsdom
   does, case and all (`@MEDIA print { .a {} }` is a style rule), with
   these exceptions. `@-moz-document` is a `CSSDocumentRule` and
