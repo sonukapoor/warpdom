@@ -102,6 +102,17 @@ const SHEETS = [
   '@media print { @MEDIA x { .b {} } }',
   '@supports (x:y) { @foo z { .b {} } }',
   '@layer l { @Foo z { .b {} } }',
+  // (& from a style rule anywhere above, through group rules, but not
+  // through @scope; #443 review)
+  '.a { @media screen { @foo x { .b {} } } }',
+  '.a { @supports (x:y) { @layer l { @foo x { .b {} } } } }',
+  '.a { @media screen { .c { @foo x { .b {} } } } }',
+  '.a { @scope (.s) { @foo x { .b {} } } }',
+  '.a { @scope (.s) { .c { @foo x { .b {} } } } }',
+  '@scope (.s) { @foo x { .b {} } }',
+  // (any vendor prefix on keyframes in a style rule too; #443 review)
+  '.a { @-x-keyframes k { from {} } @-ms-keyframes k { from {} } @-WebKit-keyframes k { from {} } @-x-KEYFRAMES k {} }',
+  '@media print { @-x-keyframes k { from {} } @-ms-keyframes j { to {} } }',
 ];
 
 for (const jsdom of [27, 28]) {

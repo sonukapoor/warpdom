@@ -1950,8 +1950,7 @@ function createRule(protos, record, sheet, parentRule) {
     if (record.relative30) selectorText = nestedSelector30(cssTrim(record.raw ?? record.selector));
     // (jsdom 27.1 to 28: checked and partly rewritten too; selector28.js)
     // (an at-rule's text as written, & before it in a style rule)
-    if (record.atSelector28)
-      selectorText = parentRule !== null && isStyleRule(parentRule) ? `& ${record.selector}` : record.selector;
+    if (record.atSelector28) selectorText = styleAbove28(parentRule) ? `& ${record.selector}` : record.selector;
     else if (ACEMIR_RULES.has(protos.CSSRule))
       selectorText = ruleSelector28(record.raw ?? record.selector, (prefix) => parsingPrefixes?.has(prefix) === true);
     if (selectorText === null) return null;
@@ -2642,6 +2641,17 @@ function nesting28(protos, rule) {
   for (let r = rule; r !== null; r = r[S].parentRule) if (isStyleRule(r) || isA(r, 'CSSScopeRule')) return true;
   return false;
 }
+// Whether the nearest style or @scope rule from rule up is a style rule:
+// an unknown at-rule read as a style rule gets & before its text there,
+// through group rules (.a { @media x { @foo y {} } } is & @foo y) but not
+// through @scope (black box 27.4.0, 28.1.0; #443 review).
+function styleAbove28(rule) {
+  for (let r = rule; r !== null; r = r[S].parentRule) {
+    if (isStyleRule(r)) return true;
+    if (isA(r, 'CSSScopeRule')) return false;
+  }
+  return false;
+}
 // Whether rule is in an @scope rule (where no selector drops the
 // declarations after it: @scope (.a) { .b { .c {} margin: 0 } } keeps
 // margin).
@@ -2747,7 +2757,10 @@ function nestedBlock28(protos, body, sheet, parent, style) {
       fresh = false;
       // (an @scope rule outside style rules also keeps @font-face rules
       // and @layer statements)
-      let kept = block ? AT28.has(at) || (topScope && at === 'font-face') : topScope && at === 'layer';
+      // (keyframes with any vendor prefix too, as at the top; #443 review)
+      let kept = block
+        ? AT28.has(at) || PREFIXED_KEYFRAMES28.test(at) || (topScope && at === 'font-face')
+        : topScope && at === 'layer';
       if (unknown) kept = block && record !== undefined && hasBlock28(record.body ?? '');
       if (!kept) {
         // (a statement or an at-rule dropped: the run ends)

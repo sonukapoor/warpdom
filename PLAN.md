@@ -651,8 +651,12 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   name (@MEDIA, @Media, @foo, @font-feature-values, @charset with a block)
   makes a style rule when its block has a block in it ({ outside strings
   and comments): the at-rule text is the selector, comments left out and
-  white space kept (@foo /*c*/ x is "@foo  x"), & before it in a style
-  rule, and the block is read as a style rule's. Otherwise it is dropped
+  white space kept (@foo /*c*/ x is "@foo  x"), & before it when the
+  nearest style or @scope rule above is a style rule (through group rules:
+  .a { @media x { @foo y {} } } is & @foo y; not through @scope;
+  styleAbove28, #443 review), and the block is read as a style rule's.
+  Keyframes with any vendor prefix are kept in a style rule too, as at the
+  top (#443 review). Otherwise it is dropped
   (@FONT-FACE { font-family: a }, @foo { color: red }, @LAYER x;), and
   insertRule() throws its SyntaxError. Done in cssom.js createRule
   (unknown28, KNOWN28, hasBlock28) and nestedBlock28; style rules skip
