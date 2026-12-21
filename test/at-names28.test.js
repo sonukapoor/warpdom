@@ -150,4 +150,35 @@ for (const jsdom of [27, 28]) {
     },
     { jsdom },
   );
+
+  // (the name as written in a rule's block too: an upper-case @IMPORT,
+  // @NAMESPACE or @COUNTER-STYLE is no name jsdom knows; #443 review)
+  parity(
+    `insertRule() into a rule with an at-rule name jsdom does not know (jsdom ${jsdom})`,
+    (w) =>
+      ['.a {}', '@media print {}', '@scope (.s) {}', '@supports (x:y) {}', null].flatMap((host) =>
+        [
+          '@IMPORT url(a) { .b {} }',
+          '@NAMESPACE x { .b {} }',
+          '@COUNTER-STYLE x { .b {} }',
+          '@import url(a) { .b {} }',
+          '@IMPORT url(a);',
+          '@Namespace x;',
+          '@import url(a);',
+        ]
+          // (at the top an @import rule in jsdom, not modeled)
+          .filter((text) => host !== null || text !== '@import url(a) { .b {} }')
+          .map((text) => {
+            const sheet = sheetOf(w, host ?? '');
+            const target = host === null ? sheet : sheet.cssRules[0];
+            try {
+              const rule = target.cssRules[target.insertRule(text, 0)];
+              return [rule.constructor.name, rule.cssText];
+            } catch (e) {
+              return `${e.name}: ${e.message}`;
+            }
+          }),
+      ),
+    { jsdom },
+  );
 }

@@ -656,7 +656,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   .a { @media x { @foo y {} } } is & @foo y; not through @scope;
   styleAbove28, #443 review), and the block is read as a style rule's.
   Keyframes with any vendor prefix are kept in a style rule too, as at the
-  top (#443 review). Otherwise it is dropped
+  top (#443 review). insertRule() reads the name as written too: an upper-case
+  @IMPORT, @NAMESPACE or @COUNTER-STYLE with a block in its block is a
+  style rule in any rule, and @IMPORT url(a); throws the SyntaxError, not
+  the HierarchyRequestError (#443 review). Otherwise it is dropped
   (@FONT-FACE { font-family: a }, @foo { color: red }, @LAYER x;), and
   insertRule() throws its SyntaxError. Done in cssom.js createRule
   (unknown28, KNOWN28, hasBlock28) and nestedBlock28; style rules skip

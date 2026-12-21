@@ -400,7 +400,11 @@ Not modeled:
   `@starting-style` a `CSSStartingStyleRule` in jsdom (warpdom drops both
   in these profiles), `@import x { .a {} }` is an `@import` rule
   (warpdom drops it), and a `{` in a string in an unknown at-rule's block
-  (`@foo x { a: "{" }`) is not read as jsdom reads it
+  (`@foo x { a: "{" }`) is not read as jsdom reads it. In `insertRule()`,
+  `@namespace x { .b {} }` in a group rule throws a `SyntaxError` in jsdom
+  (warpdom: the `HierarchyRequestError` of `@namespace x;`), and
+  `@counter-style x { .b {} }` throws at the top level and is
+  `@counter-style x {  }` in a rule in jsdom (warpdom keeps the block)
 - keyframes rules before jsdom 29
   ([#208](https://github.com/sonukapoor/warpdom/issues/208)): in jsdom 20
   to 27.0.1, `keyText` keeps `from` and `to` as written (`FROM`; warpdom:

@@ -3578,7 +3578,9 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
     return insertListRule28(owner, list, i, declarations);
   }
   if (record === null) throw unread();
-  const at = record.at?.toLowerCase();
+  // (the name as written: one jsdom does not know, as @IMPORT, is no
+  // @import here either; #443 review)
+  const at = record.at === undefined || unknown28(record) === null ? record.at?.toLowerCase() : '';
   if (nested && at === 'layer' && record.body === null) throw unread();
   if (block === 'group' && (at === 'import' || at === 'namespace'))
     throw fail(`'@${at}' rules cannot be inserted inside a group rule.`, 'HierarchyRequestError');
