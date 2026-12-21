@@ -641,6 +641,40 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   to 8.12x (Handsontable), Ant Design 4.92x.
   Load (median of 5 interleaved, Node 22.17.1): cold load 40.1 ms against
   0.2.0's 41.2 ms the same day.
+- **2026-12-20 (PR opens 12-21): at-rule names in jsdom 27.1 to 28
+  (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
+  jsdom matches at-rule names as written. It knows media, supports,
+  container, layer, starting-style, scope, keyframes (and any vendor
+  prefix in any case before keyframes in lower case: @-WebKit-keyframes,
+  @-x-keyframes; jsdom writes the prefix as written), page, font-face,
+  import, namespace, counter-style, -moz-document and property. Any other
+  name (@MEDIA, @Media, @foo, @font-feature-values, @charset with a block)
+  makes a style rule when its block has a block in it ({ outside strings
+  and comments): the at-rule text is the selector, comments left out and
+  white space kept (@foo /*c*/ x is "@foo  x"), & before it when the
+  nearest style or @scope rule above is a style rule (through group rules:
+  .a { @media x { @foo y {} } } is & @foo y; not through @scope;
+  styleAbove28, #443 review), and the block is read as a style rule's.
+  Keyframes with any vendor prefix are kept in a style rule too, as at the
+  top (#443 review). insertRule() reads the name as written too: an upper-case
+  @IMPORT, @NAMESPACE or @COUNTER-STYLE with a block in its block is a
+  style rule in any rule, and @IMPORT url(a); throws the SyntaxError, not
+  the HierarchyRequestError (#443 review). Otherwise it is dropped
+  (@FONT-FACE { font-family: a }, @foo { color: red }, @LAYER x;), and
+  insertRule() throws its SyntaxError. Done in cssom.js createRule
+  (unknown28, KNOWN28, hasBlock28) and nestedBlock28; style rules skip
+  the check (record.at is undefined), so their parse path is unchanged.
+  The #439 timing test now gives each case its own 150 ms budget (one
+  200 ms budget for all five failed once at 295 ms in a full parallel
+  run). Not modeled: @-moz-document (CSSDocumentRule) and @starting-style
+  in 27/28, @import x { .a {} } (an @import rule in jsdom), and a { in a
+  string in an unknown at-rule's block (listed in docs/differences.md).
+  Next on #430: a quote never closed in a 27/28 sheet, which jsdom drops
+  and reads on as if it were not there, for every rule (.a { content: "x;
+  color: red } .b { top: 0 } is .a { color: red; } and .b { top: 0px; };
+  warpdom runs the string to the end of the sheet; found in the #441
+  review), then comments in selectors in 29/30, the cssText setter in
+  29/30, and @page.
 - **2026-12-20: @counter-style in jsdom 27.1 to 28
   (#430).** Measured on 27.4.0 and 28.1.0 (black box, the same in both).
   jsdom reads no descriptors (the prototype has type, cssText and parse

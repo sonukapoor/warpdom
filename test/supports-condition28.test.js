@@ -108,21 +108,28 @@ for (const jsdom of [27, 28]) {
   );
 }
 
-// (long runs of white space are read once; #439 review)
+// (long runs of white space are read once; #439 review). Each case on its
+// own budget: a few ms each when linear, 360 to 740 ms when it was
+// quadratic, so a slow full run in parallel does not fail it.
 test('an @supports condition with long runs of white space is written in linear time (jsdom 28)', () => {
   const w = createWindow({ jsdom: '28.1.0' });
   const spaces = ' '.repeat(40000);
-  const start = performance.now();
+  const timed = (css) => {
+    const start = performance.now();
+    const rule = sheetOf(w, css).cssRules[0];
+    const ms = performance.now() - start;
+    assert.ok(ms < 150, `${css.slice(0, 20)}…: ${ms} ms`);
+    return rule;
+  };
   const rules = [
-    sheetOf(w, `@supports (x:${spaces}y) { .a {} }`).cssRules[0],
-    sheetOf(w, `@supports (x:y)${spaces}x { .a {} }`).cssRules[0],
-    sheetOf(w, `@supports (x:y)${' and'.repeat(20000)} (z:w) { .a {} }`).cssRules[0],
+    timed(`@supports (x:${spaces}y) { .a {} }`),
+    timed(`@supports (x:y)${spaces}x { .a {} }`),
+    timed(`@supports (x:y)${' and'.repeat(20000)} (z:w) { .a {} }`),
     // (a run that ends in no match: before a group, or no ))
-    sheetOf(w, `@supports (x:${spaces}y (z)) { .a {} }`).cssRules[0],
-    sheetOf(w, `@supports (a:b) or (x:${spaces}y { .a {} }`).cssRules[0],
+    timed(`@supports (x:${spaces}y (z)) { .a {} }`),
+    timed(`@supports (a:b) or (x:${spaces}y { .a {} }`),
   ];
   assert.equal(rules[3].conditionText, `(x:${spaces}y (z))`);
   assert.equal(rules[0].conditionText, '(x: y)');
   assert.equal(rules[1].conditionText, `(x: y)${spaces}x`);
-  assert.ok(performance.now() - start < 200, `${performance.now() - start} ms`);
 });
