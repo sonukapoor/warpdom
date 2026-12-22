@@ -665,6 +665,22 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   `src` in a sheet (as 28 does); warpdom's 27 profile keeps it (listed,
   to fix later). Next on #430: comments in selectors in 29/30, the
   cssText setter in 29/30, and @page.
+- **2026-12-22: parse5 8.1.1 (security; Sonu agreed to a second PR that
+  day).** CVE-2026-133245 (GHSA-wp8c-jm64-5g84, high): parse5 7.0.0 to
+  8.1.0 throw a RangeError from the parser on two low surrogates in a row
+  (U+DC00 U+DC00), which can crash the process; the dependencies check
+  (cve-lite-cli) failed on every PR. package.json now asks for ^8.1.1
+  (it allowed 8.1.1 already, so new installs of 0.3.0 get it; lockfiles
+  with 8.0.1 do not). jsdom with parse5 8.1.1 keeps both surrogates as
+  text, and warpdom now does too (parity test in dom-parsing.test.js;
+  it fails with 8.0.1). The root jsdom and jsdom 27 to 31 now resolve
+  parse5 8.1.1, as a fresh install of them does; jsdom 20 to 26 keep
+  their own parse5 7.3.0 (the new test runs on the default jsdom 30). Load (bench/load.js,
+  median of 5 interleaved runs, the same src with each parse5, Node
+  22.17.1): cold load 38.8 ms with 8.0.1, 40.4 ms with 8.1.1 (ranges
+  38.6 to 42.0 and 39.8 to 41.1, so within noise or a little slower);
+  first window 3.32 and 3.30 ms, next windows 0.27 and 0.28 ms. Kept
+  either way: a security fix to the only runtime dependency.
 - **2026-12-20: Release 0.3.0 (go-ahead from Sonu).** The second minor
   release toward road-to-1.0 criterion 6 (three minors over at least six
   weeks: 0.2.0 on 2026-12-08, 0.3.0, then 0.4.0 on or after 2027-01-19).

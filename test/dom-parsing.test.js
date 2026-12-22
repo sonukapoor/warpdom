@@ -88,3 +88,14 @@ parity('XMLSerializer: void elements with children, tabs and line breaks in attr
     s.serializeToString(d.createTextNode('\t\n\r<>&"')),
   ];
 });
+
+// (two low surrogates in a row: parse5 before 8.1.1 threw a RangeError
+// from the parser, CVE-2026-133245; jsdom keeps both, as text)
+parity('lone low surrogates in parsed HTML', (w) => {
+  const d = w.document;
+  const div = d.createElement('div');
+  div.innerHTML = 'a\uDC00\uDC00b<p title="\uDC00\uDC00">\uDC00􏰀\uDC00</p>';
+  const parsed = new w.DOMParser().parseFromString('<p>\uDC00\uDC00</p>', 'text/html');
+  const codes = (s) => [...s].map((c) => c.codePointAt(0).toString(16));
+  return [codes(div.textContent), codes(div.querySelector('p').title), codes(parsed.body.textContent)];
+});
