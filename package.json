@@ -160,7 +160,7 @@
   },
   "dependencies": {
     "@rgrove/parse-xml": "^5.0.0",
-    "parse5": "^8.0.1"
+    "parse5": "^8.1.1"
   },
   "bin": {
     "warpdom": "bin/warpdom.js"
