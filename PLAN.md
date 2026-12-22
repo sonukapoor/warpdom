@@ -670,7 +670,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   another rule too. A third round: after a declaration there the next
   item starts a rule of its own (color: red; @supports" ... is dropped),
   and keyframes keep their rule (@-webkit-keyframes" k), anywhere,
-  the sheet's list included (fourth round). Found on the way: jsdom 27.4.0 drops every @font-face
+  the sheet's list included (fourth round), for the names jsdom reads as
+  keyframes (a vendor prefix, keyframes in lower case; @notkeyframes" is
+  dropped), and in a style rule's group a name jsdom does not know is
+  kept as a style rule, as in its block (fifth round). Found on the way: jsdom 27.4.0 drops every @font-face
   `src` in a sheet (as 28 does); warpdom's 27 profile keeps it (listed,
   to fix later). Next on #430: comments in selectors in 29/30, the
   cssText setter in 29/30, and @page.

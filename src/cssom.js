@@ -3077,10 +3077,13 @@ function openQuotes28(text, outer = LIST28) {
       // dropped too, @media" print; keyframes and one it does not know,
       // @keyframes" k, @fo"o, are read without the quote; #445 review)
       const name = atName ? text.slice(first + 1, i) : '';
-      // (keyframes keep their rule anywhere, @keyframes" k: #445 review)
-      const keyframes = name.endsWith('keyframes');
-      const known = top !== OTHER28 && KNOWN28.has(name) && !keyframes;
-      if (first >= 0 && !keyframes && ((list && (!at || atName)) || known)) {
+      // (keyframes keep their rule anywhere, @keyframes" k; in a style
+      // rule's group, as in its block, so does a name jsdom does not know,
+      // read as a style rule there: #445 review)
+      const keyframes = name === 'keyframes' || PREFIXED_KEYFRAMES28.test(name);
+      const known = top !== OTHER28 && known28(name) && !keyframes;
+      const listed = list && (!at || (atName && top === LIST28));
+      if (first >= 0 && !keyframes && (listed || known)) {
         drop = first;
         dropDepth = blocks.length;
       } else {
