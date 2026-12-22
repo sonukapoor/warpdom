@@ -104,6 +104,24 @@ const SHEETS = [
   // (in nested selectors and keyframe selectors: left out)
   '.a { .b" { top: 0 } left: 0 } .c { left: 0 }',
   '.a { " .b { top: 1px } }',
+  // (in a group rule in a style rule, or in @scope, after a declaration:
+  // left out; with none before it: dropped; #445 review)
+  '.a { @media screen { color: red; .b" { top: 0 } .z { left: 0 } } }',
+  '.a { @media screen { .q { top: 0 } color: red; .b" { top: 0 } } }',
+  '.a { @media screen { x; .b" { top: 0 } .z { left: 0 } } }',
+  '.a { @media screen { .q { top: 0 } .b" { top: 0 } .z { left: 0 } } }',
+  '.a { @supports (x: y) { color: red; .b" { top: 0 } } } .y { left: 0 }',
+  '.a { @media screen { @media print { color: red; .b" { top: 0 } } } }',
+  '@scope (.x) { color: red; .b" { top: 0 } .z { left: 0 } }',
+  '@media screen { @scope (.x) { color: red; .b" { top: 0 } .z { left: 0 } } }',
+  '@media screen { color: red; .q { top: 0 } .b" { top: 0 } .z { left: 0 } }',
+  // (an at-rule in a style rule with a quote after a name jsdom knows:
+  // dropped; after one it does not: left out)
+  '.a { @media" print { .b { top: 0 } } }',
+  '.a { top: 0; @media" print { .b { top: 0 } } }',
+  '.a { @supports" (x: y) { .b { top: 0 } } }',
+  '.a { @page" { top: 0 } }',
+  '.a { @fo"o x { .b { top: 0 } } }',
   '@keyframes k { fr"om { top: 0 } } .c { left: 0 }',
   '@keyframes k { "from { top: 0 } } .z { left: 0 }',
   // (in at-rules)
@@ -131,7 +149,12 @@ for (const jsdom of [27, 28]) {
   parity(
     `replaceSync() with a quote never closed (jsdom ${jsdom})`,
     quiet((w) =>
-      ['.a { content: "x } .b { top: 0 }', '.a { top: 0 } .b" { top: 0 } .c { left: 0 }'].map((css) => {
+      [
+        '.a { content: "x } .b { top: 0 }',
+        '.a { top: 0 } .b" { top: 0 } .c { left: 0 }',
+        '.a { @media screen { color: red; .b" { top: 0 } } }',
+        '.a { @media" print { .b { top: 0 } } }',
+      ].map((css) => {
         const sheet = new w.CSSStyleSheet();
         sheet.replaceSync(css);
         return [...sheet.cssRules].map((r) => r.cssText);
@@ -155,6 +178,8 @@ for (const jsdom of [27, 28]) {
         '& .b" { top: 0 }',
         '[x" { top: 0 }',
         '@media" print { .b { top: 0 } }',
+        '@supports" (x: y) { .b { top: 0 } }',
+        '@media screen { color: red; .b" { top: 0 } }',
         'top: "1px',
       ].map((text) => {
         const sheet = sheetOf(w, '@media screen {} .s {}');

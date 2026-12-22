@@ -399,7 +399,14 @@ Not modeled:
   block (`@media print { .b" } .z {}`, `.b" } .c {} .z {}`: jsdom loses a
   rule after it as well), and a quote right after an at-rule's `@`
   (`@"media print { .b {} }` is a style rule in jsdom, a `@media` rule in
-  warpdom)
+  warpdom), or one that splits a name jsdom knows in a style rule's block
+  (`.a { @med"ia print { .b {} } }`: jsdom reads a style rule
+  `& @media print`, warpdom a `@media` rule). Nor where jsdom loses
+  another rule too: a selector with one after a `;` in a sheet's or a
+  group's list (`x; .b" {} .z {}`: jsdom loses `.z`), and an at-rule
+  with one after its name in a style rule followed by more (`.a {
+  @media" print {} .c {} }`, `.a { @supports" (x: y) {} } .z {}`: jsdom
+  loses `.a`)
   ([#430](https://github.com/sonukapoor/warpdom/issues/430))
 - an unquoted `url()` with a `{` or `}` in it in jsdom 27.1 to 28 style
   sheets: jsdom reads the brace as one that opens or closes a block

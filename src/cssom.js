@@ -2997,13 +2997,21 @@ function closingQuote28(text, from, quote) {
 const LIST28 = 0;
 const STYLE28 = 1;
 const OTHER28 = 2;
+const DECLS28 = 3; // a group rule's in a style rule, or @scope's
 const AT_NAME28 = /@([\w-]*)/y;
 const AT_NAME_ONLY28 = /^@[\w-]+$/;
+// (where insertRule() into a rule starts: declarations in a style or
+// @scope rule's block, a rule there as in a group rule there)
+function nestedStart28(block, declarations) {
+  if (declarations) return STYLE28;
+  return block === 'style' || block === 'scope' ? DECLS28 : LIST28;
+}
 function openQuotes28(text, outer = LIST28) {
   if (!text.includes('"') && !text.includes("'")) return text;
   const blocks = [outer];
   const closes = { '"': true, "'": true };
   let first = -1; // the first character of the current rule's prelude
+  let declared = false; // (a ; came after it: a declaration, in DECLS28)
   let drop = -1; // where the rule being dropped starts
   let dropDepth = 0; // (the number of blocks open around it)
   let out = '';
@@ -3026,10 +3034,14 @@ function openQuotes28(text, outer = LIST28) {
       let kind = top === OTHER28 ? OTHER28 : STYLE28;
       if (first >= 0 && text[first] === '@') {
         AT_NAME28.lastIndex = first;
-        kind = top !== OTHER28 && GROUPS28.has(AT_NAME28.exec(text)[1]) ? LIST28 : OTHER28;
+        const name = AT_NAME28.exec(text)[1];
+        if (top === OTHER28 || !GROUPS28.has(name)) kind = OTHER28;
+        else if (top === LIST28 && name !== 'scope') kind = LIST28;
+        else kind = DECLS28;
       }
       blocks.push(kind);
       first = -1;
+      declared = false;
     } else if (c === '}') {
       // (a } that closes no block is part of the prelude; one that closes
       // the group the dropped rule is in ends it before itself. jsdom
@@ -3037,13 +3049,14 @@ function openQuotes28(text, outer = LIST28) {
       if (blocks.length === 1) continue;
       blocks.pop();
       first = -1;
+      declared = false;
       if (drop >= 0 && blocks.length < dropDepth) cut(i);
       else if (drop >= 0 && blocks.length === dropDepth) cut(i + 1);
     } else if (c === ';') {
-      if (top !== LIST28 || (first >= 0 && text[first] === '@')) {
+      if ((top !== LIST28 && top !== DECLS28) || (first >= 0 && text[first] === '@')) {
         first = -1;
         if (drop >= 0 && blocks.length === dropDepth) cut(i + 1);
-      }
+      } else if (top === DECLS28 && first >= 0) declared = true;
     } else if (c === '"' || c === "'") {
       const end = closes[c] ? closingQuote28(text, i + 1, c) : -1;
       if (end >= 0) {
@@ -3054,7 +3067,13 @@ function openQuotes28(text, outer = LIST28) {
       closes[c] = false;
       if (drop >= 0) continue;
       const at = first >= 0 && text[first] === '@';
-      if (top === LIST28 && first >= 0 && (!at || AT_NAME_ONLY28.test(text.slice(first, i)))) {
+      const atName = at && AT_NAME_ONLY28.test(text.slice(first, i));
+      const list = (top === LIST28 || top === DECLS28) && !declared;
+      // (in a style rule's block an at-rule whose name jsdom knows is
+      // dropped too, @media" print; one it does not know, @fo"o, is read
+      // without the quote; #445 review)
+      const known = top !== OTHER28 && atName && KNOWN28.has(text.slice(first + 1, i));
+      if (first >= 0 && ((list && (!at || atName)) || known)) {
         drop = first;
         dropDepth = blocks.length;
       } else {
@@ -3666,7 +3685,7 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
   // a rule, where a selector with one is refused, as in a list of rules,
   // and declarations, text with no { where they are read, without it)
   const declarations = (block === 'style' || block === 'scope') && !text.includes('{');
-  if (nested) text = openQuotes28(text, declarations ? STYLE28 : LIST28);
+  if (nested) text = openQuotes28(text, nestedStart28(block, declarations));
   else if (openQuotes28(text) !== text) throw unread();
   let record = parseOneRule(text, s.protos);
   if (record === null && block === 'group') {
