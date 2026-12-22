@@ -634,8 +634,9 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   (it allowed 8.1.1 already, so new installs of 0.3.0 get it; lockfiles
   with 8.0.1 do not). jsdom with parse5 8.1.1 keeps both surrogates as
   text, and warpdom now does too (parity test in dom-parsing.test.js;
-  it fails with 8.0.1). The jsdom copies the parity tests use now share
-  parse5 8.1.1, as a fresh jsdom install does. Load (bench/load.js,
+  it fails with 8.0.1). The root jsdom and jsdom 27 to 31 now resolve
+  parse5 8.1.1, as a fresh install of them does; jsdom 20 to 26 keep
+  their own parse5 7.3.0 (the new test runs on the default jsdom 30). Load (bench/load.js,
   median of 5 interleaved runs, the same src with each parse5, Node
   22.17.1): cold load 38.8 ms with 8.0.1, 40.4 ms with 8.1.1 (ranges
   38.6 to 42.0 and 39.8 to 41.1, so within noise or a little slower);
