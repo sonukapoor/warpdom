@@ -626,6 +626,38 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-22: a quote never closed in a jsdom 27.1 to 28 sheet
+  (#430, #441 review).** Measured on 27.4.0 and 28.1.0 (black box, the
+  same in both). A quote starts a string only if a quote of its kind
+  closes it later in the sheet (across lines too); one that none closes
+  is left out and the sheet is read without it (`content: "x; top: 0` is
+  `content: x; top: 0`, `@media "x {` is `@media x {`, `a"b` is `ab`),
+  in values, property names, nested and keyframe selectors and at-rule
+  preludes. In a list of rules (the sheet's, a group rule's, @scope's, and
+  a group rule's in a style rule) a style rule whose selector has it after
+  its first character is dropped (`.b" {}`, `.b, "c {}`, `[x="y] {}`); at
+  its start it is left out (`" .b {}` is `.b {}`). replaceSync() reads the
+  same way; the sheet's insertRule() throws its SyntaxError, a rule's reads
+  the text without it (declarations in a style rule too, `top: "1px`, but
+  a selector with one is refused). jsdom also logs "Could not parse CSS
+  stylesheet", which warpdom does not (listed). Done in cssom.js:
+  openQuotes28 rewrites the text (the quote left out, or `]`, which no
+  selector takes, in a selector in a list of rules), in one scan; only one
+  quote of each kind can be left open (any later one would close it).
+  sheetRules reads a 27/28 sheet again through it only when the first
+  reading saw a string run to the end of the text or an unquoted url()
+  with a quote in it (skipToken's stringRanOut flag), so other sheets are
+  read once. Cost (65 KB sheet of 800 rules with 1,600 strings, 100
+  parses, median of 5 interleaved runs against main, Node 22.17.1): 1.329
+  ms main, 1.350 ms branch, within noise; a first version that scanned
+  every sheet for an open quote cost 4 to 11% and was replaced. A sheet
+  with an open quote is read twice (20,000 rules: 50 to 75 ms). Not
+  modeled (docs/differences.md): a string left open that ends in a
+  backslash at the end of the sheet, and two rules in one insertRule()
+  into a rule. Found on the way: jsdom 27.4.0 drops every @font-face
+  `src` in a sheet (as 28 does); warpdom's 27 profile keeps it (listed,
+  to fix later). Next on #430: comments in selectors in 29/30, the
+  cssText setter in 29/30, and @page.
 - **2026-12-20: Release 0.3.0 (go-ahead from Sonu).** The second minor
   release toward road-to-1.0 criterion 6 (three minors over at least six
   weeks: 0.2.0 on 2026-12-08, 0.3.0, then 0.4.0 on or after 2027-01-19).
