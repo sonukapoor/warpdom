@@ -3077,8 +3077,10 @@ function openQuotes28(text, outer = LIST28) {
       // dropped too, @media" print; keyframes and one it does not know,
       // @keyframes" k, @fo"o, are read without the quote; #445 review)
       const name = atName ? text.slice(first + 1, i) : '';
-      const known = top !== OTHER28 && KNOWN28.has(name) && !name.endsWith('keyframes');
-      if (first >= 0 && ((list && (!at || atName)) || known)) {
+      // (keyframes keep their rule anywhere, @keyframes" k: #445 review)
+      const keyframes = name.endsWith('keyframes');
+      const known = top !== OTHER28 && KNOWN28.has(name) && !keyframes;
+      if (first >= 0 && !keyframes && ((list && (!at || atName)) || known)) {
         drop = first;
         dropDepth = blocks.length;
       } else {
