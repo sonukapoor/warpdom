@@ -3056,7 +3056,11 @@ function openQuotes28(text, outer = LIST28) {
       if ((top !== LIST28 && top !== DECLS28) || (first >= 0 && text[first] === '@')) {
         first = -1;
         if (drop >= 0 && blocks.length === dropDepth) cut(i + 1);
-      } else if (top === DECLS28 && first >= 0) declared = true;
+      } else if (top === DECLS28 && first >= 0) {
+        // (a declaration: what follows starts a rule of its own, #445 review)
+        first = -1;
+        declared = true;
+      }
     } else if (c === '"' || c === "'") {
       const end = closes[c] ? closingQuote28(text, i + 1, c) : -1;
       if (end >= 0) {
@@ -3070,9 +3074,10 @@ function openQuotes28(text, outer = LIST28) {
       const atName = at && AT_NAME_ONLY28.test(text.slice(first, i));
       const list = (top === LIST28 || top === DECLS28) && !declared;
       // (in a style rule's block an at-rule whose name jsdom knows is
-      // dropped too, @media" print; one it does not know, @fo"o, is read
-      // without the quote; #445 review)
-      const known = top !== OTHER28 && atName && KNOWN28.has(text.slice(first + 1, i));
+      // dropped too, @media" print; keyframes and one it does not know,
+      // @keyframes" k, @fo"o, are read without the quote; #445 review)
+      const name = atName ? text.slice(first + 1, i) : '';
+      const known = top !== OTHER28 && KNOWN28.has(name) && !name.endsWith('keyframes');
       if (first >= 0 && ((list && (!at || atName)) || known)) {
         drop = first;
         dropDepth = blocks.length;

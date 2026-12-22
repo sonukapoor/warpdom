@@ -406,7 +406,9 @@ Not modeled:
   group's list (`x; .b" {} .z {}`: jsdom loses `.z`), and an at-rule
   with one after its name in a style rule followed by more (`.a {
   @media" print {} .c {} }`, `.a { @supports" (x: y) {} } .z {}`: jsdom
-  loses `.a`)
+  loses `.a`), and an at-rule jsdom reads as a style rule after a
+  declaration in a group rule in a style rule (`.a { @media screen {
+  color: red; @fo"o {} } }`: jsdom writes `color: red` twice)
   ([#430](https://github.com/sonukapoor/warpdom/issues/430))
 - an unquoted `url()` with a `{` or `}` in it in jsdom 27.1 to 28 style
   sheets: jsdom reads the brace as one that opens or closes a block

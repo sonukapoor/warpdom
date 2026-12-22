@@ -667,7 +667,9 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   block an at-rule with one after a name jsdom knows (@media" print) is
   dropped; both modeled (DECLS28). Listed: @med"ia in a style rule (a
   style rule & @media print in jsdom), and three cases where jsdom loses
-  another rule too. Found on the way: jsdom 27.4.0 drops every @font-face
+  another rule too. A third round: after a declaration there the next
+  item starts a rule of its own (color: red; @supports" ... is dropped),
+  and keyframes keep their rule (@-webkit-keyframes" k). Found on the way: jsdom 27.4.0 drops every @font-face
   `src` in a sheet (as 28 does); warpdom's 27 profile keeps it (listed,
   to fix later). Next on #430: comments in selectors in 29/30, the
   cssText setter in 29/30, and @page.

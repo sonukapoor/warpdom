@@ -122,6 +122,12 @@ const SHEETS = [
   '.a { @supports" (x: y) { .b { top: 0 } } }',
   '.a { @page" { top: 0 } }',
   '.a { @fo"o x { .b { top: 0 } } }',
+  '.a { @keyframes" k { from { top: 0 } } }',
+  '.a { @-webkit-keyframes" k { from { top: 0 } } }',
+  '.a { @-x-keyframes" k { from { top: 0 } } }',
+  '.a { @media screen { color: red; @supports" (x: y) { .b { top: 0 } } } }',
+  '.a { @media screen { color: red; @supports (x: y) { .b" { top: 0 } } } }',
+  '.a { @media screen { @supports" (x: y) { .b { top: 0 } } } }',
   '@keyframes k { fr"om { top: 0 } } .c { left: 0 }',
   '@keyframes k { "from { top: 0 } } .z { left: 0 }',
   // (in at-rules)
