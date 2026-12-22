@@ -395,8 +395,17 @@ Not modeled:
   open that ends in a backslash at the end of the sheet (`.a { content:
   "x\`: jsdom keeps no rules, warpdom keeps `.a`), and two rules in one
   `insertRule()` into a rule (`.a" {} .b {}`: jsdom inserts `.b`, warpdom
-  throws its `SyntaxError`)
+  throws its `SyntaxError`). Nor: a selector with one and a `}` before its
+  block (`@media print { .b" } .z {}`, `.b" } .c {} .z {}`: jsdom loses a
+  rule after it as well), and a quote right after an at-rule's `@`
+  (`@"media print { .b {} }` is a style rule in jsdom, a `@media` rule in
+  warpdom)
   ([#430](https://github.com/sonukapoor/warpdom/issues/430))
+- an unquoted `url()` with a `{` or `}` in it in jsdom 27.1 to 28 style
+  sheets: jsdom reads the brace as one that opens or closes a block
+  (`.a { b: url(a{b); } .c {}` nests `.c` in `.a`); warpdom reads the
+  `url()` as one token, as CSS does
+  ([#445](https://github.com/sonukapoor/warpdom/pull/445) review)
 - `@font-face` in jsdom 27: jsdom 27.4.0 drops every `src` descriptor in
   a style sheet (`@font-face { src: local(x) }` is `@font-face { }`), as
   jsdom 28 does; warpdom's 27 profile keeps it

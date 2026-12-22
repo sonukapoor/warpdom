@@ -641,8 +641,10 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   the text without it (declarations in a style rule too, `top: "1px`, but
   a selector with one is refused). jsdom also logs "Could not parse CSS
   stylesheet", which warpdom does not (listed). Done in cssom.js:
-  openQuotes28 rewrites the text (the quote left out, or `]`, which no
-  selector takes, in a selector in a list of rules), in one scan; only one
+  openQuotes28 rewrites the text (the quote left out; a rule to drop is
+  cut from the text, prelude and block, rather than marked with a
+  character, which could complete it: `[x"` with `]` is `[x]`; #445
+  review), in one scan; only one
   quote of each kind can be left open (any later one would close it).
   sheetRules reads a 27/28 sheet again through it only when the first
   reading saw a string run to the end of the text or an unquoted url()
@@ -654,7 +656,12 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   with an open quote is read twice (20,000 rules: 50 to 75 ms). Not
   modeled (docs/differences.md): a string left open that ends in a
   backslash at the end of the sheet, and two rules in one insertRule()
-  into a rule. Found on the way: jsdom 27.4.0 drops every @font-face
+  into a rule, a selector with one and a } before its block (jsdom loses
+  a rule after it too), and @"media (a style rule in jsdom). The review
+  also found a rule with a quote right after its at-rule's name dropped
+  (@med"ia, @media" print, @font"-face; now modeled), and an unquoted
+  url() with a { in it opening a block in jsdom (url(a{b) nests the next
+  rule; listed, not part of this). Found on the way: jsdom 27.4.0 drops every @font-face
   `src` in a sheet (as 28 does); warpdom's 27 profile keeps it (listed,
   to fix later). Next on #430: comments in selectors in 29/30, the
   cssText setter in 29/30, and @page.

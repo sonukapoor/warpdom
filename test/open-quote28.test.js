@@ -86,6 +86,21 @@ const SHEETS = [
   '@scope (.x) { .b" { top: 0 } } .d { right: 0 }',
   '@layer x { .b" { top: 0 } } .d { right: 0 }',
   '.a { @media print { .b" { top: 0 } } } .d { right: 0 }',
+  // (dropped as a whole, not completed by what follows: #445 review)
+  '[x" { top: 0 } .z { left: 0 }',
+  '.a[x" { top: 0 } .z { left: 0 }',
+  '.a { top: 0 } .b[x" { top: 0 } .z { left: 0 }',
+  '.a { top: 0 } .b" { content: \'x } .z { left: 0 }',
+  ':is(.a" { top: 0 } .z { left: 0 }',
+  '@media print { [x" { top: 0 } .c { left: 0 } } .d { right: 0 }',
+  // (in an at-rule's name: the rule is dropped; #445 review)
+  '@med"ia print { .b\' { top:0 } }',
+  '@med"ia print { .b { top:0 } } .z { left: 0 }',
+  '@media" print { .b { top:0 } } .z { left: 0 }',
+  '@font"-face { font-family: x } .z { left: 0 }',
+  '@media print { @supports" (x: y) { .b { top: 0 } } .c { left: 0 } } .z { left: 0 }',
+  '@layer" x; .z { left: 0 }',
+  '.b" { x: "y" } .z { left: 0 }',
   // (in nested selectors and keyframe selectors: left out)
   '.a { .b" { top: 0 } left: 0 } .c { left: 0 }',
   '.a { " .b { top: 1px } }',
@@ -138,6 +153,8 @@ for (const jsdom of [27, 28]) {
         '@keyframes k { "from { top: 0 } }',
         '.a { top: 0 } "',
         '& .b" { top: 0 }',
+        '[x" { top: 0 }',
+        '@media" print { .b { top: 0 } }',
         'top: "1px',
       ].map((text) => {
         const sheet = sheetOf(w, '@media screen {} .s {}');

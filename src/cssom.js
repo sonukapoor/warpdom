@@ -2987,24 +2987,32 @@ function closingQuote28(text, from, quote) {
 // 27.4.0, 28.1.0; #430, #441 review): no quote of its kind follows it, so
 // it starts no string, and the sheet is read without it (`content: "x;
 // top: 0` is `content: x; top: 0`, `@media "x {` is `@media x {`). In a
-// list of rules (the sheet's or a group rule's), a style rule whose
-// selector has one after its first character is dropped instead: the
-// quote becomes ], which no selector takes. Once a kind is left open
-// no quote of that kind follows, so there is at most one of each, and the
-// text is scanned once. A text with no quote is returned as it is.
-// outer: the block the text is in (STYLE28: declarations in a style
-// rule's).
+// list of rules (the sheet's or a group rule's), a rule with one in its
+// selector after the first character, or right after its at-rule's name
+// (@med"ia, @media" print), is dropped instead: cut from the text, its
+// block too (#445 review). Once a kind is left open no quote of that kind
+// follows, so there is at most one of each, and the text is scanned once.
+// A text with no quote is returned as it is. outer: the block the text is
+// in (STYLE28: declarations in a style rule's).
 const LIST28 = 0;
 const STYLE28 = 1;
 const OTHER28 = 2;
 const AT_NAME28 = /@([\w-]*)/y;
+const AT_NAME_ONLY28 = /^@[\w-]+$/;
 function openQuotes28(text, outer = LIST28) {
   if (!text.includes('"') && !text.includes("'")) return text;
   const blocks = [outer];
   const closes = { '"': true, "'": true };
   let first = -1; // the first character of the current rule's prelude
-  let out = null;
+  let drop = -1; // where the rule being dropped starts
+  let dropDepth = 0; // (the number of blocks open around it)
+  let out = '';
   let from = 0; // (out holds text up to here)
+  const cut = (end) => {
+    out += text.slice(from, drop);
+    from = end;
+    drop = -1;
+  };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '/' && text[i + 1] === '*') {
@@ -3023,10 +3031,19 @@ function openQuotes28(text, outer = LIST28) {
       blocks.push(kind);
       first = -1;
     } else if (c === '}') {
-      if (blocks.length > 1) blocks.pop();
+      // (a } that closes no block is part of the prelude; one that closes
+      // the group the dropped rule is in ends it before itself. jsdom
+      // also loses a rule after both: not modeled)
+      if (blocks.length === 1) continue;
+      blocks.pop();
       first = -1;
+      if (drop >= 0 && blocks.length < dropDepth) cut(i);
+      else if (drop >= 0 && blocks.length === dropDepth) cut(i + 1);
     } else if (c === ';') {
-      if (top !== LIST28 || (first >= 0 && text[first] === '@')) first = -1;
+      if (top !== LIST28 || (first >= 0 && text[first] === '@')) {
+        first = -1;
+        if (drop >= 0 && blocks.length === dropDepth) cut(i + 1);
+      }
     } else if (c === '"' || c === "'") {
       const end = closes[c] ? closingQuote28(text, i + 1, c) : -1;
       if (end >= 0) {
@@ -3035,15 +3052,22 @@ function openQuotes28(text, outer = LIST28) {
         continue;
       }
       closes[c] = false;
-      const selector = top === LIST28 && first >= 0 && text[first] !== '@';
-      out = (out ?? '') + text.slice(from, i) + (selector ? ']' : '');
-      from = i + 1;
+      if (drop >= 0) continue;
+      const at = first >= 0 && text[first] === '@';
+      if (top === LIST28 && first >= 0 && (!at || AT_NAME_ONLY28.test(text.slice(first, i)))) {
+        drop = first;
+        dropDepth = blocks.length;
+      } else {
+        out += text.slice(from, i);
+        from = i + 1;
+      }
     } else if (c === '\\') {
       if (first < 0) first = i;
       i++;
     } else if (first < 0 && c !== ' ' && c !== '\t' && c !== '\n' && c !== '\r' && c !== '\f') first = i;
   }
-  return out === null ? text : out + text.slice(from);
+  if (drop >= 0) cut(text.length);
+  return from === 0 ? text : out + text.slice(from);
 }
 function counterBody28(body) {
   const text = body.replaceAll('\n', ' ');
@@ -3637,12 +3661,13 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
     throw fail(`The index provided (${i}) is larger than the maximum index (${list.length}).`, 'IndexSizeError');
   const written = text;
   const unread = () => fail(`Failed to parse the rule '${nested ? unreadText28(written) : written}'.`, 'SyntaxError');
+  const block = nested ? listBlock28(parentRule) : null;
   // (a quote never closed, openQuotes28: refused by a sheet, left out in
   // a rule, where a selector with one is refused, as in a list of rules,
-  // and declarations, text with no {, in a style rule are read without it)
-  if (nested) text = openQuotes28(text, isStyleRule(parentRule) && !text.includes('{') ? STYLE28 : LIST28);
+  // and declarations, text with no { where they are read, without it)
+  const declarations = (block === 'style' || block === 'scope') && !text.includes('{');
+  if (nested) text = openQuotes28(text, declarations ? STYLE28 : LIST28);
   else if (openQuotes28(text) !== text) throw unread();
-  const block = nested ? listBlock28(parentRule) : null;
   let record = parseOneRule(text, s.protos);
   if (record === null && block === 'group') {
     const records = parseRules(text, true, nestedBlocks(s.protos), false);
