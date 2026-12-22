@@ -97,15 +97,23 @@ function skipToken(text, i, escapedName = false) {
   const c = text[i];
   if (c === '(') {
     const end = urlTokenEnd(text, i, escapedName);
-    if (end !== -1) return end;
+    if (end !== -1) {
+      // (a quote in it may be one never closed: sheetRules)
+      for (let j = i + 1; j < end && !stringRanOut; j++) if (text[j] === '"' || text[j] === "'") stringRanOut = true;
+      return end;
+    }
   }
   if (c === '"' || c === "'") {
     let j = i + 1;
     while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
+    if (j >= text.length) stringRanOut = true;
     return j + 1;
   }
   return i;
 }
+// (set when a string runs to the end of the text, or an unquoted url()
+// has a quote: sheetRules)
+let stringRanOut = false;
 
 // The index of the first `{` or `;` at depth 0 from i (or the end).
 // matched: closers matched by kind, as jsdom 29 and later read them
@@ -1166,6 +1174,18 @@ function tooDeep(text) {
 // A hex escape at the end of a text (its backslash not escaped itself).
 const HEX_ESCAPE_END = /(?:^|[^\\])(?:\\\\)*\\[0-9a-fA-F]{1,6}$/;
 
+// A sheet's rules. jsdom 27.1 to 28: a sheet with a quote never closed is
+// read again without it (openQuotes28); whether one is, the first reading
+// tells (a string runs to the end: skipToken), so other sheets are read
+// once.
+function sheetRules(protos, text, sheet) {
+  if (!ACEMIR_RULES.has(protos.CSSRule)) return ruleList(protos, text, sheet, null);
+  stringRanOut = false;
+  const rules = ruleList(protos, text, sheet, null);
+  if (!stringRanOut) return rules;
+  const read = openQuotes28(text);
+  return read === text ? rules : ruleList(protos, read, sheet, null);
+}
 function ruleList(protos, body, sheet, parent) {
   const rules = [];
   if (parent === null && MEDIA31.has(protos.MediaList) && tooDeep(body ?? '')) return rules;
@@ -2963,6 +2983,121 @@ function closingQuote28(text, from, quote) {
   }
   return -1;
 }
+// A quote never closed in a style sheet in jsdom 27.1 to 28 (black box
+// 27.4.0, 28.1.0; #430, #441 review): no quote of its kind follows it, so
+// it starts no string, and the sheet is read without it (`content: "x;
+// top: 0` is `content: x; top: 0`, `@media "x {` is `@media x {`). In a
+// list of rules (the sheet's or a group rule's), a rule with one in its
+// selector after the first character, or right after its at-rule's name
+// (@med"ia, @media" print), is dropped instead: cut from the text, its
+// block too (#445 review). Once a kind is left open no quote of that kind
+// follows, so there is at most one of each, and the text is scanned once.
+// A text with no quote is returned as it is. outer: the block the text is
+// in (STYLE28: declarations in a style rule's).
+const LIST28 = 0;
+const STYLE28 = 1;
+const OTHER28 = 2;
+const DECLS28 = 3; // a group rule's in a style rule, or @scope's
+const AT_NAME28 = /@([\w-]*)/y;
+const AT_NAME_ONLY28 = /^@[\w-]+$/;
+// (where insertRule() into a rule starts: declarations in a style or
+// @scope rule's block, a rule there as in a group rule there)
+function nestedStart28(block, declarations) {
+  if (declarations) return STYLE28;
+  return block === 'style' || block === 'scope' ? DECLS28 : LIST28;
+}
+function openQuotes28(text, outer = LIST28) {
+  if (!text.includes('"') && !text.includes("'")) return text;
+  const blocks = [outer];
+  const closes = { '"': true, "'": true };
+  let first = -1; // the first character of the current rule's prelude
+  let declared = false; // (a ; came after it: a declaration, in DECLS28)
+  let drop = -1; // where the rule being dropped starts
+  let dropDepth = 0; // (the number of blocks open around it)
+  let out = '';
+  let from = 0; // (out holds text up to here)
+  const cut = (end) => {
+    out += text.slice(from, drop);
+    from = end;
+    drop = -1;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    const top = blocks[blocks.length - 1];
+    if (c === '{') {
+      let kind = top === OTHER28 ? OTHER28 : STYLE28;
+      if (first >= 0 && text[first] === '@') {
+        AT_NAME28.lastIndex = first;
+        const name = AT_NAME28.exec(text)[1];
+        if (top === OTHER28 || !GROUPS28.has(name)) kind = OTHER28;
+        else if (top === LIST28 && name !== 'scope') kind = LIST28;
+        else kind = DECLS28;
+      }
+      blocks.push(kind);
+      first = -1;
+      declared = false;
+    } else if (c === '}') {
+      // (a } that closes no block is part of the prelude; one that closes
+      // the group the dropped rule is in ends it before itself. jsdom
+      // also loses a rule after both: not modeled)
+      if (blocks.length === 1) continue;
+      blocks.pop();
+      first = -1;
+      declared = false;
+      if (drop >= 0 && blocks.length < dropDepth) cut(i);
+      else if (drop >= 0 && blocks.length === dropDepth) cut(i + 1);
+    } else if (c === ';') {
+      if ((top !== LIST28 && top !== DECLS28) || (first >= 0 && text[first] === '@')) {
+        first = -1;
+        if (drop >= 0 && blocks.length === dropDepth) cut(i + 1);
+      } else if (top === DECLS28 && first >= 0) {
+        // (a declaration: what follows starts a rule of its own, #445 review)
+        first = -1;
+        declared = true;
+      }
+    } else if (c === '"' || c === "'") {
+      const end = closes[c] ? closingQuote28(text, i + 1, c) : -1;
+      if (end >= 0) {
+        if (first < 0) first = i;
+        i = end;
+        continue;
+      }
+      closes[c] = false;
+      if (drop >= 0) continue;
+      const at = first >= 0 && text[first] === '@';
+      const atName = at && AT_NAME_ONLY28.test(text.slice(first, i));
+      const list = (top === LIST28 || top === DECLS28) && !declared;
+      // (in a style rule's block an at-rule whose name jsdom knows is
+      // dropped too, @media" print; keyframes and one it does not know,
+      // @keyframes" k, @fo"o, are read without the quote; #445 review)
+      const name = atName ? text.slice(first + 1, i) : '';
+      // (keyframes keep their rule anywhere, @keyframes" k; in a style
+      // rule's group, as in its block, so does a name jsdom does not know,
+      // read as a style rule there: #445 review)
+      const keyframes = name === 'keyframes' || PREFIXED_KEYFRAMES28.test(name);
+      const known = top !== OTHER28 && known28(name) && !keyframes;
+      const listed = list && (!at || (atName && top === LIST28));
+      if (first >= 0 && !keyframes && (listed || known)) {
+        drop = first;
+        dropDepth = blocks.length;
+      } else {
+        out += text.slice(from, i);
+        from = i + 1;
+      }
+    } else if (c === '\\') {
+      if (first < 0) first = i;
+      i++;
+    } else if (first < 0 && c !== ' ' && c !== '\t' && c !== '\n' && c !== '\r' && c !== '\f') first = i;
+  }
+  if (drop >= 0) cut(text.length);
+  return from === 0 ? text : out + text.slice(from);
+}
 function counterBody28(body) {
   const text = body.replaceAll('\n', ' ');
   const closes = { '"': true, "'": true };
@@ -3553,8 +3688,15 @@ function insertRule28(owner, text, i, sheet, parentRule, nested) {
   const fail = (message, name) => ruleListFail28(owner, 'insertRule', message, name);
   if (i > list.length)
     throw fail(`The index provided (${i}) is larger than the maximum index (${list.length}).`, 'IndexSizeError');
-  const unread = () => fail(`Failed to parse the rule '${nested ? unreadText28(text) : text}'.`, 'SyntaxError');
+  const written = text;
+  const unread = () => fail(`Failed to parse the rule '${nested ? unreadText28(written) : written}'.`, 'SyntaxError');
   const block = nested ? listBlock28(parentRule) : null;
+  // (a quote never closed, openQuotes28: refused by a sheet, left out in
+  // a rule, where a selector with one is refused, as in a list of rules,
+  // and declarations, text with no { where they are read, without it)
+  const declarations = (block === 'style' || block === 'scope') && !text.includes('{');
+  if (nested) text = openQuotes28(text, nestedStart28(block, declarations));
+  else if (openQuotes28(text) !== text) throw unread();
   let record = parseOneRule(text, s.protos);
   if (record === null && block === 'group') {
     const records = parseRules(text, true, nestedBlocks(s.protos), false);
@@ -4096,7 +4238,7 @@ function newSheet(protos, data) {
 
 export function createSheet(protos, { ownerNode = null, text = '', media = '', title = null } = {}) {
   const sheet = newSheet(protos, { ownerNode, title, media: mediaList(protos, media) });
-  const list = (sheet[S].rules = ruleList(protos, text, sheet, null));
+  const list = (sheet[S].rules = sheetRules(protos, text, sheet));
   // (the document's base URL, kept for the sheet's @import rules once it
   // has no owner node: only where it has one, read from the rules, so an
   // escaped keyword counts, @\69 mport in jsdom 31; #391)
@@ -5461,7 +5603,7 @@ export const CSSOM_INTERFACES = [
         if (!s.constructed)
           throw domError("Can't call replaceSync on non-constructed CSSStyleSheets.", 'NotAllowedError');
         const old = s.rules;
-        s.rules = ruleList(s.protos, String(text), this, null).filter((r) => !isImport(r));
+        s.rules = sheetRules(s.protos, String(text), this).filter((r) => !isImport(r));
         // jsdom 27.4.0 and 28.1.0 leave the old rules in the sheet, and in
         // their parent rules (black box, #120); before jsdom 27 there is no
         // replaceSync() (warpdom's keeps them there too).

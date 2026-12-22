@@ -626,6 +626,57 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-22: a quote never closed in a jsdom 27.1 to 28 sheet
+  (#430, #441 review).** Measured on 27.4.0 and 28.1.0 (black box, the
+  same in both). A quote starts a string only if a quote of its kind
+  closes it later in the sheet (across lines too); one that none closes
+  is left out and the sheet is read without it (`content: "x; top: 0` is
+  `content: x; top: 0`, `@media "x {` is `@media x {`, `a"b` is `ab`),
+  in values, property names, nested and keyframe selectors and at-rule
+  preludes. In a list of rules (the sheet's, a group rule's, @scope's, and
+  a group rule's in a style rule) a style rule whose selector has it after
+  its first character is dropped (`.b" {}`, `.b, "c {}`, `[x="y] {}`); at
+  its start it is left out (`" .b {}` is `.b {}`). replaceSync() reads the
+  same way; the sheet's insertRule() throws its SyntaxError, a rule's reads
+  the text without it (declarations in a style rule too, `top: "1px`, but
+  a selector with one is refused). jsdom also logs "Could not parse CSS
+  stylesheet", which warpdom does not (listed). Done in cssom.js:
+  openQuotes28 rewrites the text (the quote left out; a rule to drop is
+  cut from the text, prelude and block, rather than marked with a
+  character, which could complete it: `[x"` with `]` is `[x]`; #445
+  review), in one scan; only one
+  quote of each kind can be left open (any later one would close it).
+  sheetRules reads a 27/28 sheet again through it only when the first
+  reading saw a string run to the end of the text or an unquoted url()
+  with a quote in it (skipToken's stringRanOut flag), so other sheets are
+  read once. Cost (65 KB sheet of 800 rules with 1,600 strings, 100
+  parses, median of 5 interleaved runs against main, Node 22.17.1): 1.329
+  ms main, 1.350 ms branch, within noise; a first version that scanned
+  every sheet for an open quote cost 4 to 11% and was replaced. A sheet
+  with an open quote is read twice (20,000 rules: 50 to 75 ms). Not
+  modeled (docs/differences.md): a string left open that ends in a
+  backslash at the end of the sheet, and two rules in one insertRule()
+  into a rule, a selector with one and a } before its block (jsdom loses
+  a rule after it too), and @"media (a style rule in jsdom). The review
+  also found a rule with a quote right after its at-rule's name dropped
+  (@med"ia, @media" print, @font"-face; now modeled), and an unquoted
+  url() with a { in it opening a block in jsdom (url(a{b) nests the next
+  rule; listed, not part of this). A second review round: in a group
+  rule in a style rule, and in @scope, a selector with one after a
+  declaration keeps its rule (the quote left out), and in a style rule's
+  block an at-rule with one after a name jsdom knows (@media" print) is
+  dropped; both modeled (DECLS28). Listed: @med"ia in a style rule (a
+  style rule & @media print in jsdom), and three cases where jsdom loses
+  another rule too. A third round: after a declaration there the next
+  item starts a rule of its own (color: red; @supports" ... is dropped),
+  and keyframes keep their rule (@-webkit-keyframes" k), anywhere,
+  the sheet's list included (fourth round), for the names jsdom reads as
+  keyframes (a vendor prefix, keyframes in lower case; @notkeyframes" is
+  dropped), and in a style rule's group a name jsdom does not know is
+  kept as a style rule, as in its block (fifth round). Found on the way: jsdom 27.4.0 drops every @font-face
+  `src` in a sheet (as 28 does); warpdom's 27 profile keeps it (listed,
+  to fix later). Next on #430: comments in selectors in 29/30, the
+  cssText setter in 29/30, and @page.
 - **2026-12-22: parse5 8.1.1 (security; Sonu agreed to a second PR that
   day).** CVE-2026-133245 (GHSA-wp8c-jm64-5g84, high): parse5 7.0.0 to
   8.1.0 throw a RangeError from the parser on two low surrogates in a row

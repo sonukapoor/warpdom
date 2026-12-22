@@ -388,12 +388,38 @@ Not modeled:
   CSS reads it; jsdom's parser reads these its own way (`a: a b`,
   `"a\\" b"`, a rule named `a:`), mostly with "Could not parse CSS
   stylesheet". `parse()` reads them as jsdom does
-- a quote never closed in a style sheet in jsdom 27.1 to 28: jsdom drops
-  it and reads the rest as if it were not there, for every rule
-  (`.a { content: "x;  color: red } .b { top: 0 }` is `.a { color: red; }`
-  and `.b { top: 0px; }`); warpdom runs the string to the end of the
-  sheet, as the CSS tokenizer does, so the rules after it are lost
+- a quote never closed in a style sheet in jsdom 27.1 to 28: warpdom
+  leaves it out and reads the rest without it, as jsdom does (a style rule
+  whose selector has it after the first character is dropped), but does
+  not report "Could not parse CSS stylesheet". Not modeled: a string left
+  open that ends in a backslash at the end of the sheet (`.a { content:
+  "x\`: jsdom keeps no rules, warpdom keeps `.a`), and two rules in one
+  `insertRule()` into a rule (`.a" {} .b {}`: jsdom inserts `.b`, warpdom
+  throws its `SyntaxError`). Nor: a selector with one and a `}` before its
+  block (`@media print { .b" } .z {}`, `.b" } .c {} .z {}`: jsdom loses a
+  rule after it as well), and a quote right after an at-rule's `@`
+  (`@"media print { .b {} }` is a style rule in jsdom, a `@media` rule in
+  warpdom), or one that splits a name jsdom knows in a style rule's block
+  (`.a { @med"ia print { .b {} } }`: jsdom reads a style rule
+  `& @media print`, warpdom a `@media` rule). Nor where jsdom loses
+  another rule too: a selector with one after a `;` in a sheet's or a
+  group's list (`x; .b" {} .z {}`: jsdom loses `.z`), and an at-rule
+  with one after its name in a style rule followed by more (`.a {
+  @media" print {} .c {} }`, `.a { @supports" (x: y) {} } .z {}`: jsdom
+  loses `.a`), and an at-rule jsdom reads as a style rule after a
+  declaration in a group rule in a style rule (`.a { @media screen {
+  color: red; @fo"o {} } }`: jsdom writes `color: red` twice), and one
+  after a `;` in an open `(` there (`.a { @media screen { --x: f(;
+  @media" print); } } .z {}`: jsdom keeps no rules)
   ([#430](https://github.com/sonukapoor/warpdom/issues/430))
+- an unquoted `url()` with a `{` or `}` in it in jsdom 27.1 to 28 style
+  sheets: jsdom reads the brace as one that opens or closes a block
+  (`.a { b: url(a{b); } .c {}` nests `.c` in `.a`); warpdom reads the
+  `url()` as one token, as CSS does
+  ([#445](https://github.com/sonukapoor/warpdom/pull/445) review)
+- `@font-face` in jsdom 27: jsdom 27.4.0 drops every `src` descriptor in
+  a style sheet (`@font-face { src: local(x) }` is `@font-face { }`), as
+  jsdom 28 does; warpdom's 27 profile keeps it
 - at-rules in jsdom 27.1 to 28: warpdom reads at-rule names as jsdom
   does, case and all (`@MEDIA print { .a {} }` is a style rule), with
   these exceptions. `@-moz-document` is a `CSSDocumentRule` and
