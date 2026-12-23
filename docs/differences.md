@@ -353,7 +353,11 @@ Not modeled:
   (warpdom matches from 29) ([#264](https://github.com/sonukapoor/warpdom/issues/264))
 - comments in selectors ([#430](https://github.com/sonukapoor/warpdom/issues/430)):
   jsdom 29 and 30 keep a comment in a style rule's `selectorText` as
-  written (`p /* c */ a`); warpdom leaves it out (`p  a`), as jsdom 31 does
+  written (`p /* c */ a`), and so does warpdom in those profiles. jsdom
+  30.1.2 matches no element with a selector whose comment ends it or
+  touches the name after it (`b /* c */`, `p /**/a`); warpdom matches them
+  as without the comment, as 30.1.3 and 29 do. In a keyframe's selector,
+  jsdom 29 and 30 give `NaN%` (`from /* c */`); warpdom reads `0%`
 - an unclosed parenthesis in a custom property value in a style sheet
   ([#253](https://github.com/sonukapoor/warpdom/issues/253)): with
   `.a { --x: foo( } .b { color: red }`, jsdom 20 to 28 keep no rules, and
