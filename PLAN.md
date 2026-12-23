@@ -626,6 +626,20 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-23: comments in selectors in jsdom 29 and 30 (#430).**
+  Measured on 29.1.1, 30.1.2 and 30.1.3 (black box): a style rule's
+  selectorText keeps its comments as written, with the white space
+  around them (p /* c */ a, p/**/a, b /* c */); one before the selector
+  is skipped with the space before the rule; the rule matches as without
+  them. warpdom's 29/30 profiles now write the selector as written
+  (record.raw, trimmed) and match by the text without comments
+  (matchText); the selectorText setter clears it. Nested rules already
+  matched. Listed: jsdom 30.1.2 matches no element when a comment ends
+  the selector or touches the next name (30.1.3 does), and a keyframe
+  selector with a comment is NaN% in jsdom. Parse cost (65 KB sheet, the
+  30.1.3 profile, median of 5 interleaved runs, Node 22.17.1): main
+  1.265 ms, branch 1.266 ms. Next on #430: the cssText setter in 29/30,
+  then @page, then jsdom 27's @font-face src.
 - **2026-12-22: a quote never closed in a jsdom 27.1 to 28 sheet
   (#430, #441 review).** Measured on 27.4.0 and 28.1.0 (black box, the
   same in both). A quote starts a string only if a quote of its kind

@@ -1960,6 +1960,14 @@ function createRule(protos, record, sheet, parentRule) {
       if (parentRule !== null && isStyleRule(nestingContext31(parentRule))) written = nestedSelector31(written);
     }
     let selectorText = written === null ? record.selector : ruleSelector31(written);
+    // (jsdom 29 and 30 keep the comments in it as written, p /* c */ a,
+    // and match as without them; one before it is skipped with the space
+    // before the rule; black box 29.1.1 and 30.1.3, #430)
+    let matchText = written === null ? undefined : matchText31(written, selectorText);
+    if (MEDIA30.has(protos.MediaList) && !record.relative30 && record.raw?.includes('/*') === true) {
+      matchText = selectorText;
+      selectorText = record.raw.trim();
+    }
     // (jsdom 29 and 30 end a selector that ends in a hex escape with the
     // space that ends an escape, .x\31 and .x\31 { } both .x\31 with
     // it; black box 29.1.1 and 30.1.3, #393)
@@ -1979,7 +1987,7 @@ function createRule(protos, record, sheet, parentRule) {
     if (legacy && selectorText[0] === ';') selectorText = selectorText.replace(LEADING_SEMICOLONS, dropWhitespace);
     const rule = makeRule(protos, 'CSSStyleRule', sheet, parentRule, {
       selectorText,
-      matchText: written === null ? undefined : matchText31(written, selectorText),
+      matchText,
       rules: [],
       style: null,
       body: legacy ? record.body : undefined,
@@ -5194,6 +5202,8 @@ export const CSSOM_INTERFACES = [
         // black box 27.4.0, 28.1.0, #380)
         if (ACEMIR_RULES.has(s.protos.CSSRule) ? t !== '' : validSelector(t)) {
           s.selectorText = t;
+          // (the text a sheet's rule with comments matched by, jsdom 29 and 30)
+          s.matchText = undefined;
           cssomChanges.rev++;
         }
       },
