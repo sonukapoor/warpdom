@@ -626,6 +626,27 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-24: a rule's cssText setter in jsdom 29 and 30 (#430).**
+  Measured on 29.1.1, 30.1.2 and 30.1.3 (black box): assigning any rule's
+  cssText (all 16 kinds, nested ones included) converts the value as a
+  DOMString (a symbol throws `Failed to set the 'cssText' property on
+  'CSSRule': ...`, a throwing toString() throws its error), then throws
+  `TypeError: Cannot set property cssText of #<CSSStyleRuleImpl> which has
+  only a getter` (the rule's class name plus Impl), in sloppy code too;
+  the rule is unchanged. 20 to 28 and 31 do not throw; 31 converts the
+  value. Design: CSSRule's shared setter converts (29 to 31), and CSSRule's
+  compat hook gives the 29 and 30 prototypes a setter that converts, then
+  throws (named `set cssText`; the class name from the rule's prototype's
+  constructor). Listed: the setter on an object that is no rule
+  (`Illegal invocation`, jsdom's own message), the window-realm TypeError
+  for a symbol with runScripts, and V8's `[object X]` for warpdom objects
+  in its own "which has only a getter" message (jsdom 27/28's here,
+  everywhere else too: per-window constructors are unnamed functions;
+  naming them in source would cost load time, not measured yet). Window
+  creation, 30.1.3 profile, 1,000 windows, median of 5 interleaved runs
+  (Node 22.17.1): main 0.3121 ms, branch 0.2935 ms (noise). Next on #430:
+  @page margin rules, then jsdom 27's @font-face src.
+
 - **2026-12-23: comments in selectors in jsdom 29 and 30 (#430).**
   Measured on 29.1.1, 30.1.2 and 30.1.3 (black box): a style rule's
   selectorText keeps its comments as written, with the white space

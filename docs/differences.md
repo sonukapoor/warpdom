@@ -454,8 +454,14 @@ Not modeled:
   30, `deleteRule()` removes the first of duplicate keyframes; warpdom
   removes the last
 - jsdom 29 and 30 ([#148](https://github.com/sonukapoor/warpdom/issues/148)):
-  a style rule's or `@import` rule's `cssText` has only a getter, so assigning it throws in
-  strict mode; warpdom ignores the assignment. In jsdom 29.1.1, the rules
+  assigning a rule's `cssText` a symbol throws the window's `TypeError`
+  when scripts run in the window (`runScripts`), warpdom Node's, as the
+  `TypeError` for any other value is in both. Calling the setter on an
+  object that is no rule throws `'set cssText' called on an object that is
+  not a valid instance of CSSRule.` in jsdom 29 to 31, `Illegal
+  invocation` in warpdom. (In jsdom 20 to 26, `CSSRule.prototype` has no
+  `cssText`; warpdom's has its accessor, which does nothing.) In jsdom
+  29.1.1, the rules
   in an `@media` rule inserted into another grouping rule get another
   `parentStyleSheet`
 
@@ -895,6 +901,7 @@ warpdom follows the cssstyle jsdom itself installs.
 | `Reflect.set(window, name, value, receiver)` for such a member, with a receiver that can't take the property (a primitive, a frozen object) ([#146](https://github.com/sonukapoor/warpdom/issues/146)) | Throws a TypeError | Returns false |
 | `Object.seal`, `Object.freeze` and `Object.preventExtensions` of the window, jsdom 20 to 26 ([#229](https://github.com/sonukapoor/warpdom/issues/229)) | Allowed | Throw a TypeError |
 | The window's attributes outside the VM pools (`location`, `localStorage`, `screen`, `onclick`, ...; [#361](https://github.com/sonukapoor/warpdom/issues/361)) | Own properties of the window, as in jsdom. Where jsdom 20 to 30's window ignores an operation, warpdom's throws in strict code: `delete window.location` from jsdom 21 (a TypeError, as in jsdom 31), assigning an attribute that has no setter in jsdom 20 (`window.screen = x`), and reading `localStorage` on an `about:blank` window in jsdom 20 to 26 (a SecurityError) | With `runScripts` (as in Jest's and Vitest's environments), its window is a VM global, whose proxy gives `false` or `undefined` instead of throwing in those versions |
+| V8's message for assigning a member that has only a getter in strict code (`el.firstChild = x`) | `Cannot set property firstChild of [object HTMLParagraphElement] which has only a getter`: a window's constructors get their names when the window is made, and V8 writes an object with an unnamed constructor so | `... of #<HTMLParagraphElement> ...` |
 | `WebSocket` | The platform's (Node's, from Node 22), as `URL` is Node's under Vitest. Its sockets and events are Node's, not the window's: `event instanceof window.MessageEvent` and `socket instanceof window.EventTarget` are false, and its errors are Node's. Without a platform `WebSocket` the window has none | Its own |
 
 The window's `WebSocket` and the global's are the same object in Vitest

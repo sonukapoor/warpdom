@@ -4882,6 +4882,32 @@ function adjustRule(name, descriptors, variant) {
   return Object.assign(descriptors, (variant === 'cssom' ? CSSOM_SHAPE : ACEMIR_SHAPE)[name]);
 }
 
+// The text given to a rule's cssText setter, converted as WebIDL's DOMString
+// (jsdom 29 to 31).
+function ruleTextOf(v) {
+  if (typeof v === 'symbol')
+    throw new TypeError(
+      "Failed to set the 'cssText' property on 'CSSRule': The provided value is a symbol, which cannot be converted to a string.",
+    );
+  return String(v);
+}
+
+// A rule's cssText setter in jsdom 29 and 30 (black box 29.1.1, 30.1.2 and
+// 30.1.3, #430): the text converted, then a TypeError naming the rule's
+// implementation class, in strict and sloppy code alike; the rule is
+// unchanged.
+const cssTextSetter30 = Object.getOwnPropertyDescriptor(
+  {
+    set cssText(v) {
+      state(this);
+      ruleTextOf(v);
+      const name = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(this), 'constructor')?.value?.name;
+      throw new TypeError(`Cannot set property cssText of #<${name ?? 'CSSRule'}Impl> which has only a getter`);
+    },
+  },
+  'cssText',
+).set;
+
 export const CSSOM_INTERFACES = [
   {
     name: 'CSSRule',
@@ -4894,6 +4920,11 @@ export const CSSOM_INTERFACES = [
       } else if (compat.cssomShape === null) OWN_CSSOM.add(proto);
       else ACEMIR_RULES.add(proto);
       if (compat.jsdom >= 31) RULES31.add(proto);
+      else if (compat.cssomShape === null)
+        Object.defineProperty(proto, 'cssText', {
+          ...Object.getOwnPropertyDescriptor(proto, 'cssText'),
+          set: cssTextSetter30,
+        });
     },
     members: {
       ...Object.fromEntries(Object.entries(RULE_TYPES).map(([k, v]) => [k, { constant: v }])),
@@ -4933,8 +4964,12 @@ export const CSSOM_INTERFACES = [
         state(this);
         return ruleText(this);
       },
+      // (does nothing with the text, as the spec says: jsdom 31, which
+      // converts it first; 29 and 30 throw, cssTextSetter30)
       set cssText(v) {
-        state(this);
+        // (not converted before 29: 27.1 to 28's ignores it, black box
+        // 27.4.0 and 28.1.0; #449 review)
+        if (OWN_CSSOM.has(state(this).protos.CSSRule)) ruleTextOf(v);
       },
       get parentRule() {
         return state(this).parentRule;
