@@ -4967,8 +4967,9 @@ export const CSSOM_INTERFACES = [
       // (does nothing with the text, as the spec says: jsdom 31, which
       // converts it first; 29 and 30 throw, cssTextSetter30)
       set cssText(v) {
-        state(this);
-        ruleTextOf(v);
+        // (not converted before 29: 27.1 to 28's ignores it, black box
+        // 27.4.0 and 28.1.0; #449 review)
+        if (OWN_CSSOM.has(state(this).protos.CSSRule)) ruleTextOf(v);
       },
       get parentRule() {
         return state(this).parentRule;

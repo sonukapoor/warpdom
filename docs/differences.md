@@ -459,7 +459,9 @@ Not modeled:
   `TypeError` for any other value is in both. Calling the setter on an
   object that is no rule throws `'set cssText' called on an object that is
   not a valid instance of CSSRule.` in jsdom 29 to 31, `Illegal
-  invocation` in warpdom. In jsdom 29.1.1, the rules
+  invocation` in warpdom. (In jsdom 20 to 26, `CSSRule.prototype` has no
+  `cssText`; warpdom's has its accessor, which does nothing.) In jsdom
+  29.1.1, the rules
   in an `@media` rule inserted into another grouping rule get another
   `parentStyleSheet`
 

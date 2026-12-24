@@ -83,3 +83,27 @@ for (const jsdom of [29, 30, 31]) {
     { jsdom },
   );
 }
+
+// CSSRule.prototype's own setter, called on a rule: jsdom 27.1 to 28's
+// ignores the value without converting it (#449 review).
+for (const jsdom of [27, 28, 29, 31]) {
+  parity(
+    `CSSRule.prototype's cssText setter called on a rule (jsdom ${jsdom})`,
+    (w) => {
+      const sheet = sheetOf(w, 'p { top: 0 } @media print { p { top: 0 } }');
+      const { set } = Object.getOwnPropertyDescriptor(w.CSSRule.prototype, 'cssText');
+      const thrower = {
+        toString() {
+          throw new Error('from toString');
+        },
+      };
+      return [
+        attempt(() => set.call(sheet.cssRules[0], Symbol('s'))),
+        attempt(() => set.call(sheet.cssRules[1], thrower)),
+        attempt(() => set.call(sheet.cssRules[0], 'q { left: 1px }')),
+        sheet.cssRules[0].cssText,
+      ];
+    },
+    { jsdom },
+  );
+}
