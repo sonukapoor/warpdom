@@ -626,6 +626,34 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-25: @page in jsdom 27.1 to 30 (#430).** Measured on 27.4.0,
+  28.1.0, 29.1.1, 30.1.2 and 30.1.3 (black box): an @page block holds the
+  declarations a style rule's would (color, top, background and custom
+  properties kept; size, bleed, page-orientation and unknown names
+  dropped), its margin rules (@top-left { ... }, any case) are dropped
+  with the declarations before and after them kept, cssRules is empty,
+  and insertRule() of such a rule is the same; jsdom 31 has page
+  descriptors and margin rules (already modeled). Design: pageRule skips
+  margin rules and reads the declarations as a style rule's
+  (sheetContext) when the profile is neither 31 nor before 27.1 (whose
+  path, page mode with lastWins, is unchanged): in 27.1 to 28 a style
+  rule's prototype, in 29 and 30 CSSStyleDeclaration itself, without the
+  named properties (style.color undefined, as jsdom's). cssom.test.js's
+  old @page test, which pinned warpdom's own descriptors in the default
+  profile, now checks jsdom 30's shape there and the descriptors and
+  margin rules on the 31 profile. Listed: 27.1 to 28's "Could not parse
+  CSS stylesheet" for a ; after a margin rule, 27.1 to 28 dropping marks
+  in any block (warpdom keeps it: their property table), 27.1 to 28's
+  style.parentRule (undefined in 27, null in 28, for any rule in a sheet),
+  and 29/30's @font-face block (a CSSStyleDeclaration there,
+  CSSStyleProperties in warpdom). Seen, not changed: warpdom 31's @page
+  style.cssFloat is '' (jsdom 31: undefined). The old entry's
+  "margin-top empty under margin" no longer holds (1px in both). Not a
+  hot path (only @page rules take it). docs/road-to-1.0.md criterion 6
+  now names 0.3.0 (one minor left, on or after 2027-01-19). Next: jsdom
+  31.1.0 to 31.3.0 against the 31.0.1 profile, then a fresh WPT run for
+  domparity #6, then jsdom 27's @font-face src (#430).
+
 - **2026-12-24: a rule's cssText setter in jsdom 29 and 30 (#430).**
   Measured on 29.1.1, 30.1.2 and 30.1.3 (black box): assigning any rule's
   cssText (all 16 kinds, nested ones included) converts the value as a

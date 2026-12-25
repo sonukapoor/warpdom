@@ -1633,6 +1633,10 @@ function atRuleStart(text, from, escapedName) {
 function pageRule(protos, selector, body, sheet, parentRule) {
   const rule = makeRule(protos, 'CSSPageRule', sheet, parentRule, { selectorText: selector, rules: [] });
   const spec31 = RULES31.has(protos.CSSRule);
+  // jsdom 27.1 to 30 (black box 27.4.0 to 30.1.3, #430): a style rule's
+  // declarations, properties and not the page descriptors, and no margin
+  // rules (dropped, the declarations around them kept).
+  const own30 = !spec31 && !legacyRules(protos);
   let declarations = '';
   let i = 0;
   while (i < body.length) {
@@ -1652,7 +1656,7 @@ function pageRule(protos, selector, body, sheet, parentRule) {
       .slice(at + 1, end)
       .trim()
       .toLowerCase();
-    if (MARGINS.has(name)) {
+    if (MARGINS.has(name) && !own30) {
       const margin = makeRule(protos, 'CSSMarginRule', sheet, rule, { name });
       // (jsdom 31: CSSMarginDescriptors, css.js setDescriptorsMode)
       const proto = spec31 ? protos.CSSMarginDescriptors : protos.CSSStyleProperties;
@@ -1663,12 +1667,17 @@ function pageRule(protos, selector, body, sheet, parentRule) {
   }
   // (jsdom 31: a style rule's declarations of the page context's
   // properties and the page descriptors, css.js setDescriptorsMode)
-  rule[S].style = spec31
-    ? declarationBlock(protos.CSSPageDescriptors, declarations, rule)
-    : declarationBlock(protos.CSSPageDescriptors, declarations, rule, 'page', 'sheet', {
-        lastWins: legacyRules(protos),
-        styleProto: protos.CSSStyleProperties,
-      });
+  if (spec31) rule[S].style = declarationBlock(protos.CSSPageDescriptors, declarations, rule);
+  else if (own30) {
+    // (29 and 30: a CSSStyleDeclaration, whose properties have no named
+    // attributes, style.color undefined; 27.1 to 28: a style rule's)
+    const proto = OWN_CSSOM.has(protos.CSSRule) ? protos.CSSStyleDeclaration : protos.CSSStyleProperties;
+    rule[S].style = declarationBlock(proto, declarations, rule, undefined, sheetContext(protos));
+  } else
+    rule[S].style = declarationBlock(protos.CSSPageDescriptors, declarations, rule, 'page', 'sheet', {
+      lastWins: true,
+      styleProto: protos.CSSStyleProperties,
+    });
   return rule;
 }
 
