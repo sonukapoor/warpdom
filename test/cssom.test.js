@@ -374,39 +374,47 @@ parity("a style element's sheet is replaced when its children change", (w) => {
   return out;
 });
 
-// jsdom 30 has no CSSPageDescriptors or CSSMarginRule, drops descriptors
-// that are not properties (size) and keeps invalid page selectors.
-test('@page rules: selectors, descriptors and margin rules (CSSOM)', () => {
-  // CSSPageDescriptors and CSSMarginRule: globals no jsdom has (#208).
+// jsdom 30 has no CSSPageDescriptors or CSSMarginRule: an @page block holds
+// a style rule's declarations (size dropped, float kept) in a
+// CSSStyleDeclaration, and its margin
+// rules are dropped (#430); it keeps invalid page selectors.
+test('@page rules: selectors, declarations and margin rules (CSSOM)', () => {
   // (selectors as jsdom 30 takes them: as written, not checked; #372)
   const w = createWindow({ beyondJsdom: true });
-  const sheet = sheetOf(
-    w,
-    '@page :FIRST { margin: 1in 2in; size: a4 landscape; float: left; @top-left { color: red } } @page foo :left {}',
-  );
+  const css =
+    '@page :FIRST { margin: 1in 2in; size: a4 landscape; float: left; @top-left { color: red } } @page foo :left {}';
+  const sheet = sheetOf(w, css);
   assert.deepEqual(
     [...sheet.cssRules].map((r) => r.selectorText),
     [':FIRST', 'foo :left'],
   );
   const page = sheet.cssRules[0];
   assert.ok(page instanceof w.CSSGroupingRule);
-  assert.equal(page.style.constructor, w.CSSPageDescriptors);
-  assert.equal(page.style.size, 'a4 landscape');
-  assert.equal(page.style.marginLeft, '2in');
-  assert.equal(page.style.cssFloat, undefined);
-  assert.equal(page.cssText, '@page :FIRST { margin: 1in 2in; size: a4 landscape; @top-left { color: red; } }');
-  const margin = page.cssRules[0];
-  assert.ok(margin instanceof w.CSSMarginRule);
-  assert.deepEqual([margin.name, margin.type, margin.parentRule, margin.style.color], ['top-left', 9, page, 'red']);
-  page.style.pageOrientation = 'rotate-left';
-  page.style.size = 'notasize';
-  assert.equal(page.style.getPropertyValue('page-orientation'), 'rotate-left');
-  assert.equal(page.style.size, 'a4 landscape');
+  // (a CSSStyleDeclaration without named properties, as jsdom 30's)
+  assert.equal(page.style.constructor, w.CSSStyleDeclaration);
+  assert.deepEqual([page.style.size, page.style.marginLeft, page.style.cssFloat], [undefined, undefined, undefined]);
+  assert.deepEqual([page.style.getPropertyValue('margin-left'), page.style.getPropertyValue('float')], ['2in', 'left']);
+  assert.equal(page.cssText, '@page :FIRST { margin: 1in 2in; float: left; }');
+  assert.equal(page.cssRules.length, 0);
   // (the setter checks it, as jsdom 30's does)
   page.selectorText = 'named :first';
   assert.equal(page.selectorText, ':FIRST');
   page.selectorText = 'named:First';
   assert.equal(page.selectorText, 'named:first');
+
+  // jsdom 31: page descriptors and margin rules.
+  const w31 = createWindow({ jsdom: '31.0.1' });
+  const page31 = sheetOf(w31, css).cssRules[0];
+  assert.equal(page31.style.constructor, w31.CSSPageDescriptors);
+  assert.deepEqual([page31.style.size, page31.style.marginLeft], ['a4 landscape', '2in']);
+  assert.equal(page31.cssText, '@page :first { margin: 1in 2in; size: a4 landscape; @top-left { color: red; } }');
+  const margin = page31.cssRules[0];
+  assert.ok(margin instanceof w31.CSSMarginRule);
+  assert.deepEqual([margin.name, margin.type, margin.parentRule, margin.style.color], ['top-left', 9, page31, 'red']);
+  page31.style.pageOrientation = 'rotate-left';
+  page31.style.size = 'notasize';
+  assert.equal(page31.style.getPropertyValue('page-orientation'), 'rotate-left');
+  assert.equal(page31.style.size, 'a4 landscape');
 });
 
 test('CSSOM attributes with [PutForwards]', () => {

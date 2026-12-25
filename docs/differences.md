@@ -712,9 +712,19 @@ Not modeled:
   properties in 28 and 29); from 28 two strings in `voice-family`. jsdom
   28 and 30 reject a `content` of a lone `counter(a)`, `counters(a, ".")`
   or `attr(x)`. warpdom keeps all of these
-- `@page` ([#265](https://github.com/sonukapoor/warpdom/issues/265)): jsdom 27.1 and later drop `page-orientation` and
-  `size`, and leave `margin-top` empty under a `margin` shorthand (27.0.1
-  keeps them, in a `CSSStyleRule`). jsdom 26.1.0 to 27.0.1 keep each
+- `@page` ([#265](https://github.com/sonukapoor/warpdom/issues/265), [#430](https://github.com/sonukapoor/warpdom/issues/430)): in jsdom 27.1 to 30 its block holds a
+  style rule's declarations (properties, not the page descriptors: `size`,
+  `bleed` and `page-orientation` are dropped) and margin rules
+  (`@top-left { ... }`) are dropped, as warpdom does in those profiles
+  (27.0.1 keeps the descriptors, in a `CSSStyleRule`). Not modeled: jsdom
+  27.1 to 28 report "Could not parse CSS stylesheet" for a `;` after a
+  margin rule (the rules are kept) and drop `marks` in any block, where
+  warpdom keeps it; in jsdom 29 and 30 the block of an `@page` or
+  `@font-face` rule is a `CSSStyleDeclaration` without named properties
+  (`style.color` is undefined), as warpdom's `@page` block, but warpdom's
+  `@font-face` block is a `CSSStyleProperties`; in jsdom 27.1 to 28 the
+  `style.parentRule` of a rule in a sheet is `undefined` (27) or `null`
+  (28), warpdom's the rule. jsdom 26.1.0 to 27.0.1 keep each
   descriptor under its name as written (`margin-top: 1px !important;
   MARGIN-TOP: 2px !important` serializes both, and `margin-top` is 1px),
   and from 28.1.0 setting the rule's `style.cssText` to `Margin-Top: 1px
