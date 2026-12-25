@@ -638,7 +638,9 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   (sheetContext) when the profile is neither 31 nor before 27.1 (whose
   path, page mode with lastWins, is unchanged): in 27.1 to 28 a style
   rule's prototype, in 29 and 30 CSSStyleDeclaration itself, without the
-  named properties (style.color undefined, as jsdom's). cssom.test.js's
+  named properties (style.color undefined, as jsdom's): made as a style
+  rule's block, which keeps the version's rules (var() !important dropped
+  in 29, kept in 30; #450 review), then given that prototype. cssom.test.js's
   old @page test, which pinned warpdom's own descriptors in the default
   profile, now checks jsdom 30's shape there and the descriptors and
   margin rules on the 31 profile. Listed: 27.1 to 28's "Could not parse

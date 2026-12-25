@@ -1669,10 +1669,13 @@ function pageRule(protos, selector, body, sheet, parentRule) {
   // properties and the page descriptors, css.js setDescriptorsMode)
   if (spec31) rule[S].style = declarationBlock(protos.CSSPageDescriptors, declarations, rule);
   else if (own30) {
+    const style = declarationBlock(protos.CSSStyleProperties, declarations, rule, undefined, sheetContext(protos));
     // (29 and 30: a CSSStyleDeclaration, whose properties have no named
-    // attributes, style.color undefined; 27.1 to 28: a style rule's)
-    const proto = OWN_CSSOM.has(protos.CSSRule) ? protos.CSSStyleDeclaration : protos.CSSStyleProperties;
-    rule[S].style = declarationBlock(proto, declarations, rule, undefined, sheetContext(protos));
+    // attributes, style.color undefined; read with a style rule's surface,
+    // which keeps the version's rules, var() !important in 29; #450
+    // review. 27.1 to 28: a style rule's)
+    if (OWN_CSSOM.has(protos.CSSRule)) Object.setPrototypeOf(style, protos.CSSStyleDeclaration);
+    rule[S].style = style;
   } else
     rule[S].style = declarationBlock(protos.CSSPageDescriptors, declarations, rule, 'page', 'sheet', {
       lastWins: true,

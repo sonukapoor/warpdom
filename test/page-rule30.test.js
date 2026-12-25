@@ -17,6 +17,9 @@ const PAGES = [
   '@page { size: a4; margin: 0; @top-left { color: blue } }',
   '@page { top: 0; font-size: 10px; display: none; --x: 1; content: "x" }',
   '@page { size: a4; bleed: 1cm; page-orientation: upright; bogus: 1 }',
+  // (!important on a var() value: dropped in 27.1 to 29, kept in 30, as
+  // in a style rule; #450 review)
+  '@page { color: var(--c) !important; top: 1px !important; --c: red !important }',
 ];
 // (not in jsdom 27.1 to 28, which also report "Could not parse CSS
 // stylesheet" for a ; after a margin rule, and drop marks in any block,
@@ -37,7 +40,8 @@ for (const jsdom of [27, 28, 29, 30, '30.1.3', 31]) {
       [...PAGES, ...(jsdom === 27 || jsdom === 28 ? [] : PAGES30)].map((css) => {
         const rule = sheetOf(w, `${css} p { top: 0 }`).cssRules[0];
         const { style } = rule;
-        return [css, rule.cssText, style.getPropertyValue('color'), style.color, style.size, rule.cssRules?.length];
+        const color = [style.getPropertyValue('color'), style.getPropertyPriority('color'), style.color];
+        return [css, rule.cssText, ...color, style.size, rule.cssRules?.length];
       }),
     { jsdom },
   );
