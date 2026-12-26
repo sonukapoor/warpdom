@@ -17,7 +17,7 @@
 // 0; the issues are the signal. A failed DOMParity pass exits 1 after the
 // report.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -51,6 +51,8 @@ const major = (version) => Number.parseInt(version, 10);
 const STYLE_CHECK_RANGE = '30';
 function styleCheck(range) {
   const dir = join(cache, `jsdom-${range}`);
+  // A fresh install each run, so the CSS dependencies resolve again (#451 review).
+  rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'package.json'), '{"private":true}');
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent', `jsdom@${range}`], {
