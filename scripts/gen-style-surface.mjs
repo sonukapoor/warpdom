@@ -168,14 +168,15 @@ const measure = (dir) =>
     }),
   );
 
-function install(cache, jsdom, cssstyle) {
-  const dir = join(cache, `jsdom${jsdom}${cssstyle ? `-cssstyle${cssstyle}` : ''}`);
+function install(cache, jsdom, cssstyle, pins = null) {
+  const dir = join(cache, `jsdom${jsdom}${cssstyle ? `-cssstyle${cssstyle}` : ''}${pins ? '-pinned' : ''}`);
   if (!existsSync(join(dir, 'node_modules/jsdom'))) {
     mkdirSync(dir, { recursive: true });
+    const overrides = { ...(cssstyle && { cssstyle }), ...pins };
     const pkg = {
       private: true,
       dependencies: { jsdom, ...(cssstyle && { cssstyle }) },
-      ...(cssstyle && { overrides: { cssstyle } }),
+      ...(Object.keys(overrides).length > 0 && { overrides }),
     };
     writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
     execFileSync('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--silent'], {
@@ -184,6 +185,19 @@ function install(cache, jsdom, cssstyle) {
     });
   }
   return dir;
+}
+
+// The base's CSS dependencies, pinned to the versions the repository's
+// jsdom30 install has (package-lock.json): a release in their ranges then
+// shows up as a difference in a fresh install, not in both (#451 review).
+function basePins() {
+  const jsdomRequire = createRequire(join(root, 'node_modules/jsdom30/package.json'));
+  const { dependencies } = jsdomRequire('./package.json');
+  return Object.fromEntries(
+    Object.keys(dependencies)
+      .filter((name) => name.includes('css'))
+      .map((name) => [name, jsdomRequire(`${name}/package.json`).version]),
+  );
 }
 
 // A profile's data next to jsdom 30.1's (see the top of the file).
@@ -232,7 +246,8 @@ async function main(args) {
   const option = (name) => (args.includes(name) ? args.slice(args.indexOf(name) + 1) : null);
   const cache = option('--cache')?.[0] ?? join(tmpdir(), 'warpdom-style-surface');
   const check = option('--check');
-  const base = measure(install(cache, ...COMBOS.base[0]));
+  const [baseJsdom] = COMBOS.base[0];
+  const base = measure(install(cache, baseJsdom, undefined, basePins()));
   const { STYLE_ACCESSORS } = await import(pathToFileURL(join(root, 'src/css-properties.js')));
   if (!same([...base.names].sort(), [...STYLE_ACCESSORS].sort()))
     throw new Error("jsdom 30's accessor names are not STYLE_ACCESSORS");
