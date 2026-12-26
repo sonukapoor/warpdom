@@ -1,9 +1,9 @@
 // Watches the releases warpdom follows and reports what needs a look:
 // - jsdom: a release newer than NEWEST_MODELED_JSDOM (a new profile may be
 //   needed), and, every run, the inline style surface of a fresh
-//   `npm install jsdom@latest` against the default profile
-//   (scripts/gen-style-surface.mjs --check), which also catches a new
-//   cssstyle release that jsdom's dependency range takes in;
+//   `npm install jsdom@30` against the default profile
+//   (scripts/gen-style-surface.mjs --check), which catches a new release
+//   of a CSS dependency that jsdom 30's ranges take in;
 // - vitest and jest: a major release newer than the ones warpdom is tested
 //   with (the workflow then runs npm test with the newest Vitest).
 // - DOMParity (with --gap-issues): the web APIs jsdom has and warpdom lacks,
@@ -41,13 +41,19 @@ async function latest(name) {
 
 const major = (version) => Number.parseInt(version, 10);
 
-// The inline style surface of a fresh jsdom@<version> install against the
+// The inline style surface of a fresh jsdom@<range> install against the
 // default profile: 'drops: same, writes: same, lacks: same' when it matches.
-function styleCheck(version) {
-  const dir = join(cache, `jsdom-${version}`);
+// The range is jsdom 30, whose 30.1 surface the script compares with: a
+// release in its CSS dependencies' ranges (css-tree, @asamuzakjp/css-color)
+// changes what projects on jsdom 30 get. jsdom 31's own CSS code, which its
+// profile models, is not a surface the script can compare (it throws there:
+// -webkit-user-select serializes as user-select).
+const STYLE_CHECK_RANGE = '30';
+function styleCheck(range) {
+  const dir = join(cache, `jsdom-${range}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'package.json'), '{"private":true}');
-  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent', `jsdom@${version}`], {
+  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent', `jsdom@${range}`], {
     cwd: dir,
     stdio: 'inherit',
   });
@@ -56,13 +62,14 @@ function styleCheck(version) {
     [join(root, 'scripts/gen-style-surface.mjs'), '--check', dir, 'base', '--cache', join(cache, 'surface')],
     { cwd: root, encoding: 'utf8' },
   );
+  const jsdomRequire = createRequire(join(dir, 'node_modules/jsdom/package.json'));
   let cssstyle;
   try {
-    cssstyle = createRequire(join(dir, 'node_modules/jsdom/package.json'))('cssstyle/package.json').version;
+    cssstyle = jsdomRequire('cssstyle/package.json').version;
   } catch {
     /* not found */
   }
-  return { result: out.trim().split('\n').at(-1), cssstyle };
+  return { result: out.trim().split('\n').at(-1), version: jsdomRequire('./package.json').version, cssstyle };
 }
 
 const findings = [];
@@ -77,15 +84,23 @@ if (newerJsdomWarning(jsdom) !== null) {
   });
 }
 
-const style = styleCheck(jsdom);
-lines.push(
-  `- style surface of jsdom@${jsdom} (cssstyle ${style.cssstyle ?? 'none'}) against the default profile: ${style.result}`,
-);
-if (style.result.includes('DIFFERENT')) {
-  findings.push({
-    title: `Upstream: inline style surface of jsdom ${jsdom} with cssstyle ${style.cssstyle ?? 'none'} differs from warpdom's default profile`,
-    body: `A fresh \`npm install jsdom@${jsdom}\` (cssstyle ${style.cssstyle ?? 'none'}) measured with \`node scripts/gen-style-surface.mjs --check <dir> base\`: ${style.result}.\n\nProjects that install this combination can see element.style results that differ from warpdom. To do: add the combination to COMBOS in scripts/gen-style-surface.mjs, regenerate src/style-surface.js, and give it a profile key if needed.`,
-  });
+// A failed check is reported and makes the run fail, after the other
+// findings have their issues (it stopped the run from 2026-11-16 to
+// 2026-12-21, so jsdom 31.1.0 to 31.3.0 got none).
+try {
+  const style = styleCheck(STYLE_CHECK_RANGE);
+  lines.push(
+    `- style surface of jsdom@${style.version} (cssstyle ${style.cssstyle ?? 'none'}) against the default profile: ${style.result}`,
+  );
+  if (style.result.includes('DIFFERENT')) {
+    findings.push({
+      title: `Upstream: inline style surface of jsdom ${style.version} with cssstyle ${style.cssstyle ?? 'none'} differs from warpdom's default profile`,
+      body: `A fresh \`npm install jsdom@${STYLE_CHECK_RANGE}\` (jsdom ${style.version}, cssstyle ${style.cssstyle ?? 'none'}) measured with \`node scripts/gen-style-surface.mjs --check <dir> base\`: ${style.result}.\n\nProjects that install this combination can see element.style results that differ from warpdom. To do: add the combination to COMBOS in scripts/gen-style-surface.mjs, regenerate src/style-surface.js, and give it a profile key if needed.`,
+    });
+  }
+} catch (error) {
+  lines.push(`- style surface of jsdom@${STYLE_CHECK_RANGE}: failed: ${error.message.split('\n')[0]}`);
+  process.exitCode = 1;
 }
 
 for (const name of ['vitest', 'jest']) {

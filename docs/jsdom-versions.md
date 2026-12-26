@@ -21,6 +21,70 @@ abs(-0.5)` computes as `0.5` in jsdom 31, `calc(0.5)` in warpdom).
 Deliberate differences from jsdom are in
 [differences.md](differences.md).
 
+## jsdom 31.1.0 to 31.3.0
+
+With jsdom 31.1.0, 31.2.0 or 31.3.0 installed, tests get 31.0.1's
+behavior. Measured black box on 31.3.0 against 31.0.1, these changes
+from their release notes are not modeled yet:
+
+- New interfaces: `matchMedia()`, `MediaQueryList` and
+  `MediaQueryListEvent` (warpdom has `matchMedia()` with `modernApis`),
+  `DOMMatrix`, `DOMMatrixReadOnly`, `DOMPoint`, `DOMPointReadOnly`,
+  `WebKitCSSMatrix`, `DOMQuad` and `DOMRectList` (`getClientRects()`
+  returns one; warpdom returns an empty array), the `ToggleEvent`
+  global, and an element's `setPointerCapture()`,
+  `releasePointerCapture()` and `hasPointerCapture()`.
+- `window.screen` is 1024 × 768 (warpdom: 0 × 0), and an iframe's
+  `innerWidth`, `innerHeight` and media queries use its content box
+  (`width: 200px; height: 100px` gives 200 × 100; warpdom: 1024 × 768).
+- A removed iframe's window has a `null` `parent` and `frameElement`. An
+  `about:blank` frame with a query or fragment takes its parent's base
+  URL and origin. `document.cloneNode()` keeps a `<base>` element's URL.
+- XPath (31.3.0): no `XPathException` global; an unknown function
+  throws a `SyntaxError` (31.0.1: an `XPathException`) and an unresolved
+  prefix a `NamespaceError` (31.0.1: none), as warpdom already does but
+  with other messages; an iterator becomes invalid after a text node
+  changes; and names in an XML document are case-sensitive
+  (`count(//a)` over `<a/><A/>` is 1; warpdom: 2).
+- Forms: `:user-invalid` and `:user-valid` apply after a submit button
+  is activated or `requestSubmit()` is called; a click on a
+  non-interactive descendant of a `<label>` (`<span tabindex="-1">`)
+  activates its control; removing `multiple` keeps the first selected
+  option; `option.text` skips text inside an `<img>`; and
+  `select.length` ignores sizes past 100,000.
+- `<details name="">` accordions (31.2.0): opening one closes the
+  others in its group.
+- `img.width` and `img.height` read the leading integer (`width="10px"`
+  is 10) and give 0 for a negative value.
+- `normalize()` of an already normalized subtree makes no mutation
+  record.
+- Named character references (`&ouml;`) in an XML document with an
+  XHTML doctype.
+- CSS: a repeated `!important` no longer overrides an earlier valid
+  declaration (`color: red !important; color: blue !important
+  !important` keeps red); `line-clamp: 3 auto`; the `corner` longhands
+  write the shape first (`bevel 10px`); `log()` with a base of 1 or 0
+  is `NaN`; an empty `ident("")` takes the `var()` fallback; and an
+  `@font-face` `src` keeps its valid sources when another has a
+  misplaced `!important`.
+
+warpdom already behaves as 31.3.0 in every jsdom 31 profile in these:
+`details.name`, `new XPathResult()` and `new XPathExpression()` throwing
+"Illegal constructor", `evaluate()` without a result type, absolute
+XPath paths in a detached tree, `name()` and `local-name()` without
+arguments, several predicates, `createNSResolver()`, a one-value
+`min-size`, `-webkit-line-clamp: none`, an event handler set again
+running after the listeners added before, `normalize()` keeping range
+boundaries, and a `NodeIterator` whose current node is removed.
+
+Not compared: the cookie rules (they depend on the tough-cookie version
+npm installs: a fresh install of 31.0.1 rejects a `__host-` cookie
+without `Path=/` as 31.3.0 does), the performance changes, and the
+fixes for iframe `close()`, `prefers-color-scheme` in nested frames,
+stylesheet `charset`, `dir="auto"` with Unicode 18,
+`toTemporalInstant()`, the `URLSearchParams` iterator and the
+`MutationObserver` order after unobserved changes.
+
 ## APIs that appear in a later jsdom
 
 Interfaces and members jsdom added along the way exist from that version
