@@ -626,6 +626,33 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-26: jsdom 31.1.0 to 31.3.0 measured, listed, not modeled
+  yet; upstream-watch fixed.** 31.1.0 (2026-12-10), 31.2.0 and 31.3.0
+  (12-13) probed black box on a fresh install against 31.0.1 and
+  warpdom's 31.0.1 profile, item by item from their release notes (about
+  70 probes). 31.1.0 is a large minor: matchMedia, DOMMatrix and friends,
+  DOMQuad/DOMRectList, ToggleEvent, pointer capture, a 1024x768 screen,
+  iframe viewports from the content box, form and select fixes, CSS
+  value fixes; 31.3.0 reworks XPath. About 25 are not modeled, about 12
+  already behave as 31.3.0 in warpdom (jsdom fixes that warpdom had
+  from the specs). Decision: no 31.3 profile now. The items are listed in
+  docs/jsdom-versions.md ("jsdom 31.1.0 to 31.3.0"), NEWEST_MODELED_JSDOM
+  stays 31.0.1, and 1.0 claims 20.0.3 to 31.0.1 as planned; a 31.3
+  profile comes in pieces after 1.0 (matchMedia first: warpdom has one
+  under modernApis). The weekly upstream-watch job had failed every run
+  since 2026-11-16, before opening its issues: the style surface check
+  installed jsdom@latest, and gen-style-surface.mjs throws on jsdom 31
+  (-webkit-user-select serializes as user-select), so no issue said
+  31.1.0 was out. It now checks jsdom@30 (the base the script compares
+  with; 30.1.3 is the same surface), and a failed check is reported and
+  fails the run after the issues are opened; the target is installed fresh each run, and the base (jsdom 30.1.2) has its CSS dependencies pinned to the repository's jsdom30 install, so drift in their ranges shows as a difference (#451 review; src/style-surface.js regenerates unchanged). Found on the way, also not changed: a full gen-style-surface.mjs run ends with its own check failing ("cssstyle2: writes", the runtime's reading of the data against what it measured; the same on main). In jsdom 28
+  to 31 disabling the selected first option of
+  a single select keeps selectedIndex 0, warpdom moves it to 1 (next
+  fix); a cookie difference against the repo's jsdom31 install is
+  tough-cookie's (a fresh 31.0.1 install resolves 6.1.1). Next: that
+  select fix, then the fresh WPT run for domparity #6, then jsdom 27's
+  @font-face src (#430).
+
 - **2026-12-25: @page in jsdom 27.1 to 30 (#430).** Measured on 27.4.0,
   28.1.0, 29.1.1, 30.1.2 and 30.1.3 (black box): an @page block holds the
   declarations a style rule's would (color, top, background and custom

@@ -1,6 +1,6 @@
 # Weekly check of the releases warpdom follows (scripts/upstream-watch.mjs):
 # a jsdom newer than the newest modeled one, the inline style surface of a
-# fresh jsdom@latest install against the default profile, and Vitest or Jest
+# fresh jsdom@30 install against the default profile, and Vitest or Jest
 # majors newer than the tested ones. Each finding opens one issue. With
 # --gap-issues it also turns DOMParity's data into issues: one per interface
 # jsdom has and warpdom lacks (labels parity, missing-api, at most 15 per
