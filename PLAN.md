@@ -645,8 +645,8 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   (-webkit-user-select serializes as user-select), so no issue said
   31.1.0 was out. It now checks jsdom@30 (the base the script compares
   with; 30.1.3 is the same surface), and a failed check is reported and
-  fails the run after the issues are opened; the target is installed fresh each run, and the base (jsdom 30.1.2) has its CSS dependencies pinned to the repository's jsdom30 install, so drift in their ranges shows as a difference (#451 review; src/style-surface.js regenerates unchanged). Found on the way, also not changed: a full gen-style-surface.mjs run ends with its own check failing ("cssstyle2: writes", the runtime's reading of the data against what it measured; the same on main). And, not
-  changed here: in jsdom 28 to 31 disabling the selected first option of
+  fails the run after the issues are opened; the target is installed fresh each run, and the base (jsdom 30.1.2) has its CSS dependencies pinned to the repository's jsdom30 install, so drift in their ranges shows as a difference (#451 review; src/style-surface.js regenerates unchanged). Found on the way, also not changed: a full gen-style-surface.mjs run ends with its own check failing ("cssstyle2: writes", the runtime's reading of the data against what it measured; the same on main). In jsdom 28
+  to 31 disabling the selected first option of
   a single select keeps selectedIndex 0, warpdom moves it to 1 (next
   fix); a cookie difference against the repo's jsdom31 install is
   tough-cookie's (a fresh 31.0.1 install resolves 6.1.1). Next: that
