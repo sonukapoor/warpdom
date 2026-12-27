@@ -159,6 +159,48 @@ parity('select: options, selectedness, selectedIndex, value', (w) => {
   return out;
 });
 
+// The selectedness setting algorithm ran when the options were inserted:
+// a disabled attribute changed before anything reads the select does not
+// pick another option (jsdom 31.1 reruns it then; not modeled).
+function selectDisabledChanges(w) {
+  const d = w.document;
+  const out = [];
+  const select = (markup) => {
+    d.body.innerHTML = `<select>${markup}</select>`;
+    return d.body.firstChild;
+  };
+  let s = select('<option>a</option><option>b</option>');
+  s.options[0].disabled = true;
+  out.push(s.selectedIndex, s.value);
+  s = select('<optgroup><option>a</option></optgroup><option>b</option>');
+  s.firstChild.disabled = true;
+  out.push(s.selectedIndex);
+  s = select('<option disabled>a</option><option>b</option>');
+  s.options[0].disabled = false;
+  out.push(s.selectedIndex);
+  s = select('<optgroup disabled><option>a</option></optgroup><option>b</option>');
+  s.firstChild.removeAttribute('disabled');
+  out.push(s.selectedIndex);
+  s = select('<option>a</option><option>b</option>');
+  s.options[0].setAttribute('disabled', '');
+  s.options[0].remove();
+  out.push(s.selectedIndex);
+  s = select('<option>a</option><option>b</option>');
+  s.options[0].disabled = true;
+  s.options[0].disabled = false;
+  s.options[1].disabled = true;
+  out.push(s.selectedIndex);
+  const created = d.createElement('select');
+  const a = new w.Option('a');
+  const b = new w.Option('b');
+  created.append(a, b);
+  a.disabled = true;
+  out.push(created.selectedIndex);
+  return out;
+}
+for (const jsdom of [31, 30, 28, 25, 20])
+  parity(`select: a disabled change before the first read (jsdom ${jsdom})`, selectDisabledChanges, { jsdom });
+
 parity('textarea value and default value', (w) => {
   const d = html(w, '<textarea id="t">line1\r\nline2</textarea>');
   const t = d.getElementById('t');

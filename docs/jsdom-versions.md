@@ -50,7 +50,9 @@ from their release notes are not modeled yet:
   is activated or `requestSubmit()` is called; a click on a
   non-interactive descendant of a `<label>` (`<span tabindex="-1">`)
   activates its control; removing `multiple` keeps the first selected
-  option; `option.text` skips text inside an `<img>`; and
+  option; an option or optgroup becoming enabled or disabled reruns the
+  selectedness setting algorithm (an all-disabled select whose option is
+  enabled selects it); `option.text` skips text inside an `<img>`; and
   `select.length` ignores sizes past 100,000.
 - `<details name="">` accordions (31.2.0): opening one closes the
   others in its group.
