@@ -510,6 +510,8 @@ function changed(parent, root) {
   const doc = ps.type === DOCUMENT_NODE ? parent : ps.doc;
   const ds = doc[S];
   ds.treeRev = (ds.treeRev ?? 0) + 1;
+  // (insertions and removals only, not attribute changes: forms.js's list of options)
+  ds.childRev = (ds.childRev ?? 0) + 1;
   if (tracking.detached) keptRefresh(ds, parent, root);
 }
 

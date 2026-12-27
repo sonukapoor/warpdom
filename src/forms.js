@@ -797,22 +797,33 @@ function wrappedValue(el) {
 const SKIP_SUBTREE = new Set(['select', 'hr', 'option', 'datalist']);
 
 // The list of options: option descendants, not inside another select, hr,
-// option, datalist or a nested optgroup. Cached until the document changes.
+// option, datalist or a nested optgroup. Cached until a node is inserted or
+// removed in the document (childRev: attribute changes leave the list as it
+// is, so a settled select stays settled; #468 review).
 function listOfOptions(select) {
-  return cached(select, 'optionsCache', () => {
-    const out = [];
-    let node = select[S].first;
-    while (node) {
-      const ns = node[S];
-      let skip = false;
-      if (ns.type === ELEMENT_NODE && ns.ns === HTML_NS) {
-        if (ns.tag === 'option') out.push(node);
-        skip = SKIP_SUBTREE.has(ns.tag) || (ns.tag === 'optgroup' && closestTag(node, 'optgroup', select) !== null);
-      }
-      node = skip ? nextOutside(node, select) : nextInTree(node, select);
+  const doc = docOf(select);
+  const rev = doc[S].childRev ?? 0;
+  const ss = select[S];
+  const c = ss.optionsCache;
+  if (c !== undefined && c.rev === rev && c.doc === doc) return c.value;
+  const value = optionsOf(select);
+  ss.optionsCache = { rev, doc, value };
+  return value;
+}
+
+function optionsOf(select) {
+  const out = [];
+  let node = select[S].first;
+  while (node) {
+    const ns = node[S];
+    let skip = false;
+    if (ns.type === ELEMENT_NODE && ns.ns === HTML_NS) {
+      if (ns.tag === 'option') out.push(node);
+      skip = SKIP_SUBTREE.has(ns.tag) || (ns.tag === 'optgroup' && closestTag(node, 'optgroup', select) !== null);
     }
-    return out;
-  });
+    node = skip ? nextOutside(node, select) : nextInTree(node, select);
+  }
+  return out;
 }
 
 // The next node in tree order within root, after node's subtree.
@@ -856,16 +867,24 @@ function displaySize(select) {
   return has(select, 'multiple') ? 4 : 1;
 }
 
-// An option is disabled by its own attribute or its nearest optgroup's.
-function isOptionDisabled(option) {
-  if (has(option, 'disabled')) return true;
+// An option's nearest optgroup ancestor (null past a select, hr, option or
+// datalist).
+function optgroupOf(option) {
   for (let n = option[S].parent; n && n[S].type === ELEMENT_NODE; n = n[S].parent) {
     if (n[S].ns !== HTML_NS) continue;
-    if (SKIP_SUBTREE.has(n[S].tag)) return false;
-    if (n[S].tag === 'optgroup') return has(n, 'disabled');
+    if (SKIP_SUBTREE.has(n[S].tag)) return null;
+    if (n[S].tag === 'optgroup') return n;
   }
-  return false;
+  return null;
 }
+
+const optgroupDisabled = (option) => {
+  const optgroup = optgroupOf(option);
+  return optgroup !== null && has(optgroup, 'disabled');
+};
+
+// An option is disabled by its own attribute or its nearest optgroup's.
+const isOptionDisabled = (option) => has(option, 'disabled') || optgroupDisabled(option);
 
 // The selectedness setting algorithm (single selects only): keep the last
 // selected option; with none and a display size of 1, select the first
@@ -874,7 +893,7 @@ function isOptionDisabled(option) {
 // tree changes and compared with the settled one), or after an option or
 // the select asked for a reset. Other tree changes in the document leave a
 // select with no selected option alone, as in jsdom.
-function settleSelectedness(select) {
+function settleSelectedness(select, isDisabled = isOptionDisabled) {
   const ss = select[S];
   const options = listOfOptions(select);
   const settled = ss.settledOptions;
@@ -889,10 +908,28 @@ function settleSelectedness(select) {
       if (lastSelected) lastSelected[S].selectedness = false;
       lastSelected = option;
     }
-    if (!firstEnabled && !isOptionDisabled(option)) firstEnabled = option;
+    if (!firstEnabled && !isDisabled(option)) firstEnabled = option;
   }
   if (!lastSelected && firstEnabled && displaySize(select) === 1) firstEnabled[S].selectedness = true;
 }
+
+// An option's or optgroup's disabled attribute changing: the algorithm
+// ran when the options were inserted (jsdom runs it then), so a select not
+// settled since then settles first, as the options were before the change;
+// the change itself reruns nothing (black box, jsdom 20.0.3 to 31.0.1;
+// 31.1.0 reruns it, not modeled).
+addAttributeStep('disabled', (el, old) => {
+  if (!isTag(el, 'option') && !isTag(el, 'optgroup')) return;
+  const select = nearestAncestorSelect(el);
+  if (select === null) return;
+  const wasDisabled = old !== undefined;
+  settleSelectedness(
+    select,
+    isTag(el, 'option')
+      ? (option) => (option === el ? wasDisabled || optgroupDisabled(option) : isOptionDisabled(option))
+      : (option) => (optgroupOf(option) === el ? wasDisabled || has(option, 'disabled') : isOptionDisabled(option)),
+  );
+});
 
 function sameOptions(a, b) {
   if (a.length !== b.length) return false;

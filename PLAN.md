@@ -626,6 +626,33 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-27: a select's options disabled before its first read.**
+  Measured on jsdom 20.0.3, 25.0.1, 28.1.0, 29.1.1, 30.1.3 and 31.0.1
+  (black box): the selectedness setting algorithm runs when the options
+  are inserted, so `<option>a<option>b` with the first then disabled
+  keeps a selected (selectedIndex 0), an optgroup disabled likewise, and
+  enabling a disabled first option leaves b selected. warpdom runs the
+  algorithm lazily at the first read, so it saw the disabled state and
+  picked the other option (found in the 31.1 to 31.3 probes, #451).
+  Design: a disabled attribute step on option and optgroup settles the
+  select first, as the options were before the change (a predicate in
+  place of isOptionDisabled); the change itself reruns nothing. jsdom
+  31.1.0 reruns the algorithm on such changes (an all-disabled select
+  whose option is enabled after a read picks it): part of the 31.3
+  profile (#452), not modeled. Attribute writes stay O(1): one step for
+  the disabled name that returns at once for other elements. #468 review:
+  every attribute write bumped treeRev, so the list of options was
+  rebuilt on each disabled write (disabling N options: O(N^2)). The list
+  is now cached on a new document counter, childRev, bumped only where
+  nodes are inserted or removed (changed() in internal.js, and the fast
+  mode reset), so a settled select returns at once, and select reads
+  after other attribute writes no longer rebuild it. Bench (bench/hot.js
+  --only warpdom, Node 22.17.1, 5 interleaved runs, medians, ns/op):
+  with the old code run first in each pair, insertBefore 119.6 to 124.2
+  and removeChild 163.8 to 168.5; with the order reversed, 123.2 to
+  123.7 and 170.4 to 172.5, appendChild 86.2 to 86.7, setAttribute 45.1
+  to 44.8: the first gap followed the order, within noise.
+
 - **2026-12-26: jsdom 31.1.0 to 31.3.0 measured, listed, not modeled
   yet; upstream-watch fixed.** 31.1.0 (2026-12-10), 31.2.0 and 31.3.0
   (12-13) probed black box on a fresh install against 31.0.1 and

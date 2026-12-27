@@ -270,6 +270,7 @@ export function resetWindow(window) {
     restoreOwnProperties(node, props);
   }
   ds.treeRev = (ds.treeRev ?? 0) + 1;
+  ds.childRev = (ds.childRev ?? 0) + 1;
   ds.ids = undefined;
   hooks.named.reset(ds);
   const [doctype, html, head, body] = ws.initialNodes.map(({ node }) => node);
