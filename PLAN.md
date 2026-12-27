@@ -640,7 +640,18 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   31.1.0 reruns the algorithm on such changes (an all-disabled select
   whose option is enabled after a read picks it): part of the 31.3
   profile (#452), not modeled. Attribute writes stay O(1): one step for
-  the disabled name that returns at once for other elements.
+  the disabled name that returns at once for other elements. #468 review:
+  every attribute write bumped treeRev, so the list of options was
+  rebuilt on each disabled write (disabling N options: O(N^2)). The list
+  is now cached on a new document counter, childRev, bumped only where
+  nodes are inserted or removed (changed() in internal.js, and the fast
+  mode reset), so a settled select returns at once, and select reads
+  after other attribute writes no longer rebuild it. Bench (bench/hot.js
+  --only warpdom, Node 22.17.1, 5 interleaved runs, medians, ns/op):
+  with the old code run first in each pair, insertBefore 119.6 to 124.2
+  and removeChild 163.8 to 168.5; with the order reversed, 123.2 to
+  123.7 and 170.4 to 172.5, appendChild 86.2 to 86.7, setAttribute 45.1
+  to 44.8: the first gap followed the order, within noise.
 
 - **2026-12-26: jsdom 31.1.0 to 31.3.0 measured, listed, not modeled
   yet; upstream-watch fixed.** 31.1.0 (2026-12-10), 31.2.0 and 31.3.0

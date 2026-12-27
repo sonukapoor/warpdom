@@ -797,22 +797,33 @@ function wrappedValue(el) {
 const SKIP_SUBTREE = new Set(['select', 'hr', 'option', 'datalist']);
 
 // The list of options: option descendants, not inside another select, hr,
-// option, datalist or a nested optgroup. Cached until the document changes.
+// option, datalist or a nested optgroup. Cached until a node is inserted or
+// removed in the document (childRev: attribute changes leave the list as it
+// is, so a settled select stays settled; #468 review).
 function listOfOptions(select) {
-  return cached(select, 'optionsCache', () => {
-    const out = [];
-    let node = select[S].first;
-    while (node) {
-      const ns = node[S];
-      let skip = false;
-      if (ns.type === ELEMENT_NODE && ns.ns === HTML_NS) {
-        if (ns.tag === 'option') out.push(node);
-        skip = SKIP_SUBTREE.has(ns.tag) || (ns.tag === 'optgroup' && closestTag(node, 'optgroup', select) !== null);
-      }
-      node = skip ? nextOutside(node, select) : nextInTree(node, select);
+  const doc = docOf(select);
+  const rev = doc[S].childRev ?? 0;
+  const ss = select[S];
+  const c = ss.optionsCache;
+  if (c !== undefined && c.rev === rev && c.doc === doc) return c.value;
+  const value = optionsOf(select);
+  ss.optionsCache = { rev, doc, value };
+  return value;
+}
+
+function optionsOf(select) {
+  const out = [];
+  let node = select[S].first;
+  while (node) {
+    const ns = node[S];
+    let skip = false;
+    if (ns.type === ELEMENT_NODE && ns.ns === HTML_NS) {
+      if (ns.tag === 'option') out.push(node);
+      skip = SKIP_SUBTREE.has(ns.tag) || (ns.tag === 'optgroup' && closestTag(node, 'optgroup', select) !== null);
     }
-    return out;
-  });
+    node = skip ? nextOutside(node, select) : nextInTree(node, select);
+  }
+  return out;
 }
 
 // The next node in tree order within root, after node's subtree.
