@@ -1400,10 +1400,12 @@ function run(result, { cwd, registry, keepJsdomVersion }) {
   // jest-environment-jsdom for Jest); removing it changes that to warpdom's
   // default. Reported, and with --keep-jsdom-version written into the
   // config next to the environment.
+  // (Vitest's default is NEWEST_MODELED_JSDOM: a version with its profile
+  // needs no pin)
   const sameAsDefault = (runner, version) => {
-    const [major, minor = Infinity, patch = Infinity] = String(version).split('.').map(Number);
-    if (runner === 'jest') return major === 26;
-    return major > 30 || (major === 30 && (minor > 1 || (minor === 1 && patch >= 2)));
+    if (runner === 'jest') return String(version).split('.')[0] === '26';
+    if (!/^\d+(\.\d+){0,2}$/.test(String(version))) return false;
+    return cssProfile(String(version)) === cssProfile(NEWEST_MODELED_JSDOM);
   };
   // ^26.0.0 -> 26 (the newest 26.x a fresh install gets), ~26.1.0 -> 26.1.
   const fromSpec = (spec) => {
