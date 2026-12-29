@@ -118,6 +118,12 @@ test: { environment, environmentOptions: { warpdom: { jsdom: '26.1.0' } } }
 testEnvironmentOptions: { jsdom: '26.1.0' }
 ```
 
+With no version set and no jsdom installed, Vitest's warpdom behaves like
+jsdom 31.0.1, the newest version it models, as `createWindow()` does
+without a `jsdom` option. Jest's follows the jsdom that
+jest-environment-jsdom brings, and without it jsdom 26, the one
+jest-environment-jsdom 30 brings.
+
 Interfaces, members, event handlers, the window's shape, style objects and
 computed values follow the version, as measured on jsdom's releases: for
 example, `crypto.randomUUID()` exists from jsdom 22.1.0, and computed

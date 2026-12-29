@@ -1424,3 +1424,15 @@ parity('window: an interface object keeps the enumerability set on it', (w) => {
   out.push(['XPathExpression', Object.getOwnPropertyDescriptor(w, 'XPathExpression').enumerable]);
   return out;
 });
+
+test('createWindow() without a jsdom option behaves like the newest modeled jsdom', async () => {
+  const { NEWEST_MODELED_JSDOM } = await import('../src/window-features.js');
+  const plain = createWindow();
+  const newest = createWindow({ jsdom: NEWEST_MODELED_JSDOM });
+  assert.equal(plain[S].compat.version, NEWEST_MODELED_JSDOM);
+  assert.equal(plain[S].compat.jsdom, 31);
+  // CSSMarginRule is a global from jsdom 31 on.
+  assert.equal(typeof plain.CSSMarginRule, 'function');
+  assert.equal(typeof newest.CSSMarginRule, 'function');
+  assert.equal(typeof createWindow({ jsdom: 30 }).CSSMarginRule, 'undefined');
+});

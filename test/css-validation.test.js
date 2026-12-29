@@ -1240,13 +1240,13 @@ test('declarations: a long family list is matched quickly', () => {
 // on 50,000).
 test('declarations: a long whitespace run before the end is read quickly', () => {
   const spaces = ' \t'.repeat(25000);
-  for (const jsdom of ['20.0.3', '26.1.0', undefined]) {
-    const w = createWindow(jsdom ? { jsdom } : {});
+  for (const jsdom of ['20.0.3', '26.1.0', '30.1.3']) {
+    const w = createWindow({ jsdom });
     const cases = [
       [`color: red${spaces}x`, ''],
       [`color: red${spaces}!${spaces}important`, 'color: red !important;'],
       // (from jsdom 27, a ! and an ident at the end is !important: #264 item 65)
-      [`color: red${spaces}!${spaces}importantx`, jsdom ? '' : 'color: red !important;'],
+      [`color: red${spaces}!${spaces}importantx`, jsdom === '30.1.3' ? 'color: red !important;' : ''],
     ];
     for (const [text, expected] of cases) {
       const e = w.document.createElement('div');
@@ -1257,7 +1257,7 @@ test('declarations: a long whitespace run before the end is read quickly', () =>
       w.getComputedStyle(w.document.body).color;
       const elapsed = performance.now() - start;
       assert.equal(e.style.cssText, expected);
-      assert.ok(elapsed < 200, `${jsdom ?? 'latest'} ${JSON.stringify(text.slice(-12))}: ${elapsed} ms`);
+      assert.ok(elapsed < 200, `${jsdom} ${JSON.stringify(text.slice(-12))}: ${elapsed} ms`);
     }
   }
 });

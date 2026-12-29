@@ -13,7 +13,8 @@ const PROFILES = {
   20: { jsdom: '20.0.3', cssstyle: '2.3.0' },
   26: { jsdom: '26.1.0' },
   27: { jsdom: '27.4.0' },
-  30: {},
+  30: { jsdom: 30 },
+  31: { jsdom: '31.0.1' },
 };
 
 const camel = (name) => name.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -38,6 +39,7 @@ test('margin: 0 then marginTop: 4px merges into the shorthand (React)', () => {
     26: ['margin: 4px 0px 0px 0px;', 'margin'],
     27: ['margin: 4px 0px 0px;', 'margin-right,margin-bottom,margin-left,margin-top,margin'],
     30: ['margin: 4px 0px 0px;', 'margin-right,margin-bottom,margin-left,margin-top,margin'],
+    31: ['margin: 4px 0px 0px;', 'margin-top,margin-right,margin-bottom,margin-left'],
   };
   for (const [version, [text, items]] of Object.entries(expected)) {
     const e = div(createWindow(PROFILES[version]));
@@ -55,6 +57,7 @@ test('padding: 2px has length 5 from jsdom 27 (#147)', () => {
     [26, 1],
     [27, 5],
     [30, 5],
+    [31, 4],
   ]) {
     const e = div(createWindow(PROFILES[version]));
     e.setAttribute('style', 'padding: 2px');

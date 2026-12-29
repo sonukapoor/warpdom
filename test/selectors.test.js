@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createWindow } from '../src/node.js';
 import { parity } from './parity.js';
 
-function page(html) {
-  const w = createWindow();
+function page(html, options) {
+  const w = createWindow(options);
   w.document.body.innerHTML = html;
   return w;
 }
@@ -153,35 +153,38 @@ test('selectors in SVG are case-sensitive', () => {
 });
 
 test('cached query results and positions follow tree, attribute and text changes', () => {
-  const { document } = page('<ul id="u"><li id="a"></li><li id="b"></li></ul>');
-  const u = document.getElementById('u');
-  const q = (sel, root = document) => ids(root.querySelectorAll(sel));
-  assert.deepEqual(q('li:nth-child(2)'), ['b']);
-  const first = u.insertBefore(document.createElement('li'), u.firstChild);
-  first.id = 'z';
-  assert.deepEqual(q('li:nth-child(2)'), ['a'], 'positions recomputed after insert');
-  assert.deepEqual(q('li:last-of-type'), ['b']);
-  u.removeChild(document.getElementById('b'));
-  assert.deepEqual(q('li:last-child'), ['a']);
-  assert.deepEqual(q('[data-x]'), []);
-  document.getElementById('a').setAttribute('data-x', '1');
-  assert.deepEqual(q('[data-x]'), ['a'], 'attribute change');
-  assert.deepEqual(q('li', u), ['z', 'a']);
-  const detached = document.createElement('div');
-  detached.appendChild(u);
-  assert.deepEqual(q('li'), [], 'removed from the document');
-  assert.deepEqual(q('li', detached), ['z', 'a']);
-  const e = document.body.appendChild(document.createElement('p'));
-  e.id = 'e';
-  assert.deepEqual(q('p:empty'), ['e']);
-  const t = e.appendChild(document.createTextNode(''));
-  assert.deepEqual(q('p:empty'), [], 'any text child, as in jsdom');
-  t.data = 'x';
-  assert.deepEqual(q('p:empty'), [], 'text data change');
-  e.appendChild(document.createComment('c'));
-  e.removeChild(t);
-  assert.deepEqual(q('p:empty'), ['e'], 'a comment alone');
-  assert.notEqual(document.querySelectorAll('li'), document.querySelectorAll('li'), 'a new NodeList per call');
+  for (const jsdom of [30, '31.0.1']) {
+    const { document } = page('<ul id="u"><li id="a"></li><li id="b"></li></ul>', { jsdom });
+    const u = document.getElementById('u');
+    const q = (sel, root = document) => ids(root.querySelectorAll(sel));
+    assert.deepEqual(q('li:nth-child(2)'), ['b']);
+    const first = u.insertBefore(document.createElement('li'), u.firstChild);
+    first.id = 'z';
+    assert.deepEqual(q('li:nth-child(2)'), ['a'], 'positions recomputed after insert');
+    assert.deepEqual(q('li:last-of-type'), ['b']);
+    u.removeChild(document.getElementById('b'));
+    assert.deepEqual(q('li:last-child'), ['a']);
+    assert.deepEqual(q('[data-x]'), []);
+    document.getElementById('a').setAttribute('data-x', '1');
+    assert.deepEqual(q('[data-x]'), ['a'], 'attribute change');
+    assert.deepEqual(q('li', u), ['z', 'a']);
+    const detached = document.createElement('div');
+    detached.appendChild(u);
+    assert.deepEqual(q('li'), [], 'removed from the document');
+    assert.deepEqual(q('li', detached), ['z', 'a']);
+    const e = document.body.appendChild(document.createElement('p'));
+    e.id = 'e';
+    assert.deepEqual(q('p:empty'), ['e']);
+    const t = e.appendChild(document.createTextNode(''));
+    // (any text child before jsdom 31; from 31 an empty one keeps it empty)
+    assert.deepEqual(q('p:empty'), jsdom === 30 ? [] : ['e'], `an empty text child (jsdom ${jsdom})`);
+    t.data = 'x';
+    assert.deepEqual(q('p:empty'), [], 'text data change');
+    e.appendChild(document.createComment('c'));
+    e.removeChild(t);
+    assert.deepEqual(q('p:empty'), ['e'], 'a comment alone');
+    assert.notEqual(document.querySelectorAll('li'), document.querySelectorAll('li'), 'a new NodeList per call');
+  }
 });
 
 test('querySelector with duplicate ids returns the first in tree order', () => {

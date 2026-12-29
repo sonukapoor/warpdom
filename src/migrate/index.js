@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { packageDir, packageVersion, findConfig, findVitestWorkspace } from '../compare/detect.js';
 import { isWarpdomEnvironment } from '../compare/wrappers.js';
-import { profileCompat } from '../window-features.js';
+import { profileCompat, NEWEST_MODELED_JSDOM } from '../window-features.js';
 import { vitestProjects, selects, unreadable } from './projects.js';
 import { analyze, tokenize, lineIndex, leadingComments, moduleSpecifiers, typeOnlyReference } from './js.js';
 import { applyEdits, replaceLiteral, editDependencies, editCatalog, catalogEntries } from './edits.js';
@@ -113,7 +113,7 @@ const TYPES_VERSION = '0.1.5';
 // The jsdom each jest-environment-jsdom major brings.
 const JEST_ENV_JSDOM = { 25: '15', 26: '16', 27: '16', 28: '19', 29: '20', 30: '26' };
 // What warpdom follows when no jsdom is installed (src/vitest.js, src/jest.js).
-const DEFAULT_PROFILE = { vitest: '30.1.2 (the newest it models)', jest: '26' };
+const DEFAULT_PROFILE = { vitest: `${NEWEST_MODELED_JSDOM} (the newest it models)`, jest: '26' };
 
 // Whether the cssstyle a jsdom loaded gives another profile than the one
 // warpdom assumes for that jsdom when none is given: derived from

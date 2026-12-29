@@ -35,9 +35,6 @@ import { staticList, forgetLastList } from './collections.js';
 // through their own call property, as jsdom calls them.
 const { apply } = Reflect;
 
-// The jsdom version warpdom behaves like by default.
-export const LATEST_JSDOM = 30;
-
 // A jsdom version as [major, minor, patch]: from a version string, or a
 // major version alone, which stands for that major's latest release.
 function parseJsdomVersion(version) {
@@ -49,7 +46,8 @@ function parseJsdomVersion(version) {
 
 // The newest jsdom release the profiles were measured against. A later
 // minor or major release may change behavior warpdom does not reproduce;
-// patch releases are taken to keep it.
+// patch releases are taken to keep it. It is also the jsdom createWindow()
+// behaves like when no jsdom option is given.
 export const NEWEST_MODELED_JSDOM = '31.0.1';
 
 // The warning for an installed jsdom newer than NEWEST_MODELED_JSDOM, else null.
@@ -1942,7 +1940,7 @@ function legacyInherited(version) {
   return before(version, [22, 1, 0]) ? INHERITED_21 : null;
 }
 
-export function profileCompat({ jsdom = LATEST_JSDOM, cssstyle, beyondJsdom = false, modernApis } = {}) {
+export function profileCompat({ jsdom = NEWEST_MODELED_JSDOM, cssstyle, beyondJsdom = false, modernApis } = {}) {
   // Behaviors that changed between versions in ways tests observe. jsdom
   // before 29 left most computed style values empty, and before 28 let
   // tests write to computed styles; before 30.1.2 focus() ignored

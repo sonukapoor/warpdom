@@ -459,7 +459,7 @@ parity('getComputedStyle: var() is not substituted (jsdom 26)', varScenario, { j
 parity('getComputedStyle: var() is not substituted (jsdom 22)', varScenario, { jsdom: 22 });
 
 test('getComputedStyle: disabled style sheets', () => {
-  const w = createWindow();
+  const w = createWindow({ jsdom: 30 });
   const d = w.document;
   d.head.innerHTML = '<style>.v{width:7px}</style>';
   const e = d.body.appendChild(d.createElement('div'));

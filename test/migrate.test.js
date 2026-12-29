@@ -1426,6 +1426,8 @@ test('migrate (#172): a jsdom version is pinned only for the runner and package 
       const notes = r.profile.join('\n');
       assert.match(notes, /these tests ran on happy-dom/);
       assert.match(notes, /follows the jsdom it finds installed, here jsdom 25\.0\.1/);
+      // Without an installed jsdom, Vitest's warpdom follows createWindow()'s default.
+      assert.match(notes, /without it, it follows jsdom 31\.0\.1 \(the newest it models\)/);
     },
   );
 });
