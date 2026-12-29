@@ -601,7 +601,7 @@ test('migrate: the removed jsdom version is pinned by default, inside existing o
   try {
     fs.writeFileSync(
       path.join(dir, 'package.json'),
-      '{\n  "devDependencies": {\n    "jsdom": "30.1.2",\n    "vitest": "^4.0.0"\n  }\n}\n',
+      '{\n  "devDependencies": {\n    "jsdom": "31.0.1",\n    "vitest": "^4.0.0"\n  }\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, 'vitest.config.ts'),
@@ -613,6 +613,20 @@ test('migrate: the removed jsdom version is pinned by default, inside existing o
       "export default { test: { environment: 'warpdom', environmentOptions: { warpdom: {} } } };\n",
     );
     assert.deepEqual(r.profile, []);
+    // jsdom 30, the default before 0.4.0: pinned.
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      '{\n  "devDependencies": {\n    "jsdom": "30.1.3",\n    "vitest": "^4.0.0"\n  }\n}\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'vitest.config.ts'),
+      "export default { test: { environment: 'jsdom', environmentOptions: { warpdom: {} } } };\n",
+    );
+    await run(dir, { apply: true });
+    assert.equal(
+      read(dir, 'vitest.config.ts'),
+      "export default { test: { environment: 'warpdom', environmentOptions: { warpdom: { jsdom: '30.1.3' } } } };\n",
+    );
     fs.writeFileSync(
       path.join(dir, 'package.json'),
       '{\n  "devDependencies": {\n    "jsdom": "27.0.1",\n    "vitest": "^4.0.0"\n  }\n}\n',
@@ -1426,6 +1440,8 @@ test('migrate (#172): a jsdom version is pinned only for the runner and package 
       const notes = r.profile.join('\n');
       assert.match(notes, /these tests ran on happy-dom/);
       assert.match(notes, /follows the jsdom it finds installed, here jsdom 25\.0\.1/);
+      // Without an installed jsdom, Vitest's warpdom follows createWindow()'s default.
+      assert.match(notes, /without it, it follows jsdom 31\.0\.1 \(the newest it models\)/);
     },
   );
 });
@@ -2421,13 +2437,13 @@ test('migrate (#221, review): files moved from jsdom by their comment, as their 
     `{\n  "private": true,\n  "devDependencies": {\n    "jsdom": "^${jsdom}",\n    "vitest": "^5.0.0",\n    "warpdom": "^${VERSION}"\n  }\n}\n`;
 
   // Options migrate cannot read, with no pin needed (the installed jsdom is
-  // warpdom's default) or jsdom kept: they may name another version.
+  // warpdom's default, 31.0.1) or jsdom kept: they may name another version.
   let r = await check(
-    { 'package.json': pkg('30.1.2'), 'vitest.config.js': config('opts', 'const opts = {};\n'), ...moved },
-    '30.1.2',
+    { 'package.json': pkg('31.0.1'), 'vitest.config.js': config('opts', 'const opts = {};\n'), ...moved },
+    '31.0.1',
   );
   assert.deepEqual(r.same, [null]);
-  assert.match(r.notes, /b\/y\.spec\.js:1: this file ran on jsdom 30\.1\.2 .*cannot read its options/);
+  assert.match(r.notes, /b\/y\.spec\.js:1: this file ran on jsdom 31\.0\.1 .*cannot read its options/);
   r = await check(
     {
       'package.json': pkg('25.0.1'),
@@ -2471,15 +2487,15 @@ test('migrate (#221, review): files moved from jsdom by their comment, as their 
   // A sub-package declares warpdom, the root jsdom: the file is still found.
   r = await check(
     {
-      'package.json': `{\n  "private": true,\n  "workspaces": ["packages/*"],\n  "devDependencies": {\n    "jsdom": "^30.1.2",\n    "vitest": "^5.0.0"\n  }\n}\n`,
+      'package.json': `{\n  "private": true,\n  "workspaces": ["packages/*"],\n  "devDependencies": {\n    "jsdom": "^31.0.1",\n    "vitest": "^5.0.0"\n  }\n}\n`,
       'packages/app/package.json': `{\n  "name": "app",\n  "private": true,\n  "devDependencies": {\n    "warpdom": "^${VERSION}"\n  }\n}\n`,
       'packages/app/vitest.config.js': config("{ warpdom: { jsdom: '26.1.0' } }"),
       'packages/app/b/y.spec.js': moved['b/y.spec.js'],
     },
-    '30.1.2',
+    '31.0.1',
   );
   assert.deepEqual(r.same, [false]);
-  assert.match(r.notes, /packages\/app\/b\/y\.spec\.js:1: this file ran on jsdom 30\.1\.2 .*follows jsdom 26\.1\.0/);
+  assert.match(r.notes, /packages\/app\/b\/y\.spec\.js:1: this file ran on jsdom 31\.0\.1 .*follows jsdom 26\.1\.0/);
 });
 
 test('migrate (#221): a sub-package on warpdom under a root that declares jsdom reads its own commented files', async () => {
@@ -2612,13 +2628,13 @@ test('migrate (#221, review 3): files moved by their comment decide the profile 
       /jsdom 26\.1\.0 for the environment at vitest\.config\.js:4/,
     ],
     [
-      'the same with jsdom 30.1.2 installed',
-      ['30.1.2', 'jsdom', '26.1.0', '30.1.2'],
+      'the same with jsdom 31.0.1 installed',
+      ['31.0.1', 'jsdom', '26.1.0', '31.0.1'],
       false,
       /jsdom 26\.1\.0 for the environment at vitest\.config\.js:4/,
     ],
     ['a happy-dom environment', ['25.0.1', 'happy-dom', '26.1.0', '25.0.1'], false, null],
-    ['both naming the installed jsdom', ['30.1.2', 'jsdom', '30.1.2', '30.1.2'], true, null],
+    ['both naming the installed jsdom', ['31.0.1', 'jsdom', '31.0.1', '31.0.1'], true, null],
   ]) {
     await tempProject(files(...args), async (dir) => {
       installed(dir, 'jsdom', { version: args[0] });
@@ -2760,8 +2776,8 @@ test('migrate (#233, review): an environment already on warpdom with unreadable 
   // a/y.spec.js, moved from jsdom by its comment, follows the version its
   // project names; project 'b', already warpdom, has options migrate
   // cannot read. With jsdom 25.0.1 removed and no pin placed, 'b' follows
-  // jsdom 30.1.2 unless its options name a version: unknown. With jsdom
-  // 30.1.2 (warpdom's default) or jsdom kept, 'b' follows the same jsdom
+  // jsdom 31.0.1 unless its options name a version: unknown. With jsdom
+  // 31.0.1 (warpdom's default) or jsdom kept, 'b' follows the same jsdom
   // (or the version its options name) before and after: kept.
   const files = (jsdom, extra = {}) => ({
     'package.json': `{\n  "private": true,\n  "devDependencies": {\n    "jsdom": "^${jsdom}",\n    "vitest": "^5.0.0",\n    "warpdom": "^${VERSION}"\n  }\n}\n`,
@@ -2771,7 +2787,7 @@ test('migrate (#233, review): an environment already on warpdom with unreadable 
   });
   for (const [label, jsdom, extra, same] of [
     ['jsdom 25.0.1 removed', '25.0.1', {}, null],
-    ["warpdom's default", '30.1.2', {}, true],
+    ["warpdom's default", '31.0.1', {}, true],
     ['jsdom kept', '25.0.1', { 'src/dom.js': "import { JSDOM } from 'jsdom';\n" }, true],
   ]) {
     await tempProject(files(jsdom, extra), async (dir) => {

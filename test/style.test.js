@@ -6,7 +6,8 @@ import { parity } from './parity.js';
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
 test("style has jsdom's shape: methods on CSSStyleDeclaration, properties on CSSStyleProperties", () => {
-  const w = createWindow();
+  // (jsdom 30's: from 31, cssFloat is on CSSStyleDeclaration)
+  const w = createWindow({ jsdom: 30 });
   const style = w.document.createElement('div').style;
   assert.ok(style instanceof w.CSSStyleDeclaration && style instanceof w.CSSStyleProperties);
   for (const key of [

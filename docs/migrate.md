@@ -207,7 +207,7 @@ and the packages are already in place.
 warpdom behaves like the jsdom version it finds installed (through
 jest-environment-jsdom for Jest), because suites encode the behavior of
 their jsdom. Once migrate removes jsdom, warpdom follows its default: the
-newest jsdom it models (30.1.2) for Vitest, jsdom 26 for Jest.
+newest jsdom it models (31.0.1) for Vitest, jsdom 26 for Jest.
 
 The plan says, per runner and package, which jsdom (and cssstyle) the
 tests ran on before and what warpdom will follow after, with the pin when
@@ -248,7 +248,7 @@ An options object that is already there gets the version as its first
 property (`environmentOptions.warpdom` is created inside an existing
 `environmentOptions`); one that already names a jsdom version is left as
 it is and reported. When the removed version is the one warpdom assumes
-anyway (jsdom 30.1.2 or later with Vitest, 26 with Jest), nothing is
+anyway (jsdom 31 with Vitest, 26 with Jest), nothing is
 written. `--no-keep-jsdom-version` leaves the version out and only reports
 it. happy-dom suites get a note instead: warpdom behaves like jsdom, so
 `warpdom compare --baseline happy-dom` shows what changes.

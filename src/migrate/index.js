@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { packageDir, packageVersion, findConfig, findVitestWorkspace } from '../compare/detect.js';
 import { isWarpdomEnvironment } from '../compare/wrappers.js';
-import { profileCompat } from '../window-features.js';
+import { profileCompat, NEWEST_MODELED_JSDOM } from '../window-features.js';
 import { vitestProjects, selects, unreadable } from './projects.js';
 import { analyze, tokenize, lineIndex, leadingComments, moduleSpecifiers, typeOnlyReference } from './js.js';
 import { applyEdits, replaceLiteral, editDependencies, editCatalog, catalogEntries } from './edits.js';
@@ -113,7 +113,7 @@ const TYPES_VERSION = '0.1.5';
 // The jsdom each jest-environment-jsdom major brings.
 const JEST_ENV_JSDOM = { 25: '15', 26: '16', 27: '16', 28: '19', 29: '20', 30: '26' };
 // What warpdom follows when no jsdom is installed (src/vitest.js, src/jest.js).
-const DEFAULT_PROFILE = { vitest: '30.1.2 (the newest it models)', jest: '26' };
+const DEFAULT_PROFILE = { vitest: `${NEWEST_MODELED_JSDOM} (the newest it models)`, jest: '26' };
 
 // Whether the cssstyle a jsdom loaded gives another profile than the one
 // warpdom assumes for that jsdom when none is given: derived from
@@ -1400,10 +1400,12 @@ function run(result, { cwd, registry, keepJsdomVersion }) {
   // jest-environment-jsdom for Jest); removing it changes that to warpdom's
   // default. Reported, and with --keep-jsdom-version written into the
   // config next to the environment.
+  // (Vitest's default is NEWEST_MODELED_JSDOM: a version with its profile
+  // needs no pin)
   const sameAsDefault = (runner, version) => {
-    const [major, minor = Infinity, patch = Infinity] = String(version).split('.').map(Number);
-    if (runner === 'jest') return major === 26;
-    return major > 30 || (major === 30 && (minor > 1 || (minor === 1 && patch >= 2)));
+    if (runner === 'jest') return String(version).split('.')[0] === '26';
+    if (!/^\d+(\.\d+){0,2}$/.test(String(version))) return false;
+    return cssProfile(String(version)) === cssProfile(NEWEST_MODELED_JSDOM);
   };
   // ^26.0.0 -> 26 (the newest 26.x a fresh install gets), ~26.1.0 -> 26.1.
   const fromSpec = (spec) => {

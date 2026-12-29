@@ -626,6 +626,32 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-29: createWindow() without a jsdom option behaves like jsdom
+  31.0.1.** Sonu's decision (2026-12-28): the default follows
+  NEWEST_MODELED_JSDOM, as docs/api.md and the types already said; it
+  was LATEST_JSDOM = 30, left behind when 31.0.1 became the newest
+  modeled version (#269). Found through DomParity, whose probe called
+  createWindow({ url }) and compared jsdom 30's profile with jsdom 31
+  (domparity #36). LATEST_JSDOM is gone; profileCompat defaults to
+  NEWEST_MODELED_JSDOM. Vitest with no jsdom installed and no version
+  set gets it too (jsdomProfile passes undefined); Jest's fallback stays
+  26. migrate's note about the Vitest fallback named 30.1.2 and now reads
+  the constant. A behavior change for 0.4.0's notes (stability.md:
+  a changed default). Load (bench/load.js, Node 22.17.1, 5 interleaved
+  runs, medians, main vs branch): cold load 37.5 vs 37.3 ms, next
+  windows 0.260 vs 0.253 ms, first window 2.71 vs 2.99 ms. The first
+  window is the 31 profile's own cost: on main, createWindow({ jsdom })
+  in fresh processes (7 each, medians) takes 2.57 ms for 30 and 2.68 ms
+  for 31.0.1, which projects on jsdom 31 already pay. Eleven unit tests
+  called createWindow() and asserted jsdom 30's results; each was
+  checked against jsdom 31.0.1 (black box), where warpdom's 31 profile
+  agrees, and pinned to jsdom 30 or given a 31 row. One was a bug in the
+  31 profile: innerText (warpdom's, jsdom has none) read white-space
+  through computedValue, which is '' in 31, where white-space is a
+  shorthand, so white-space: pre collapsed; layout now reads it through
+  computedWhiteSpace, written from white-space-collapse and
+  text-wrap-mode as getComputedStyle gives it.
+
 - **2026-12-27: a select's options disabled before its first read.**
   Measured on jsdom 20.0.3, 25.0.1, 28.1.0, 29.1.1, 30.1.3 and 31.0.1
   (black box): the selectedness setting algorithm runs when the options

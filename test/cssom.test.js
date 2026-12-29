@@ -140,7 +140,7 @@ test('constructed style sheets take the media and disabled options', () => {
 });
 
 test('rule cssText', () => {
-  const w = createWindow();
+  const w = createWindow({ jsdom: 30 });
   const st = w.document.createElement('style');
   st.textContent = 'a { color: red } @media print { b { color: blue } } @keyframes k { from { color: red } }';
   w.document.head.appendChild(st);
@@ -380,7 +380,7 @@ parity("a style element's sheet is replaced when its children change", (w) => {
 // rules are dropped (#430); it keeps invalid page selectors.
 test('@page rules: selectors, declarations and margin rules (CSSOM)', () => {
   // (selectors as jsdom 30 takes them: as written, not checked; #372)
-  const w = createWindow({ beyondJsdom: true });
+  const w = createWindow({ jsdom: 30, beyondJsdom: true });
   const css =
     '@page :FIRST { margin: 1in 2in; size: a4 landscape; float: left; @top-left { color: red } } @page foo :left {}';
   const sheet = sheetOf(w, css);

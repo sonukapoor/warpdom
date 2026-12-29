@@ -53,7 +53,8 @@ test('an interface created first in a later window has the same members, descrip
   assert.deepEqual(style.chain, ['CSSStyleDeclaration', 'Object']);
   assert.ok(style.members.length > 1000);
   assert.ok(style.members.includes('backgroundColor accessor:function:function true true'));
-  assert.ok(style.members.includes('cssFloat accessor:function:function true true'));
+  // (jsdom 31, the default: cssFloat is on CSSStyleDeclaration)
+  assert.ok(!style.members.includes('cssFloat accessor:function:function true true'));
   assert.deepEqual(input.chain, ['HTMLElement', 'Element', 'Node', 'EventTarget', 'Object']);
   for (const member of [
     'value accessor:function:function true true',

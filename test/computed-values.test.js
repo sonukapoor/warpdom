@@ -69,7 +69,7 @@ for (const jsdom of JSDOMS) parity(`computed values: colors (jsdom ${jsdom})`, c
 // A hue across lines (calc() in a color is kept as written: #112) does
 // not stop the style sheet or the inline style.
 test('computed values: a hue with a line break', () => {
-  const w = createWindow({});
+  const w = createWindow({ jsdom: 30 });
   const d = w.document;
   d.head.innerHTML = '<style>.h { color: hsl(calc(120\n + 0), 100%, 50%); background-color: red }</style>';
   const el = d.body.appendChild(d.createElement('div'));
