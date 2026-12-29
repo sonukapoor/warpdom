@@ -57,6 +57,19 @@ test('pre, pre-line and white-space styles', () => {
   }
 });
 
+// jsdom 31: white-space values that are no single keyword (#482 review):
+// innerText follows white-space-collapse, whatever text-wrap-mode is.
+test('innerText: white-space-collapse with text-wrap-mode nowrap (jsdom 31)', () => {
+  const t = (markup) => text(markup, undefined, { jsdom: '31.0.1' });
+  assert.equal(
+    t("<div style='white-space-collapse:break-spaces;text-wrap-mode:nowrap'> a  b\n c </div>"),
+    ' a  b\n c ',
+  );
+  assert.equal(t("<div style='white-space:pre-line;text-wrap-mode:nowrap'>a  b\nc</div>"), 'a b\nc');
+  assert.equal(t("<div style='white-space:pre;text-wrap-mode:wrap'> a  b</div>"), ' a  b');
+  assert.equal(t("<pre style='white-space-collapse:collapse'> a  b </pre>"), 'a b');
+});
+
 test('blocks, paragraphs, tables, lists and replaced elements', () => {
   assert.equal(text('<div>123<div>abc</div>def</div>'), '123\nabc\ndef');
   assert.equal(text('<div><p>abc</p> <p>def</p></div>'), 'abc\n\ndef');

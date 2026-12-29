@@ -3926,12 +3926,22 @@ function uaDirection(element) {
   return s.attrs.has('dir') || s.tag === 'bdi' || (s.tag === 'input' && s.attrs.get('type')?.toLowerCase() === 'tel');
 }
 
-// The white-space value layout works with (innerText): in jsdom 31
-// white-space is a shorthand, written from its computed longhands
-// (white-space-collapse, text-wrap-mode) as getComputedStyle() gives it.
+// The white-space keyword layout works with (innerText). In jsdom 31
+// white-space is a shorthand; layout needs only how white space collapses,
+// so the keyword comes from white-space-collapse alone (text-wrap-mode
+// does not change innerText; discard and preserve-spaces, which layout
+// does not model, collapse as normal).
+const WHITE_SPACE_BY_COLLAPSE = {
+  collapse: 'normal',
+  preserve: 'pre',
+  'preserve-breaks': 'pre-line',
+  'break-spaces': 'break-spaces',
+};
 export function computedWhiteSpace(element) {
   if (!element[S].doc[S].window[S].compat.computed31) return computedValue(element, 'white-space');
-  return composer31('white-space')(shorthand31('white-space').map((l) => shorthandInput31(element, l)));
+  const collapse = computedValue(element, 'white-space-collapse');
+  if (collapse === '' || collapse === undefined) return collapse;
+  return WHITE_SPACE_BY_COLLAPSE[collapse] ?? 'normal';
 }
 
 // getComputedStyle(element).getPropertyValue(property).
