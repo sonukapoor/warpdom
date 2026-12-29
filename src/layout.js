@@ -22,7 +22,7 @@ import {
   remove,
   domError,
 } from './internal.js';
-import { computedValue } from './cascade.js';
+import { computedValue, computedWhiteSpace } from './cascade.js';
 import { findSlot } from './slots.js';
 
 // Plain objects, as jsdom returns, so toEqual against literals works.
@@ -469,6 +469,11 @@ function languageOf(el) {
   return '';
 }
 
+function whiteSpaceOr(el, inherited) {
+  const v = computedWhiteSpace(el);
+  return v === '' || v === undefined ? inherited : v;
+}
+
 function inheritedOr(el, property, inherited) {
   const v = computedValue(el, property);
   return v === '' || v === undefined ? inherited : v;
@@ -577,9 +582,9 @@ function collect(b, node, ctx) {
   const child = {
     visible,
     ws:
-      html && UA_WHITE_SPACE.has(s.tag) && computedValue(node, 'white-space') === ''
+      html && UA_WHITE_SPACE.has(s.tag) && computedWhiteSpace(node) === ''
         ? UA_WHITE_SPACE.get(s.tag)
-        : inheritedOr(node, 'white-space', ctx.ws),
+        : whiteSpaceOr(node, ctx.ws),
     tt: inheritedOr(node, 'text-transform', ctx.tt),
     el: node,
     tableInternal: TABLE_INTERNAL.has(d),
@@ -643,7 +648,7 @@ export function getInnerText(el) {
   const ctx = {
     visible,
     ws:
-      s.ns === HTML_NS && UA_WHITE_SPACE.has(s.tag) && computedValue(el, 'white-space') === ''
+      s.ns === HTML_NS && UA_WHITE_SPACE.has(s.tag) && computedWhiteSpace(el) === ''
         ? UA_WHITE_SPACE.get(s.tag)
         : ancestorWhiteSpace(el),
     tt: ancestorValue(el, 'text-transform', 'none'),
@@ -668,7 +673,7 @@ function ancestorValue(el, property, initial) {
 
 function ancestorWhiteSpace(el) {
   for (let n = el; n && isElement(n); n = flatParent(n)) {
-    const v = computedValue(n, 'white-space');
+    const v = computedWhiteSpace(n);
     if (v !== '' && v !== undefined) return v;
     if (n[S].ns === HTML_NS && UA_WHITE_SPACE.has(n[S].tag)) return UA_WHITE_SPACE.get(n[S].tag);
   }

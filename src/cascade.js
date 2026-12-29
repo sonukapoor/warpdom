@@ -3926,6 +3926,14 @@ function uaDirection(element) {
   return s.attrs.has('dir') || s.tag === 'bdi' || (s.tag === 'input' && s.attrs.get('type')?.toLowerCase() === 'tel');
 }
 
+// The white-space value layout works with (innerText): in jsdom 31
+// white-space is a shorthand, written from its computed longhands
+// (white-space-collapse, text-wrap-mode) as getComputedStyle() gives it.
+export function computedWhiteSpace(element) {
+  if (!element[S].doc[S].window[S].compat.computed31) return computedValue(element, 'white-space');
+  return composer31('white-space')(shorthand31('white-space').map((l) => shorthandInput31(element, l)));
+}
+
 // getComputedStyle(element).getPropertyValue(property).
 export function computedValue(element, property) {
   const custom = property.startsWith('--');

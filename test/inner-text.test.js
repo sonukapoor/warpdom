@@ -7,8 +7,8 @@ import { JSDOM as JSDOM26 } from 'jsdom26';
 import { JSDOM as JSDOM25 } from 'jsdom25';
 import { createWindow } from '../src/node.js';
 
-const text = (markup, id = 'target') => {
-  const w = createWindow();
+const text = (markup, id = 'target', options = {}) => {
+  const w = createWindow(options);
   w.document.body.innerHTML = markup;
   const el = w.document.getElementById(id) ?? w.document.body.firstElementChild;
   return el.innerText;
@@ -41,11 +41,20 @@ test('white-space collapsing, line starts and ends, across element boundaries', 
   assert.equal(text('<div>abc<br></div>'), 'abc\n');
 });
 
+// (in jsdom 31, white-space is a shorthand of white-space-collapse and
+// text-wrap-mode)
 test('pre, pre-line and white-space styles', () => {
-  assert.equal(text('<pre> a  b\n c </pre>'), ' a  b\n c ');
-  assert.equal(text("<div style='white-space:pre'> a\tb</div>"), ' a\tb');
-  assert.equal(text("<div style='white-space:pre-line'> a  b \n c</div>"), 'a b\nc');
-  assert.equal(text('<div><pre>abc</pre><pre>def</pre></div>'), 'abc\ndef');
+  for (const options of [{ jsdom: 30 }, { jsdom: '31.0.1' }]) {
+    const t = (markup) => text(markup, undefined, options);
+    const v = `jsdom ${options.jsdom}`;
+    assert.equal(t('<pre> a  b\n c </pre>'), ' a  b\n c ', v);
+    assert.equal(t("<div style='white-space:pre'> a\tb</div>"), ' a\tb', v);
+    assert.equal(t("<div style='white-space:pre-line'> a  b \n c</div>"), 'a b\nc', v);
+    assert.equal(t("<div style='white-space:pre-wrap'> a  b</div>"), ' a  b', v);
+    assert.equal(t("<div style='white-space:pre'><span> a\tb</span></div>"), ' a\tb', v);
+    assert.equal(t("<pre><span style='white-space:normal'> a  b </span></pre>"), 'a b', v);
+    assert.equal(t('<div><pre>abc</pre><pre>def</pre></div>'), 'abc\ndef', v);
+  }
 });
 
 test('blocks, paragraphs, tables, lists and replaced elements', () => {
