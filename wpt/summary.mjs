@@ -25,6 +25,13 @@ for (let i = 0; i < args.length; i++) {
   } else files.push(args[i]);
 }
 const runs = files.map((f) => JSON.parse(readFileSync(f, 'utf8')));
+// The versions compared (warpdom: its commit and the jsdom profile it ran with).
+const versions = runs.map(({ meta: m }) =>
+  m.engine === 'warpdom'
+    ? `warpdom ${m.warpdomCommit?.slice(0, 10)}${m.jsdomProfile ? ` (jsdom ${m.jsdomProfile} profile)` : ''}`
+    : `${m.engine}${m.engineVersion ? ' ' + m.engineVersion : ''}`,
+);
+console.log(`Versions: ${versions.join(', ')}; WPT ${runs[0]?.meta.wptCommit?.slice(0, 10)}\n`);
 for (const run of runs) console.log(`## ${run.meta.engine}\n\n${markdownTable(run, { depth })}\n`);
 if (runs.length > 1) console.log(`## Side by side\n\n${compareTable(runs, { depth })}\n`);
 if (diff && runs.length > 1) {

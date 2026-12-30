@@ -80,11 +80,14 @@ const git = (dir, ...args) => {
 function environment(opts, engine) {
   const require = createRequire(join(opts.warpdom, 'package.json'));
   let engineVersion = null;
-  if (engine === 'jsdom') engineVersion = require('jsdom/package.json').version;
+  const jsdom = require('jsdom/package.json').version;
+  if (engine === 'jsdom') engineVersion = jsdom;
   const dirty = git(opts.warpdom, 'status', '--porcelain', '--', 'src');
   return {
     engine,
     engineVersion,
+    // (warpdom: the jsdom profile it runs with, wpt/lib/engines.mjs)
+    jsdomProfile: engine === 'warpdom' ? jsdom : null,
     warpdomCommit: git(opts.warpdom, 'rev-parse', 'HEAD'),
     warpdomSrcDirty: dirty ? true : false,
     wptCommit: git(opts.wpt, 'rev-parse', 'HEAD'),

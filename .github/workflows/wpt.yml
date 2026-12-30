@@ -21,6 +21,9 @@ on:
         default: HEAD
       engines:
         default: warpdom,jsdom
+      jsdom:
+        description: 'jsdom version to install for the run (empty = the one in package-lock.json); warpdom runs with its profile'
+        default: ''
       jobs:
         description: Test files in parallel per job
         default: '2'
@@ -51,6 +54,11 @@ jobs:
         with:
           node-version: 22.23.3
       - run: npm ci
+      - name: jsdom ${{ inputs.jsdom }}
+        if: inputs.jsdom != ''
+        env:
+          JSDOM: ${{ inputs.jsdom }}
+        run: npm install --no-save "jsdom@$JSDOM"
       - name: WPT at ${{ inputs.wpt_ref || 'HEAD' }} (sparse)
         env:
           AREA: ${{ matrix.area }}

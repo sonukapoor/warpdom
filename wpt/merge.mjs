@@ -24,7 +24,7 @@ const merged = {
   notRunnable: {},
 };
 for (const { file, run } of runs) {
-  for (const key of ['engine', 'engineVersion', 'warpdomCommit', 'wptCommit']) {
+  for (const key of ['engine', 'engineVersion', 'jsdomProfile', 'warpdomCommit', 'wptCommit']) {
     if (run.meta[key] !== first.meta[key]) {
       console.error(`${file}: ${key} ${run.meta[key]} differs from ${first.meta[key]}`);
       process.exit(1);
