@@ -35,21 +35,39 @@ test('WPT: the versions line names each run, and each WPT commit only when they 
   );
 });
 
-test('WPT: merging takes a result without jsdomProfile and one with null as the same', async () => {
+// merge.mjs on two results files: whether it merges them.
+async function merges(metaA, metaB) {
   const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
   const dir = mkdtempSync(join(tmpdir(), 'warpdom-wpt-merge-'));
   try {
-    const meta = { engine: 'jsdom', engineVersion: '30.1.2', warpdomCommit: 'a', wptCommit: 'b' };
-    writeFileSync(join(dir, 'old.json'), JSON.stringify({ meta, results: { x: {} } }));
-    writeFileSync(join(dir, 'new.json'), JSON.stringify({ meta: { ...meta, jsdomProfile: null }, results: { y: {} } }));
+    writeFileSync(join(dir, 'a.json'), JSON.stringify({ meta: metaA, results: { x: {} } }));
+    writeFileSync(join(dir, 'b.json'), JSON.stringify({ meta: metaB, results: { y: {} } }));
     const merge = fileURLToPath(new URL('../wpt/merge.mjs', import.meta.url));
-    execFileSync(process.execPath, [merge, join(dir, 'out.json'), join(dir, 'old.json'), join(dir, 'new.json')], {
-      stdio: 'pipe',
-    });
+    try {
+      execFileSync(process.execPath, [merge, join(dir, 'out.json'), join(dir, 'a.json'), join(dir, 'b.json')], {
+        stdio: 'pipe',
+      });
+    } catch {
+      return false;
+    }
     assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(dir, 'out.json'), 'utf8')).results), ['x', 'y']);
+    return true;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test('WPT: merging takes a result without jsdomProfile and one with null as the same', async () => {
+  const meta = { engine: 'jsdom', engineVersion: '30.1.2', warpdomCommit: 'a', wptCommit: 'b' };
+  assert.equal(await merges(meta, { ...meta, jsdomProfile: null }), true);
+});
+
+test('WPT: merging refuses warpdom results run with different jsdom profiles', async () => {
+  const meta = { engine: 'warpdom', engineVersion: null, warpdomCommit: 'a', wptCommit: 'b' };
+  const on = (jsdomProfile) => ({ ...meta, jsdomProfile });
+  assert.equal(await merges(on('31.3.0'), on('31.3.0')), true);
+  assert.equal(await merges(on('31.3.0'), on('30.1.2')), false);
+  assert.equal(await merges(meta, on('31.3.0')), false);
 });
