@@ -123,3 +123,18 @@ export function regressions(a, b) {
   }
   return out;
 }
+
+// The versions compared, one line: warpdom's commit and the jsdom profile
+// it ran with, the other engines' versions, and the WPT commit (each run's
+// when they differ).
+export function versionsLine(runs) {
+  const commits = new Set(runs.map(({ meta }) => meta.wptCommit));
+  const wpt = (m) => (commits.size > 1 ? ` (WPT ${m.wptCommit?.slice(0, 10)})` : '');
+  const versions = runs.map(({ meta: m }) =>
+    m.engine === 'warpdom'
+      ? `warpdom ${m.warpdomCommit?.slice(0, 10)}${m.jsdomProfile ? ` (jsdom ${m.jsdomProfile} profile)` : ''}${wpt(m)}`
+      : `${m.engine}${m.engineVersion ? ' ' + m.engineVersion : ''}${wpt(m)}`,
+  );
+  const shared = commits.size === 1 ? `; WPT ${runs[0].meta.wptCommit?.slice(0, 10)}` : '';
+  return `Versions: ${versions.join(', ')}${shared}`;
+}

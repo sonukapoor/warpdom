@@ -8,6 +8,9 @@ version and the Node version, so numbers are comparable over time.
 warpdom runs with `beyondJsdom: true`: WPT measures conformance to the
 standards, so the interfaces a jsdom profile leaves out (because that jsdom
 does not expose them yet) are kept.
+Its jsdom profile is the installed jsdom's, the version the jsdom engine
+runs, so both are measured on the same version; results files record it
+(`jsdomProfile`) and the summary's first line names both.
 
 The runner is written from WPT's public documentation (testharness.js API,
 test types, `META` comments, file name flags, generated boilerplate for
@@ -31,7 +34,8 @@ git sparse-checkout set dom domparsing html/dom css/cssom resources common inter
 `interfaces/` (IDL files for idlharness tests) are needed by most
 directories; `common/` by some. The runner finds the checkout at
 `~/Projects/wpt`, `$WPT_DIR` or `--wpt <dir>`. jsdom comes from warpdom's
-dev dependencies.
+dev dependencies; the workflow's `jsdom` input installs another version
+for the run.
 
 ## Running
 

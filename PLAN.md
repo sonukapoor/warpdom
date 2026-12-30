@@ -626,6 +626,18 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-30: WPT runs warpdom with the compared jsdom's profile.**
+  For domparity #6 (its data/wpt.json is from 2026-10-19). Since #482
+  warpdom's default profile is 31.0.1, while the WPT workflow's jsdom
+  engine is the one in package-lock.json (30.1.2), so a run would have
+  compared two versions. wpt/lib/engines.mjs now gives warpdom the
+  installed jsdom's version (as DomParity's probe since domparity #36),
+  results files record it (jsdomProfile, checked by merge.mjs), the
+  summary's first line names the versions, and wpt.yml has a jsdom input
+  that installs another version for the run (npm install --no-save).
+  Next: dispatch with jsdom 31.3.0, the version DomParity probes, and
+  import the summary there (scripts/import-wpt.mjs).
+
 - **2026-12-29: createWindow() without a jsdom option behaves like jsdom
   31.0.1.** Sonu's decision (2026-12-28): the default follows
   NEWEST_MODELED_JSDOM, as docs/api.md and the types already said; it

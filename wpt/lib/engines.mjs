@@ -28,8 +28,11 @@ async function createWarpdom(url, warpdomDir, log) {
     src('events.js'),
   ]);
   // WPT measures conformance to the standards, so the window keeps the
-  // interfaces the default jsdom profile leaves out (#208).
-  const window = createWindow({ url, beyondJsdom: true });
+  // interfaces the default jsdom profile leaves out (#208). Its profile is
+  // the installed jsdom's, the one the jsdom engine runs, so the two are
+  // compared on the same version (wpt.yml's jsdom input installs another).
+  const jsdom = createRequire(join(warpdomDir, 'package.json'))('jsdom/package.json').version;
+  const window = createWindow({ url, jsdom, beyondJsdom: true });
   // As the Vitest environment: the host's timers stay (warpdom's window
   // timers are built on them), and so does the host's WebSocket, which the
   // window's is (an accessor on the global would read itself).
