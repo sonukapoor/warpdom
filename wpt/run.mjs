@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir, cpus, totalmem, freemem, platform, release } from 'node:os';
 import { createRequire } from 'node:module';
 import { discover, sample } from './lib/discover.mjs';
-import { markdownTable, compareTable } from './lib/summary.mjs';
+import { markdownTable, compareTable, versionsLine } from './lib/summary.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -279,7 +279,7 @@ async function main() {
     writeFileSync(join(out, `${engine}.json`), JSON.stringify(run, null, 1) + '\n');
     runs.push(run);
   }
-  const md = [];
+  const md = [versionsLine(runs), ''];
   for (const run of runs) {
     const m = run.meta;
     md.push(

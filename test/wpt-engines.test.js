@@ -20,3 +20,36 @@ test("WPT: warpdom's window follows the installed jsdom's profile", () => {
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(out.trim(), installed);
 });
+
+test('WPT: the versions line names each run, and each WPT commit only when they differ', async () => {
+  const { versionsLine } = await import('../wpt/lib/summary.mjs');
+  const w = { engine: 'warpdom', warpdomCommit: 'abcdef1234567', jsdomProfile: '31.3.0', wptCommit: '1111111111aa' };
+  const j = { engine: 'jsdom', engineVersion: '31.3.0', warpdomCommit: 'abcdef1234567', wptCommit: '1111111111aa' };
+  assert.equal(
+    versionsLine([{ meta: w }, { meta: j }]),
+    'Versions: warpdom abcdef1234 (jsdom 31.3.0 profile), jsdom 31.3.0; WPT 1111111111',
+  );
+  assert.equal(
+    versionsLine([{ meta: w }, { meta: { ...j, wptCommit: '2222222222bb' } }]),
+    'Versions: warpdom abcdef1234 (jsdom 31.3.0 profile) (WPT 1111111111), jsdom 31.3.0 (WPT 2222222222)',
+  );
+});
+
+test('WPT: merging takes a result without jsdomProfile and one with null as the same', async () => {
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'warpdom-wpt-merge-'));
+  try {
+    const meta = { engine: 'jsdom', engineVersion: '30.1.2', warpdomCommit: 'a', wptCommit: 'b' };
+    writeFileSync(join(dir, 'old.json'), JSON.stringify({ meta, results: { x: {} } }));
+    writeFileSync(join(dir, 'new.json'), JSON.stringify({ meta: { ...meta, jsdomProfile: null }, results: { y: {} } }));
+    const merge = fileURLToPath(new URL('../wpt/merge.mjs', import.meta.url));
+    execFileSync(process.execPath, [merge, join(dir, 'out.json'), join(dir, 'old.json'), join(dir, 'new.json')], {
+      stdio: 'pipe',
+    });
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(dir, 'out.json'), 'utf8')).results), ['x', 'y']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
