@@ -626,6 +626,26 @@ warpdom follows the standard. Each has a test. To publish in the docs.
 
 ## Decisions
 
+- **2026-12-31: WPT numbers from the run against jsdom 31.3.0.** Run
+  52779080514 (warpdom main cc20df6 with jsdom: '31.3.0', which it runs
+  as 31.0.1, the newest it models; jsdom 31.3.0; WPT 70b4854; all jobs
+  green; summary in
+  docs/research/data/wpt/ci-2026-12-30-cc20df6/): side by side over
+  192,083 subtests, warpdom 143,720 (74.8%), jsdom 129,140 (67.2%).
+  README and road-to-1.0 criterion 4 now cite it. Against the
+  2026-12-03 run (WPT 9d0e31f, a different revision) warpdom's total
+  rose from 142,933 to 143,720 passes, while in the three areas below
+  its counts barely moved (606 and 1,597 unchanged, 40,318 to
+  40,319). jsdom gained there and is ahead, each area with an issue:
+  css/cssom-view (640 vs 606: matchMedia,
+  MediaQueryList(Event) and a non-zero screen size, all new after
+  31.0.1, so part of the 31.3 profile work, #452), dom/traversal (1,604
+  vs 1,597: NodeIterator removal, #484) and dom/ranges (40,320 vs
+  40,319: normalize() and a range in a removed empty Text node, #485).
+  #484 and #485 also differ from jsdom 30.1.2 and 31.0.1, so they are
+  parity bugs inside the 1.0 range (criterion 2) and come before #430.
+  Next: import the run into DomParity (closes domparity #6).
+
 - **2026-12-30: WPT runs warpdom with the compared jsdom's profile.**
   For domparity #6 (its data/wpt.json is from 2026-10-19). Since #482
   warpdom's default profile is 31.0.1, while the WPT workflow's jsdom
