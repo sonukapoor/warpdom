@@ -635,8 +635,9 @@ warpdom follows the standard. Each has a test. To publish in the docs.
   README and road-to-1.0 criterion 4 now cite it. Against the
   2026-12-03 run (WPT 9d0e31f, a different revision) warpdom's total
   rose from 142,933 to 143,720 passes, while in the three areas below
-  its counts stayed the same (606; 1,597; 40,318 to 40,319). jsdom
-  gained there and is ahead, each area with an issue: css/cssom-view (640 vs 606: matchMedia,
+  its counts barely moved (606 and 1,597 unchanged, 40,318 to
+  40,319). jsdom gained there and is ahead, each area with an issue:
+  css/cssom-view (640 vs 606: matchMedia,
   MediaQueryList(Event) and a non-zero screen size, all new after
   31.0.1, so part of the 31.3 profile work, #452), dom/traversal (1,604
   vs 1,597: NodeIterator removal, #484) and dom/ranges (40,320 vs
