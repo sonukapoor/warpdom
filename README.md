@@ -535,8 +535,8 @@ On the 18 WPT areas a test DOM is expected to cover (3,974 files; `dom`,
 `css/cssom`, `css/cssom-view`, `url`, `encoding`, `encoding/streams`, `FileAPI`, `WebCryptoAPI`,
 `hr-time`, `user-timing`, the resize and intersection observers,
 `web-animations/interfaces` and `xhr`), warpdom passes 74.8% of 192,083
-subtests (jsdom 31.3.0: 67.2%), running on jsdom 31.3.0's profile. It
-is ahead or level in all but three areas (`html/semantics` 4,102 vs
+subtests (jsdom 31.3.0: 67.2%), run with `jsdom: '31.3.0'`, which
+warpdom treats as 31.0.1, the newest version it models. It is ahead or level in all but three areas (`html/semantics` 4,102 vs
 4,013 subtests, `domparsing` 482 vs 379). jsdom 31.3.0 passes more in
 `css/cssom-view` (640 vs 606: `matchMedia` and a non-zero `screen`
 size, new since jsdom 31.0.1, the newest version warpdom models; #452),
@@ -550,7 +550,7 @@ Most `xhr` tests need WPT's server, which the runner does not have.
 warpdom was worked on against the first four areas (87.4% vs 80.5% there
 on 2026-10-13), so those are not an independent check. The runner is in
 [wpt/](wpt/); the workflow runs all 18 areas monthly at the newest WPT.
-<!-- source: docs/research/data/wpt/ci-2026-12-30-cc20df6/summary.md (run 52779080514 at WPT 70b4854, warpdom main cc20df6 with the jsdom 31.3.0 profile, against jsdom 31.3.0: side by side over 192,083 subtests, warpdom 143,720 (74.8%), jsdom 129,140 (67.2%)). Earlier: docs/research/data/wpt/ci-2026-12-03-4284276/summary.md (run 47064144125 at WPT 9d0e31f, against jsdom 30.1.2: 191,321 subtests, 74.7% vs 66.8%, ahead or level in every area); docs/research/data/wpt/ci-2026-11-02-53b40a7/summary.md (run 41482079705 at WPT 6ca6374: 188,497 subtests, 75.7% vs 67.7%); docs/research/data/wpt/ci-2026-10-19-9d1498b/summary.md (run 39189276229, 17 areas without xhr: 75.4% vs 72.2%); 4-area run docs/research/data/wpt/ci-2026-10-13-208ad49/summary.md (run 38427179332: 87.4% vs 80.5%) -->
+<!-- source: docs/research/data/wpt/ci-2026-12-30-cc20df6/summary.md (run 52779080514 at WPT 70b4854, warpdom main cc20df6 with jsdom: '31.3.0', which it runs as 31.0.1, against jsdom 31.3.0: side by side over 192,083 subtests, warpdom 143,720 (74.8%), jsdom 129,140 (67.2%)). Earlier: docs/research/data/wpt/ci-2026-12-03-4284276/summary.md (run 47064144125 at WPT 9d0e31f, against jsdom 30.1.2: 191,321 subtests, 74.7% vs 66.8%, ahead or level in every area); docs/research/data/wpt/ci-2026-11-02-53b40a7/summary.md (run 41482079705 at WPT 6ca6374: 188,497 subtests, 75.7% vs 67.7%); docs/research/data/wpt/ci-2026-10-19-9d1498b/summary.md (run 39189276229, 17 areas without xhr: 75.4% vs 72.2%); 4-area run docs/research/data/wpt/ci-2026-10-13-208ad49/summary.md (run 38427179332: 87.4% vs 80.5%) -->
 
 Full tables, method, profiles and caveats:
 [docs/research/README.md](docs/research/README.md).
